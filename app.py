@@ -1,5 +1,4 @@
 import os
-import json
 import urllib.request
 from flask import Flask, request, jsonify
 import vertexai
@@ -37,16 +36,13 @@ def scrub_pii_with_audit(text):
     }
     
     try:
-        # 1. Audit Phase: Inspect the text to log what we found
         inspect_response = dlp_client.inspect_content(
             request={"parent": dlp_parent, "inspect_config": inspect_config, "item": {"value": text}}
         )
         audit_logs = []
         for finding in inspect_response.result.findings:
-            # We log the type of data found, but never the actual data itself!
             audit_logs.append(f"[DLP ALERT] Detected and redacted {finding.info_type.name} (Likelihood: {finding.likelihood.name})")
 
-        # 2. Scrub Phase: De-identify the text
         deid_response = dlp_client.deidentify_content(
             request={
                 "parent": dlp_parent,
@@ -60,12 +56,13 @@ def scrub_pii_with_audit(text):
         print(f"CRITICAL DLP ERROR: {e}")
         raise Exception(f"Security Interceptor Failed. Details: {e}")
 
-# --- ROUTE 1: Unified Converter ---
+# --- ROUTE 1: Unified Converter & Reviewer ---
 @app.route('/api/convert', methods=['POST'])
 def convert_code():
     data = request.json
     legacy_code = data.get('code', '')
     enable_dlp = data.get('enableDlp', False)
+    action = data.get('action', 'convert') # NEW: Reads action type
     
     if not legacy_code:
         return jsonify({"error": "No code provided"}), 400
@@ -82,21 +79,32 @@ def convert_code():
         scrubbed_code = legacy_code
         audit_trail.append("[SYSTEM] DLP Security Interceptor is Disabled.")
 
-    prompt = f"""
-    You are a Temenos Transact expert. Convert the following TAFJ/InfoBasic code to L3 Java.
-    Ensure it conforms to standard Temenos development frameworks and best practices.
-    Only output the raw Java code, no markdown formatting.
-    
-    Code to convert:
-    {scrubbed_code}
-    """
+    # Dynamic Prompting based on user target selection
+    if action == 'review':
+        prompt = f"""
+        You are a Temenos Transact expert code reviewer.
+        Review the following TAFJ/InfoBasic code for code quality, adherence to standard Temenos development best practices, performance bottlenecks, and potential bugs.
+        Provide a structured summary of your findings. Do NOT generate L3 Java code.
+        
+        Code to review:
+        {scrubbed_code}
+        """
+    else:
+        prompt = f"""
+        You are a Temenos Transact expert. Convert the following TAFJ/InfoBasic code to L3 Java.
+        Ensure it conforms to standard Temenos development frameworks and best practices.
+        Only output the raw Java code, no markdown formatting.
+        
+        Code to convert:
+        {scrubbed_code}
+        """
     
     try:
         response = model.generate_content(prompt)
         return jsonify({
             "status": "success",
             "scrubbed_input": scrubbed_code, 
-            "java_code": response.text,
+            "output_text": response.text, # Renamed variable to be agnostic
             "audit_logs": audit_trail
         })
     except Exception as e:
@@ -131,7 +139,6 @@ def fetch_github():
     raw_url = data.get('url', '')
     
     try:
-        # Use a standard header to behave like a normal browser/client
         req = urllib.request.Request(raw_url, headers={'User-Agent': 'OpusNexus-AI-MVP'})
         with urllib.request.urlopen(req) as response:
             code = response.read().decode('utf-8')

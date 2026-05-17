@@ -8,7 +8,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
     <style>
         :root {
-            var(--md-sys-color-primary): #006494;
             --md-sys-color-primary: #006494;
             --md-sys-color-on-primary: #ffffff;
             --md-sys-color-primary-container: #cbe6ff;
@@ -52,8 +51,9 @@
         .fab:hover { background-color: #004d73; transform: translateY(-2px); }
         .fab:disabled { background-color: #c4c7c5; cursor: not-allowed; transform: none; box-shadow: none;}
         
-        /* Drafter specific styling */
         .drafter-textarea { font-family: var(--font-family); }
+        .icon-action-group { display: flex; gap: 16px; align-items: center; color: #44474e; }
+        .icon-action-group span:hover { color: var(--md-sys-color-primary); }
     </style>
 </head>
 <body>
@@ -81,9 +81,15 @@
                 <select class="dropdown" id="sourceSelector" onchange="handleSourceChange()">
                     <option value="manual">Input: Manual Paste</option>
                     <option value="github">Input: GitHub Repo (Raw URL)</option>
+                    <option value="local">Input: Local File Upload</option>
                 </select>
+                <input type="file" id="fileUploader" style="display: none;" onchange="handleFileUpload(event)">
+                
                 <span class="material-symbols-outlined" style="color: var(--md-sys-color-outline); margin-left: 16px;">tune</span>
-                <select class="dropdown"><option>Target: L3 Java</option></select>
+                <select class="dropdown" id="targetSelector" onchange="handleTargetChange()">
+                    <option value="convert">Target: L3 Java</option>
+                    <option value="review">Target: Review only</option>
+                </select>
                 
                 <label style="display: flex; align-items: center; gap: 8px; margin-left: auto; cursor: pointer; font-size: 14px; font-weight: 500;">
                     <input type="checkbox" id="dlpCheckbox" style="accent-color: var(--md-sys-color-primary); width: 18px; height: 18px;">
@@ -95,12 +101,18 @@
             <div class="workspace">
                 <div class="pane">
                     <div class="pane-header"><span>Legacy Source</span></div>
-                    <textarea id="legacyInput" placeholder="Paste .b routine or fetch from GitHub..."></textarea>
+                    <textarea id="legacyInput" placeholder="Paste .b routine, fetch from GitHub, or upload local file..."></textarea>
                     <div class="audit-log" id="auditLog">System ready. Audit logs will appear here.</div>
                 </div>
                 <div class="pane">
-                    <div class="pane-header"><span>Generated L3 Java</span><span class="material-symbols-outlined" style="cursor:pointer" onclick="copyText('javaOutput')">content_copy</span></div>
-                    <pre id="javaOutput">Awaiting conversion...</pre>
+                    <div class="pane-header">
+                        <span>Output</span>
+                        <div class="icon-action-group">
+                            <span class="material-symbols-outlined" style="cursor:pointer" title="Save to Local Folder" onclick="downloadOutput()">save_alt</span>
+                            <span class="material-symbols-outlined" style="cursor:pointer" title="Copy to Clipboard" onclick="copyText('javaOutput')">content_copy</span>
+                        </div>
+                    </div>
+                    <pre id="javaOutput">Awaiting processing...</pre>
                 </div>
             </div>
         </div>
@@ -119,7 +131,12 @@
                     <textarea id="brdInput" class="drafter-textarea" placeholder="Paste rough requirements here (e.g. 'We need a routine that checks if the customer balance is over $50k before applying the fee...')."></textarea>
                 </div>
                 <div class="pane">
-                    <div class="pane-header"><span>Structured FSD</span><span class="material-symbols-outlined" style="cursor:pointer" onclick="copyText('fsdOutput')">content_copy</span></div>
+                    <div class="pane-header">
+                        <span>Structured FSD</span>
+                        <div class="icon-action-group">
+                            <span class="material-symbols-outlined" style="cursor:pointer" title="Copy to Clipboard" onclick="copyText('fsdOutput')">content_copy</span>
+                        </div>
+                    </div>
                     <pre id="fsdOutput" class="drafter-textarea">Awaiting document generation...</pre>
                 </div>
             </div>
@@ -136,6 +153,7 @@
 
     <script>
         let currentView = 'converter';
+        let currentBaseFilename = 'legacy_routine'; // Global tracker for filenames
 
         function switchView(view) {
             currentView = view;
@@ -151,12 +169,25 @@
 
             if(view === 'converter') {
                 appTitle.innerText = "Unified Converter";
-                btnText.innerText = "Transform to L3 Java";
-                btnIcon.innerText = "memory";
+                handleTargetChange(); // Reset button text based on dropdown state
             } else {
                 appTitle.innerText = "Document Drafter";
                 btnText.innerText = "Generate FSD";
                 btnIcon.innerText = "auto_awesome";
+            }
+        }
+
+        function handleTargetChange() {
+            const target = document.getElementById('targetSelector').value;
+            const btnText = document.getElementById('fabText');
+            const btnIcon = document.getElementById('fabIcon');
+            
+            if(target === 'review') {
+                btnText.innerText = "Review Code Base";
+                btnIcon.innerText = "plagiarism";
+            } else {
+                btnText.innerText = "Transform to L3 Java";
+                btnIcon.innerText = "memory";
             }
         }
 
@@ -175,7 +206,11 @@
                         const data = await response.json();
                         if(data.status === 'success') {
                             document.getElementById('legacyInput').value = data.code;
-                            document.getElementById('auditLog').innerHTML += `<br/>[SYSTEM] Successfully pulled from branch.`;
+                            // Extract filename from URL (remove extensions)
+                            let rawName = url.split('/').pop().split('.')[0];
+                            if(rawName) currentBaseFilename = rawName;
+                            
+                            document.getElementById('auditLog').innerHTML += `<br/>[SYSTEM] Successfully pulled: ${currentBaseFilename}`;
                         } else {
                             document.getElementById('legacyInput').value = "Error fetching code: " + data.error;
                         }
@@ -183,8 +218,54 @@
                         document.getElementById('legacyInput').value = "Network Error.";
                     }
                 }
-                selector.value = 'manual'; // Reset dropdown
+                selector.value = 'manual'; 
+            } else if (selector.value === 'local') {
+                document.getElementById('fileUploader').click();
+                selector.value = 'manual'; 
             }
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            // Strip extension for base tracking (e.g. "MY.ROUTINE.b" -> "MY.ROUTINE")
+            const parts = file.name.split('.');
+            if(parts.length > 1) parts.pop();
+            currentBaseFilename = parts.join('.') || file.name;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('legacyInput').value = e.target.result;
+                document.getElementById('auditLog').innerHTML += `<br/>[SYSTEM] Successfully loaded local file: ${file.name}`;
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function downloadOutput() {
+            const text = document.getElementById('javaOutput').innerText;
+            if (text === 'Awaiting processing...' || text.trim() === '') {
+                alert("No code to save yet.");
+                return;
+            }
+            
+            // Determine file extension based on action taken
+            const targetAction = document.getElementById('targetSelector').value;
+            const extension = targetAction === 'review' ? '.txt' : '.java';
+            
+            // Construct dynamic filename suffix
+            const dynamicFilename = `${currentBaseFilename}_converted${extension}`;
+
+            const blob = new Blob([text], { type: 'text/plain' });
+            const downloadUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = downloadUrl;
+            a.download = dynamicFilename; 
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(downloadUrl);
         }
 
         async function executeCurrentAction() {
@@ -205,35 +286,32 @@
             const output = document.getElementById('javaOutput');
             const audit = document.getElementById('auditLog');
             const isDlpEnabled = document.getElementById('dlpCheckbox').checked;
+            const actionType = document.getElementById('targetSelector').value;
 
-            btn.innerHTML = '<span class="material-symbols-outlined" style="animation: spin 2s linear infinite;">sync</span> Compiling...';
-            output.innerText = "Processing...";
-            audit.innerHTML = "[SYSTEM] Starting conversion sequence...<br/>";
+            btn.innerHTML = '<span class="material-symbols-outlined" style="animation: spin 2s linear infinite;">sync</span> Processing...';
+            output.innerText = "Analyzing code...";
+            audit.innerHTML = "[SYSTEM] Sequence initiated...<br/>";
 
             try {
                 const response = await fetch('/api/convert', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ code: input, enableDlp: isDlpEnabled })
+                    body: JSON.stringify({ code: input, enableDlp: isDlpEnabled, action: actionType })
                 });
                 const data = await response.json();
                 
                 if(data.status === 'success') {
                     document.getElementById('legacyInput').value = data.scrubbed_input;
-                    output.innerText = data.java_code;
-                    // Print audit logs
-                    data.audit_logs.forEach(log => {
-                        audit.innerHTML += `${log}<br/>`;
-                    });
-                    audit.scrollTop = audit.scrollHeight; // Auto-scroll
+                    output.innerText = data.output_text;
+                    data.audit_logs.forEach(log => { audit.innerHTML += `${log}<br/>`; });
+                    audit.scrollTop = audit.scrollHeight; 
                 } else {
                     output.innerText = "Error: " + data.error;
                 }
             } catch (err) {
                 output.innerText = "Network Error: " + err.message;
             }
-            document.getElementById('fabText').innerText = "Transform to L3 Java";
-            document.getElementById('fabIcon').innerText = "memory";
+            handleTargetChange(); // Reverts button to correct state
         }
 
         async function runDrafter(btn) {

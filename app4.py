@@ -1,4 +1,6 @@
 import os
+import json
+import urllib.request
 from flask import Flask, request, jsonify
 import vertexai
 from vertexai.generative_models import GenerativeModel
@@ -15,9 +17,9 @@ model = GenerativeModel("gemini-2.5-flash")
 dlp_client = google.cloud.dlp_v2.DlpServiceClient()
 dlp_parent = f"projects/{PROJECT_ID}/locations/global"
 
-def scrub_pii(text):
+def scrub_pii_with_audit(text):
     if not text:
-        return text
+        return text, []
     
     info_types = [{"name": "PERSON_NAME"}, {"name": "EMAIL_ADDRESS"}, {"name": "PHONE_NUMBER"}]
     inspect_config = {"info_types": info_types}
@@ -35,7 +37,17 @@ def scrub_pii(text):
     }
     
     try:
-        response = dlp_client.deidentify_content(
+        # 1. Audit Phase: Inspect the text to log what we found
+        inspect_response = dlp_client.inspect_content(
+            request={"parent": dlp_parent, "inspect_config": inspect_config, "item": {"value": text}}
+        )
+        audit_logs = []
+        for finding in inspect_response.result.findings:
+            # We log the type of data found, but never the actual data itself!
+            audit_logs.append(f"[DLP ALERT] Detected and redacted {finding.info_type.name} (Likelihood: {finding.likelihood.name})")
+
+        # 2. Scrub Phase: De-identify the text
+        deid_response = dlp_client.deidentify_content(
             request={
                 "parent": dlp_parent,
                 "deidentify_config": deidentify_config,
@@ -43,32 +55,32 @@ def scrub_pii(text):
                 "item": {"value": text},
             }
         )
-        return response.item.value
+        return deid_response.item.value, audit_logs
     except Exception as e:
         print(f"CRITICAL DLP ERROR: {e}")
         raise Exception(f"Security Interceptor Failed. Details: {e}")
 
+# --- ROUTE 1: Unified Converter ---
 @app.route('/api/convert', methods=['POST'])
 def convert_code():
     data = request.json
     legacy_code = data.get('code', '')
-    
-    # NEW: Read the DLP flag directly from the UI request (defaults to False)
     enable_dlp = data.get('enableDlp', False)
     
     if not legacy_code:
         return jsonify({"error": "No code provided"}), 400
 
-    # Conditional Execution based on UI Checkbox
+    audit_trail = []
     if enable_dlp:
-        print("UI requested DLP execution. Scrubbing PII...")
         try:
-            scrubbed_code = scrub_pii(legacy_code)
+            scrubbed_code, audit_trail = scrub_pii_with_audit(legacy_code)
+            if not audit_trail:
+                audit_trail.append("[DLP SCAN] Complete: 0 PII threats detected.")
         except Exception as e:
             return jsonify({"error": str(e)}), 500
     else:
-        print("DLP disabled via UI. Proceeding with raw payload...")
         scrubbed_code = legacy_code
+        audit_trail.append("[SYSTEM] DLP Security Interceptor is Disabled.")
 
     prompt = f"""
     You are a Temenos Transact expert. Convert the following TAFJ/InfoBasic code to L3 Java.
@@ -85,10 +97,47 @@ def convert_code():
             "status": "success",
             "scrubbed_input": scrubbed_code, 
             "java_code": response.text,
-            "dlp_status": "Enabled" if enable_dlp else "Disabled"
+            "audit_logs": audit_trail
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+# --- ROUTE 2: Document Drafter ---
+@app.route('/api/draft', methods=['POST'])
+def draft_fsd():
+    data = request.json
+    brd_text = data.get('brd', '')
+    
+    if not brd_text:
+        return jsonify({"error": "No BRD provided"}), 400
+        
+    prompt = f"""
+    You are a Temenos Transact Business Analyst. Convert the following Business Requirement Document (BRD) extract into a formal Temenos Functional Specification Document (FSD).
+    Structure the FSD with standard headers: Overview, Functional Requirements, T24 Screen Impact, and Validation Rules.
+    
+    BRD Extract:
+    {brd_text}
+    """
+    try:
+        response = model.generate_content(prompt)
+        return jsonify({"status": "success", "fsd_content": response.text})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+# --- ROUTE 3: GitHub Fetcher ---
+@app.route('/api/github', methods=['POST'])
+def fetch_github():
+    data = request.json
+    raw_url = data.get('url', '')
+    
+    try:
+        # Use a standard header to behave like a normal browser/client
+        req = urllib.request.Request(raw_url, headers={'User-Agent': 'OpusNexus-AI-MVP'})
+        with urllib.request.urlopen(req) as response:
+            code = response.read().decode('utf-8')
+        return jsonify({"status": "success", "code": code})
+    except Exception as e:
+        return jsonify({"error": f"Failed to fetch from repository: {str(e)}"}), 500
 
 @app.route('/')
 def index():
