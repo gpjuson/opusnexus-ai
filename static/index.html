@@ -3,15 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OpusNexus AI - Unified Suite</title>
+    <title>OpusNexus AI - Enterprise Suite</title>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
     <style>
         :root {
             --md-sys-color-primary: #006494;
-            --md-sys-color-on-primary: #ffffff;
-            --md-sys-color-primary-container: #cbe6ff;
-            --md-sys-color-on-primary-container: #001e30;
             --md-sys-color-surface: #f8fafd;
             --md-sys-color-surface-container: #eef1f6;
             --md-sys-color-on-surface: #1a1c1e;
@@ -21,332 +18,844 @@
 
         body { font-family: var(--font-family); background-color: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); margin: 0; display: flex; height: 100vh; overflow: hidden; }
         
-        .nav-rail { width: 80px; background-color: var(--md-sys-color-surface); display: flex; flex-direction: column; align-items: center; padding-top: 24px; gap: 32px; border-right: 1px solid #e0e2ec; }
-        .nav-item { display: flex; flex-direction: column; align-items: center; color: var(--md-sys-color-on-surface); font-size: 12px; font-weight: 500; cursor: pointer; }
-        .nav-item.active .icon-container { background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
-        .icon-container { width: 56px; height: 32px; display: flex; justify-content: center; align-items: center; border-radius: 16px; margin-bottom: 4px; transition: 0.2s; }
+        /* Layout Structure */
+        .nav-rail { width: 80px; background-color: var(--md-sys-color-surface); display: flex; flex-direction: column; align-items: center; padding-top: 24px; gap: 24px; border-right: 1px solid #e0e2ec; z-index: 10;}
+        .nav-item { display: flex; flex-direction: column; align-items: center; font-size: 11px; font-weight: 500; cursor: pointer; color: #44474e; text-align: center; gap: 4px;}
+        .nav-item.active { color: var(--md-sys-color-primary); }
+        .nav-item.active .icon-container { background-color: #cbe6ff; color: #001e30; }
+        .icon-container { width: 56px; height: 32px; display: flex; justify-content: center; align-items: center; border-radius: 16px; transition: 0.2s;}
 
-        .main-content { flex: 1; display: flex; flex-direction: column; padding: 24px; gap: 16px; }
-        .top-bar { display: flex; justify-content: space-between; align-items: center; }
-        .top-bar h1 { margin: 0; font-size: 24px; font-weight: 400; }
-        .tenant-badge { background-color: #e0e2ec; padding: 8px 16px; border-radius: 8px; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+        .main-wrapper { flex: 1; display: flex; flex-direction: row; overflow: hidden; }
+        .center-content { flex: 1; display: flex; flex-direction: column; padding: 16px 24px; gap: 16px; overflow-y: auto;}
+        
+        /* Right Settings Column */
+        .right-column { width: 320px; background-color: var(--md-sys-color-surface); border-left: 1px solid #e0e2ec; padding: 24px; display: flex; flex-direction: column; gap: 20px; transition: 0.3s; overflow-y: auto;}
+        .right-column.hidden { width: 0; padding: 0; border: none; overflow: hidden; opacity: 0; }
+        .config-group { display: flex; flex-direction: column; gap: 6px; }
+        .config-group label { font-size: 13px; font-weight: bold; color: #1a1c1e; }
+        .dropdown { padding: 8px 12px; border: 1px solid var(--md-sys-color-outline); border-radius: 8px; font-family: inherit; font-size: 13px; background: white;}
+        .instruction-area { resize: vertical; min-height: 60px; padding: 8px; border: 1px solid var(--md-sys-color-outline); border-radius: 8px; font-family: inherit; font-size: 13px;}
 
-        .action-header { display: flex; gap: 16px; align-items: center; background-color: var(--md-sys-color-surface); padding: 12px 24px; border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-        .dropdown { padding: 10px 16px; border: 1px solid var(--md-sys-color-outline); border-radius: 8px; font-family: inherit; font-size: 14px; background: transparent; outline: none; }
-        
-        .view-section { display: none; flex: 1; flex-direction: column; gap: 16px; min-height: 0; }
-        .view-section.active { display: flex; }
+        /* Modules */
+        .module-view { display: none; flex-direction: column; flex: 1; gap: 16px; min-height: 0; }
+        .module-view.active { display: flex; }
 
-        .workspace { display: flex; gap: 24px; flex: 1; min-height: 0; }
-        .pane { flex: 1; background-color: var(--md-sys-color-surface); border-radius: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; border: 1px solid transparent; }
-        .pane-header { padding: 16px 24px; font-weight: 500; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; }
+        /* Shared Workspace */
+        .action-header { display: flex; gap: 16px; align-items: center; background-color: white; padding: 12px 24px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); flex-wrap: wrap;}
         
-        textarea, pre { flex: 1; padding: 24px; margin: 0; border: none; font-family: 'Courier New', Courier, monospace; font-size: 14px; resize: none; overflow: auto; outline: none; background: transparent; line-height: 1.5; }
-        pre { color: #44474e; white-space: pre-wrap; }
+        .workspace { display: flex; gap: 16px; flex: 1; min-height: 400px; }
+        .pane { flex: 1; background-color: white; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; }
+        .pane-header { padding: 12px 16px; font-weight: bold; background: #f3f4f9; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; font-size: 14px;}
+        textarea, pre, .html-output { flex: 1; padding: 16px; margin: 0; border: none; font-family: 'Courier New', Courier, monospace; font-size: 13px; resize: none; overflow: auto; outline: none; background: transparent; }
+        .html-output { font-family: 'Roboto', sans-serif; }
 
-        .audit-log { background-color: #000; color: #0f0; font-family: monospace; padding: 12px; font-size: 12px; height: 80px; overflow-y: auto; border-top: 1px solid #333; }
-        
-        .fab-container { position: absolute; bottom: 32px; right: 32px; display: flex; gap: 16px;}
-        .fab { background-color: var(--md-sys-color-primary); color: white; border: none; padding: 16px 32px; border-radius: 100px; font-size: 16px; font-weight: 500; cursor: pointer; box-shadow: 0 4px 8px rgba(0,0,0,0.2); display: flex; align-items: center; gap: 12px; transition: 0.2s; }
-        .fab:hover { background-color: #004d73; transform: translateY(-2px); }
-        .fab:disabled { background-color: #c4c7c5; cursor: not-allowed; transform: none; box-shadow: none;}
-        
-        .drafter-textarea { font-family: var(--font-family); }
-        .icon-action-group { display: flex; gap: 16px; align-items: center; color: #44474e; }
+        /* AI Notes Resizable Panel */
+        .ai-notes-panel { border-top: 2px solid var(--md-sys-color-primary); background: #fffbf0; display: flex; flex-direction: column; resize: vertical; overflow: auto; min-height: 120px; max-height: 60vh;}
+        .ai-notes-header { font-size: 12px; font-weight: bold; padding: 8px 16px; background: #ffefc2; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0;}
+        .ai-notes-content { padding: 16px; font-family: 'Roboto', sans-serif; font-size: 13px; color: #333; line-height: 1.5; overflow-y: auto;}
+
+        .icon-action-group { display: flex; gap: 12px; align-items: center; color: #44474e; }
+        .icon-action-group span { cursor: pointer; font-size: 20px;}
         .icon-action-group span:hover { color: var(--md-sys-color-primary); }
+
+        /* Controls */
+        .fab-group { display: flex; gap: 12px; margin-top: auto; padding-top: 16px;}
+        .btn-primary { background-color: var(--md-sys-color-primary); color: white; border: none; padding: 12px 24px; border-radius: 100px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; flex: 1; justify-content: center; font-size: 14px;}
+        .btn-secondary { background-color: #e0e2ec; color: #1a1c1e; border: none; padding: 12px 24px; border-radius: 100px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 14px;}
+        .btn-danger { background-color: #ba1a1a; color: white; border: none; padding: 12px 24px; border-radius: 100px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px;}
+        
+        /* Admin Tables */
+        .admin-layout { display: flex; gap: 24px; flex: 1; overflow: hidden; }
+        .admin-sidebar { width: 200px; display: flex; flex-direction: column; gap: 8px; }
+        .admin-tab { padding: 12px 16px; background: white; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; border: 1px solid #e0e2ec; }
+        .admin-tab.active { background: var(--md-sys-color-primary-container); border-color: var(--md-sys-color-primary); }
+        .admin-content { flex: 1; background: white; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; overflow-y: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #e0e2ec; }
+        th { background-color: #f3f4f9; font-weight: bold; }
+        .badge { padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+        .badge.enabled { background: #d3f9d8; color: #0b6623; }
+        .badge.disabled { background: #ffe3e3; color: #c92a2a; }
+        .btn-sm { padding: 6px 12px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; font-size: 11px;}
+        .btn-select { background: var(--md-sys-color-primary); color: white; }
+        .btn-del { background: #ba1a1a; color: white; }
+
+        /* Bulk Processor */
+        .bulk-dropzone { border: 2px dashed var(--md-sys-color-outline); border-radius: 12px; padding: 40px; text-align: center; color: var(--md-sys-color-outline); cursor: pointer; background: #fafbfc; transition: 0.2s;}
+        .bulk-dropzone:hover { background: #f3f4f9; border-color: var(--md-sys-color-primary); color: var(--md-sys-color-primary); }
+        
+        .ref-list { list-style: none; padding: 0; margin: 0; font-size: 12px; color: #444;}
+        .ref-list li { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #eee; word-break: break-all;}
+
+        /* Modal Styles */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 100;}
+        .modal { background: white; padding: 24px; border-radius: 16px; width: 400px; max-width: 90vw; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);}
+        .preset-list { list-style: none; padding: 0; margin: 0; max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;}
+        .preset-list li { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #f8fafd; border: 1px solid #e0e2ec; border-radius: 8px; font-size: 13px;}
     </style>
 </head>
 <body>
 
     <nav class="nav-rail">
-        <div class="nav-item active" id="nav-converter" onclick="switchView('converter')">
-            <div class="icon-container"><span class="material-symbols-outlined">code_blocks</span></div>
-            Converter
-        </div>
-        <div class="nav-item" id="nav-drafter" onclick="switchView('drafter')">
-            <div class="icon-container"><span class="material-symbols-outlined">description</span></div>
-            Drafter
-        </div>
+        <div class="nav-item active" onclick="switchModule('converter')" id="nav-converter"><div class="icon-container"><span class="material-symbols-outlined">code_blocks</span></div>Code</div>
+        <div class="nav-item" onclick="switchModule('drafter')" id="nav-drafter"><div class="icon-container"><span class="material-symbols-outlined">description</span></div>Docs</div>
+        <div class="nav-item" onclick="switchModule('bulk')" id="nav-bulk"><div class="icon-container"><span class="material-symbols-outlined">library_books</span></div>Bulk</div>
+        <div class="nav-item" onclick="switchModule('admin')" id="nav-admin" style="margin-top: auto; margin-bottom: 24px;"><div class="icon-container"><span class="material-symbols-outlined">admin_panel_settings</span></div>Admin</div>
     </nav>
 
-    <main class="main-content">
-        <header class="top-bar">
-            <h1 id="appTitle">Unified Converter</h1>
-            <div class="tenant-badge"><span class="material-symbols-outlined" style="font-size: 18px;">account_balance</span> Tier-1 Bank Tenant</div>
-        </header>
+    <div class="main-wrapper">
+        <div class="center-content">
+            
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <h2 style="margin: 0;" id="appTitle">Unified Converter</h2>
+                <span class="material-symbols-outlined" id="panelToggleBtn" style="cursor: pointer; color: #444;" onclick="toggleRightColumn()" title="Toggle Control Panel">right_panel_open</span>
+            </div>
 
-        <div id="view-converter" class="view-section active">
-            <div class="action-header">
-                <span class="material-symbols-outlined" style="color: var(--md-sys-color-outline);">source</span>
-                <select class="dropdown" id="sourceSelector" onchange="handleSourceChange()">
-                    <option value="manual">Input: Manual Paste</option>
-                    <option value="github">Input: GitHub Repo (Raw URL)</option>
-                    <option value="local">Input: Local File Upload</option>
-                </select>
-                <input type="file" id="fileUploader" style="display: none;" onchange="handleFileUpload(event)">
+            <div id="view-shared" class="module-view active">
+                <div class="action-header">
+                    <select class="dropdown" id="globalInput" style="flex: 1;" onchange="handleMatrixChange()"></select>
+                    <span class="material-symbols-outlined">arrow_forward</span>
+                    <select class="dropdown" id="globalTarget" style="flex: 1;" onchange="toggleAiNotesVisibility()"></select>
+                </div>
+
+                <div class="workspace">
+                    <div class="pane">
+                        <div class="pane-header">
+                            <span>Input Source</span>
+                            <div class="icon-action-group">
+                                <span class="material-symbols-outlined" title="Upload Local File" onclick="document.getElementById('fileUploader').click()">upload_file</span>
+                                <span class="material-symbols-outlined" title="Fetch from URL/GitHub" onclick="fetchFromUrl('mainInput')">link</span>
+                            </div>
+                        </div>
+                        <input type="file" id="fileUploader" style="display: none;" onchange="handleFileUpload(event, 'mainInput')">
+                        <textarea id="mainInput" placeholder="Paste code or document here..." oninput="debounceAutoDetect()"></textarea>
+                    </div>
+                    
+                    <div class="pane">
+                        <div class="pane-header">
+                            <span>Output</span>
+                            <div class="icon-action-group">
+                                <span class="material-symbols-outlined" id="notesToggleBtn" onclick="toggleNotesPanel()" title="Toggle AI Notes">speaker_notes</span>
+                                <span class="material-symbols-outlined" title="Download" onclick="downloadOutput()">save_alt</span>
+                            </div>
+                        </div>
+                        <pre id="codeOutput">Awaiting processing...</pre>
+                        <div id="htmlOutput" class="html-output" style="display:none;"></div>
+                        
+                        <div class="ai-notes-panel" id="aiNotesPanel">
+                            <div class="ai-notes-header">
+                                <span>AI Analyst Notes</span>
+                                <label style="font-size: 11px; font-weight: normal;"><input type="checkbox" id="includeNotesCheckbox"> Include as Comments on Download</label>
+                            </div>
+                            <div class="ai-notes-content" id="aiNotesContent"><i>No notes generated yet.</i></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="fab-group">
+                    <button class="btn-primary" id="processBtn" onclick="executeProcess()"><span class="material-symbols-outlined">memory</span> Execute Process</button>
+                    <button class="btn-danger" id="stopBtn" onclick="abortProcess()" style="display: none;"><span class="material-symbols-outlined">cancel</span> Stop</button>
+                </div>
+            </div>
+
+            <div id="view-bulk" class="module-view">
+                <div class="action-header">
+                    <span style="font-size: 13px; font-weight: bold;">Preset:</span>
+                    <select class="dropdown" id="bulkPresetSelect" style="width: 200px;"></select>
+                    
+                    <span style="width: 1px; height: 24px; background: #e0e2ec; margin: 0 8px;"></span>
+                    
+                    <span style="font-size: 13px; font-weight: bold;">Target Format:</span>
+                    <select class="dropdown" id="bulkTarget" style="flex: 1;"></select>
+                    
+                    <span style="width: 1px; height: 24px; background: #e0e2ec; margin: 0 8px;"></span>
+                    <span style="font-size: 12px; color: var(--md-sys-color-primary);">Delivery: Local Browser Download (Zipped)</span>
+                </div>
                 
-                <span class="material-symbols-outlined" style="color: var(--md-sys-color-outline); margin-left: 16px;">tune</span>
-                <select class="dropdown" id="targetSelector" onchange="handleTargetChange()">
-                    <option value="convert">Target: L3 Java</option>
-                    <option value="review">Target: Review only</option>
-                </select>
-                
-                <label style="display: flex; align-items: center; gap: 8px; margin-left: auto; cursor: pointer; font-size: 14px; font-weight: 500;">
-                    <input type="checkbox" id="dlpCheckbox" style="accent-color: var(--md-sys-color-primary); width: 18px; height: 18px;">
-                    <span class="material-symbols-outlined" style="font-size: 20px; color: var(--md-sys-color-primary);">shield_lock</span>
-                    DLP Intercept
+                <div class="pane" style="flex: 1; overflow: hidden; display: flex; flex-direction: column;">
+                    <div class="pane-header">Queue Files (<span id="bulkCount">0</span>)</div>
+                    <div style="padding: 24px; display: flex; flex-direction: column; gap: 16px; flex: 1;">
+                        <div class="bulk-dropzone" onclick="document.getElementById('bulkFileUploader').click()">
+                            <span class="material-symbols-outlined" style="font-size: 48px; margin-bottom: 8px;">cloud_upload</span><br>
+                            Click to browse local files (Multi-select enabled)
+                        </div>
+                        <input type="file" id="bulkFileUploader" style="display: none;" multiple onchange="handleBulkUpload(event)">
+                        
+                        <div style="flex: 1; overflow-y: auto; border: 1px solid #e0e2ec; border-radius: 8px;">
+                            <table style="margin-top: 0;" id="bulkTable">
+                                <thead>
+                                    <tr><th>Filename</th><th>Status</th><th>Action</th></tr>
+                                </thead>
+                                <tbody>
+                                    </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="fab-group">
+                    <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()"><span class="material-symbols-outlined">layers</span> Process Queue</button>
+                    <button class="btn-secondary" id="bulkPauseBtn" onclick="pauseBulkProcess()" style="display:none;"><span class="material-symbols-outlined">pause</span> Pause</button>
+                    <button class="btn-danger" id="bulkStopBtn" onclick="stopBulkProcess()" style="display:none;"><span class="material-symbols-outlined">stop</span> Stop</button>
+                </div>
+            </div>
+
+            <div id="view-admin" class="module-view">
+                <div class="admin-layout">
+                    <div class="admin-sidebar">
+                        <div class="admin-tab active" onclick="loadAdminTab('formats', this)">Input/Target Types</div>
+                        <div class="admin-tab" onclick="loadAdminTab('personas', this)">Personas</div>
+                        <div class="admin-tab" onclick="loadAdminTab('models', this)">AI Models</div>
+                        <div class="admin-tab" onclick="loadAdminTab('settings', this)">Settings</div>
+                        <div class="admin-tab" onclick="loadAdminTab('audit', this)">Audit Logs</div>
+                    </div>
+                    
+                    <div class="admin-content" id="adminContentArea">
+                        </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="right-column" id="rightCol">
+            <h3 style="margin:0; font-size: 18px; border-bottom: 1px solid #e0e2ec; padding-bottom: 8px;">Control Panel</h3>
+            
+            <div class="config-group">
+                <label>AI Model</label>
+                <select class="dropdown" id="globalModel"></select>
+            </div>
+
+            <div class="config-group">
+                <label>Persona</label>
+                <select class="dropdown" id="globalPersona"></select>
+            </div>
+
+            <div class="config-group">
+                <label>AI Instructions</label>
+                <textarea class="instruction-area" id="aiInstructions" placeholder="Add custom prompting (Optional)..."></textarea>
+            </div>
+
+            <div class="config-group">
+                <label>Security Intercept</label>
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 4px; cursor: pointer;">
+                    <input type="checkbox" id="dlpCheckbox" style="accent-color: var(--md-sys-color-primary);"> Enable Google Cloud DLP
                 </label>
             </div>
 
-            <div class="workspace">
-                <div class="pane">
-                    <div class="pane-header"><span>Legacy Source</span></div>
-                    <textarea id="legacyInput" placeholder="Paste .b routine, fetch from GitHub, or upload local file..."></textarea>
-                    <div class="audit-log" id="auditLog">System ready. Audit logs will appear here.</div>
-                </div>
-                <div class="pane">
-                    <div class="pane-header">
-                        <span>Output</span>
-                        <div class="icon-action-group">
-                            <span class="material-symbols-outlined" style="cursor:pointer" title="Save to Local Folder" onclick="downloadOutput()">save_alt</span>
-                            <span class="material-symbols-outlined" style="cursor:pointer" title="Copy to Clipboard" onclick="copyText('javaOutput')">content_copy</span>
-                        </div>
+            <div class="config-group">
+                <label style="display: flex; justify-content: space-between; align-items: center;">
+                    References 
+                    <div class="icon-action-group">
+                        <span class="material-symbols-outlined" title="Upload Local File" style="font-size:18px;" onclick="document.getElementById('refUploader').click()">upload_file</span>
+                        <span class="material-symbols-outlined" title="Fetch from URL/GitHub" style="font-size:18px;" onclick="addReferenceUrl()">link</span>
                     </div>
-                    <pre id="javaOutput">Awaiting processing...</pre>
-                </div>
+                </label>
+                <input type="file" id="refUploader" style="display: none;" onchange="handleRefUpload(event)" multiple>
+                <ul class="ref-list" id="refList"></ul>
+            </div>
+
+            <div class="config-group">
+                <label style="display: flex; justify-content: space-between; align-items: center;">
+                    Output Template 
+                    <div class="icon-action-group">
+                        <span class="material-symbols-outlined" title="Upload Local File" style="font-size:18px;" onclick="document.getElementById('tplUploader').click()">upload_file</span>
+                        <span class="material-symbols-outlined" title="Fetch from URL/GitHub" style="font-size:18px;" onclick="setTemplateUrl()">link</span>
+                    </div>
+                </label>
+                <input type="file" id="tplUploader" style="display: none;" onchange="handleTplUpload(event)">
+                <input type="text" class="dropdown" id="outputTemplatePath" placeholder="No template selected..." readonly style="background: #f3f4f9;">
+            </div>
+
+            <div class="config-group">
+                <label>Output Delivery</label>
+                <select class="dropdown" id="outputDelivery" onchange="handleDeliveryChange()">
+                    <option value="Local Browser Download">Local Browser Download</option>
+                    <option value="GitHub Branch Commit">GitHub Branch Commit</option>
+                    <option value="Email to User">Email to User</option>
+                </select>
+                <div id="deliveryDataDisplay" style="font-size: 11px; color: var(--md-sys-color-primary); margin-top: 4px;"></div>
+            </div>
+
+            <hr style="width: 100%; border: 0.5px solid #e0e2ec;">
+            <h3 style="margin:0; font-size: 16px;">Presets</h3>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+                <button class="dropdown" style="background:#eef1f6; cursor:pointer;" onclick="savePreset()">Save Current Preset</button>
+                <button class="dropdown" style="background:#eef1f6; cursor:pointer;" onclick="openPresetModal('load')">Load Preset...</button>
+                <button class="dropdown" style="background:#fff0f0; color: #ba1a1a; cursor:pointer; border-color: #ffdad6;" onclick="openPresetModal('delete')">Delete Preset</button>
             </div>
         </div>
+    </div>
 
-        <div id="view-drafter" class="view-section">
-            <div class="action-header">
-                <span class="material-symbols-outlined" style="color: var(--md-sys-color-outline);">file_present</span>
-                <select class="dropdown"><option>Source: BRD Extract</option></select>
-                <span class="material-symbols-outlined" style="color: var(--md-sys-color-outline); margin-left: 16px;">tune</span>
-                <select class="dropdown"><option>Target: Temenos FSD</option></select>
+    <div class="modal-overlay" id="presetModalOverlay">
+        <div class="modal">
+            <div class="modal-header">
+                <span id="presetModalTitle">Presets</span>
+                <span class="material-symbols-outlined" style="cursor:pointer;" onclick="closePresetModal()">close</span>
             </div>
-
-            <div class="workspace">
-                <div class="pane">
-                    <div class="pane-header"><span>Raw Business Requirements (BRD)</span></div>
-                    <textarea id="brdInput" class="drafter-textarea" placeholder="Paste rough requirements here (e.g. 'We need a routine that checks if the customer balance is over $50k before applying the fee...')."></textarea>
-                </div>
-                <div class="pane">
-                    <div class="pane-header">
-                        <span>Structured FSD</span>
-                        <div class="icon-action-group">
-                            <span class="material-symbols-outlined" style="cursor:pointer" title="Copy to Clipboard" onclick="copyText('fsdOutput')">content_copy</span>
-                        </div>
-                    </div>
-                    <pre id="fsdOutput" class="drafter-textarea">Awaiting document generation...</pre>
-                </div>
-            </div>
+            <ul class="preset-list" id="presetList">
+                </ul>
         </div>
-
-    </main>
-
-    <div class="fab-container">
-        <button class="fab" id="mainActionBtn" onclick="executeCurrentAction()">
-            <span class="material-symbols-outlined" id="fabIcon">memory</span>
-            <span id="fabText">Transform to L3 Java</span>
-        </button>
     </div>
 
     <script>
-        let currentView = 'converter';
-        let currentBaseFilename = 'legacy_routine'; // Global tracker for filenames
+        // --- GLOBAL STATE SIMULATION (PostgreSQL Mock) ---
+        const appData = {
+            formats: [
+                { id: 1, name: "InfoBasic", desc: "Legacy TAFJ Code", enabled: true, usage: "both", type: "code" },
+                { id: 2, name: "L3 Java", desc: "Standard Java", enabled: true, usage: "both", type: "code" },
+                { id: 3, name: "L3 Python", desc: "Python Scripts", enabled: true, usage: "both", type: "code" },
+                { id: 4, name: "BRD", desc: "Business Req Doc", enabled: true, usage: "both", type: "doc" },
+                { id: 5, name: "FSD", desc: "Functional Spec Doc", enabled: true, usage: "both", type: "doc" },
+                { id: 6, name: "TWSD", desc: "Tech Workspace Doc", enabled: true, usage: "both", type: "doc" },
+                { id: 7, name: "Test Case Document", desc: "QA Cases", enabled: true, usage: "both", type: "doc" },
+                { id: 8, name: "Data Migration Document", desc: "ETL Rules", enabled: true, usage: "both", type: "doc" },
+                { id: 9, name: "Review only", desc: "QA & Audit Mode", enabled: true, usage: "target", type: "both" }
+            ],
+            personas: [
+                { id: 1, name: "Temenos Technical Engineer", desc: "Strict coding standards", enabled: true },
+                { id: 2, name: "Temenos Business Engineer", desc: "Focus on BRD/FSD logic", enabled: true },
+                { id: 3, name: "Temenos Tester", desc: "QA and Test cases", enabled: true }
+            ],
+            models: [
+                { id: 1, name: "gemini-2.5-flash", desc: "High speed default", enabled: true },
+                { id: 2, name: "gemini-1.5-pro", desc: "Deep reasoning", enabled: true }
+            ],
+            presets: [
+                { id: 1, key: "Strict Java R24", desc: "L3 Java with DLP and R24 Standards enabled." },
+                { id: 2, key: "Quick Python", desc: "L3 Python script conversion." },
+                { id: 3, key: "BRD to Tech Spec", desc: "Business Engineer Persona targeting Docs." }
+            ],
+            audit: [
+                { id: 1, time: "2026-05-17 14:02", action: "DLP Redaction", details: "PERSON_NAME scrubbed from InfoBasic." }
+            ],
+            settings: {
+                parallelThreads: 2
+            }
+        };
 
-        function switchView(view) {
-            currentView = view;
-            document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
-            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
-            
-            document.getElementById(`view-${view}`).classList.add('active');
-            document.getElementById(`nav-${view}`).classList.add('active');
-            
-            const btnText = document.getElementById('fabText');
-            const btnIcon = document.getElementById('fabIcon');
-            const appTitle = document.getElementById('appTitle');
+        let currentModule = 'converter';
+        let currentAdminContext = 'formats';
+        let currentModalMode = 'load';
+        let abortController = null;
+        let detectTimeout = null;
+        let currentBaseFilename = 'OpusNexus_Output';
 
-            if(view === 'converter') {
-                appTitle.innerText = "Unified Converter";
-                handleTargetChange(); // Reset button text based on dropdown state
+        // Bulk State
+        let bulkQueue = [];
+        let isBulkRunning = false;
+        let isBulkPaused = false;
+
+        // --- NAVIGATION LOGIC ---
+        function switchModule(mod) {
+            currentModule = mod;
+            
+            document.querySelectorAll('.module-view').forEach(e => e.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(e => e.classList.remove('active'));
+            document.getElementById(`nav-${mod}`).classList.add('active');
+
+            const title = document.getElementById('appTitle');
+            const rightCol = document.getElementById('rightCol');
+            const panelToggleBtn = document.getElementById('panelToggleBtn');
+
+            if(mod === 'converter' || mod === 'drafter') {
+                rightCol.classList.remove('hidden');
+                panelToggleBtn.style.display = 'block';
             } else {
-                appTitle.innerText = "Document Drafter";
-                btnText.innerText = "Generate FSD";
-                btnIcon.innerText = "auto_awesome";
+                rightCol.classList.add('hidden');
+                panelToggleBtn.style.display = 'none'; 
+            }
+
+            if(mod === 'converter') {
+                title.innerText = "Unified Converter";
+                document.getElementById('view-shared').classList.add('active');
+                populateDropdowns('code');
+            } else if (mod === 'drafter') {
+                title.innerText = "Document Drafter";
+                document.getElementById('view-shared').classList.add('active');
+                populateDropdowns('doc');
+            } else if (mod === 'bulk') {
+                title.innerText = "Bulk Processor";
+                document.getElementById('view-bulk').classList.add('active');
+                populateDropdowns('all'); 
+            } else if (mod === 'admin') {
+                title.innerText = "System Administration";
+                document.getElementById('view-admin').classList.add('active');
+                loadAdminTab(currentAdminContext, document.querySelector('.admin-tab.active'));
             }
         }
 
-        function handleTargetChange() {
-            const target = document.getElementById('targetSelector').value;
-            const btnText = document.getElementById('fabText');
-            const btnIcon = document.getElementById('fabIcon');
-            
-            if(target === 'review') {
-                btnText.innerText = "Review Code Base";
-                btnIcon.innerText = "plagiarism";
+        function toggleRightColumn() { document.getElementById('rightCol').classList.toggle('hidden'); }
+        function toggleNotesPanel() {
+            const panel = document.getElementById('aiNotesPanel');
+            if(document.getElementById('globalTarget').value === 'Review only') return; 
+            panel.style.display = (panel.style.display === 'none' || panel.style.display === '') ? 'flex' : 'none';
+        }
+        function toggleAiNotesVisibility() {
+            const target = document.getElementById('globalTarget').value;
+            const notesPanel = document.getElementById('aiNotesPanel');
+            const codeOutput = document.getElementById('codeOutput');
+            const htmlOutput = document.getElementById('htmlOutput');
+
+            if (target === 'Review only') {
+                notesPanel.style.display = 'none';
+                codeOutput.style.display = 'none';
+                htmlOutput.style.display = 'block';
             } else {
-                btnText.innerText = "Transform to L3 Java";
-                btnIcon.innerText = "memory";
+                notesPanel.style.display = 'flex';
+                codeOutput.style.display = 'block';
+                htmlOutput.style.display = 'none';
             }
         }
 
-        async function handleSourceChange() {
-            const selector = document.getElementById('sourceSelector');
-            if(selector.value === 'github') {
-                const url = prompt("Enter Raw GitHub URL (e.g., https://raw.githubusercontent.com/...):");
-                if(url) {
-                    document.getElementById('legacyInput').value = "Fetching from GitHub repository...";
-                    try {
-                        const response = await fetch('/api/github', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ url: url })
-                        });
-                        const data = await response.json();
-                        if(data.status === 'success') {
-                            document.getElementById('legacyInput').value = data.code;
-                            // Extract filename from URL (remove extensions)
-                            let rawName = url.split('/').pop().split('.')[0];
-                            if(rawName) currentBaseFilename = rawName;
-                            
-                            document.getElementById('auditLog').innerHTML += `<br/>[SYSTEM] Successfully pulled: ${currentBaseFilename}`;
-                        } else {
-                            document.getElementById('legacyInput').value = "Error fetching code: " + data.error;
-                        }
-                    } catch (err) {
-                        document.getElementById('legacyInput').value = "Network Error.";
-                    }
+        // --- DYNAMIC DATA BINDING ---
+        function populateDropdowns(filterType) {
+            const inputSelect = document.getElementById('globalInput');
+            const targetSelect = document.getElementById('globalTarget');
+            const bulkTarget = document.getElementById('bulkTarget');
+            const bulkPreset = document.getElementById('bulkPresetSelect');
+            const modelSelect = document.getElementById('globalModel');
+            const personaSelect = document.getElementById('globalPersona');
+
+            const createOptions = (arr, prefix = "") => arr.filter(i => i.enabled).map(i => `<option value="${i.name}">${prefix}${i.name}</option>`).join('');
+
+            // Filter logic based on Format usage (input/target) and type (code/doc/both)
+            if(inputSelect) {
+                let validInputs = appData.formats.filter(f => f.enabled && (f.usage==='input' || f.usage==='both') && (f.type===filterType || f.type==='both' || filterType==='all'));
+                inputSelect.innerHTML = validInputs.map(i => `<option value="${i.name}">Input: ${i.name}</option>`).join('');
+            }
+            if(targetSelect) {
+                let validTargets = appData.formats.filter(f => f.enabled && (f.usage==='target' || f.usage==='both') && (f.type===filterType || f.type==='both' || filterType==='all'));
+                targetSelect.innerHTML = validTargets.map(i => `<option value="${i.name}">Target: ${i.name}</option>`).join('');
+            }
+            if(bulkTarget) {
+                let validTargets = appData.formats.filter(f => f.enabled && (f.usage==='target' || f.usage==='both'));
+                bulkTarget.innerHTML = validTargets.map(i => `<option value="${i.name}">${i.name}</option>`).join('');
+            }
+            
+            if(modelSelect) modelSelect.innerHTML = createOptions(appData.models);
+            if(personaSelect) personaSelect.innerHTML = createOptions(appData.personas);
+            
+            if(bulkPreset) {
+                bulkPreset.innerHTML = appData.presets.map(p => `<option value="${p.id}">${p.key}</option>`).join('');
+            }
+
+            if(inputSelect) handleMatrixChange();
+        }
+
+        function handleMatrixChange() {
+            const inputFormat = document.getElementById('globalInput').value;
+            const targetDropdown = document.getElementById('globalTarget');
+            const personaDropdown = document.getElementById('globalPersona');
+
+            if(currentModule === 'drafter') personaDropdown.value = 'Temenos Business Engineer';
+            else personaDropdown.value = 'Temenos Technical Engineer';
+
+            for(let i = 0; i < targetDropdown.options.length; i++) {
+                if(targetDropdown.options[i].value === inputFormat) {
+                    targetDropdown.selectedIndex = i;
+                    break;
                 }
-                selector.value = 'manual'; 
-            } else if (selector.value === 'local') {
-                document.getElementById('fileUploader').click();
-                selector.value = 'manual'; 
             }
+            toggleAiNotesVisibility();
         }
 
-        function handleFileUpload(event) {
+        // --- FILE & URL HANDLERS ---
+        function handleFileUpload(event, targetId) {
             const file = event.target.files[0];
             if (!file) return;
-            
-            // Strip extension for base tracking (e.g. "MY.ROUTINE.b" -> "MY.ROUTINE")
-            const parts = file.name.split('.');
-            if(parts.length > 1) parts.pop();
-            currentBaseFilename = parts.join('.') || file.name;
-
+            if(targetId === 'mainInput') currentBaseFilename = file.name.split('.')[0];
             const reader = new FileReader();
             reader.onload = function(e) {
-                document.getElementById('legacyInput').value = e.target.result;
-                document.getElementById('auditLog').innerHTML += `<br/>[SYSTEM] Successfully loaded local file: ${file.name}`;
+                document.getElementById(targetId).value = e.target.result;
+                if(targetId === 'mainInput') autoDetectFormat(e.target.result);
             };
             reader.readAsText(file);
             event.target.value = '';
         }
+        function fetchFromUrl(targetId) {
+            const url = prompt("Enter URL or GitHub Link:");
+            if(url) {
+                document.getElementById(targetId).value = `/* Fetched content from: ${url} */\n`;
+                if(targetId === 'mainInput') {
+                    currentBaseFilename = url.split('/').pop().split('.')[0] || 'Remote_Output';
+                    autoDetectFormat("Simulated code fetch...");
+                }
+            }
+        }
+        function handleRefUpload(event) {
+            for(let i=0; i<event.target.files.length; i++) {
+                const ul = document.getElementById('refList');
+                const li = document.createElement('li');
+                li.innerHTML = `<span>${event.target.files[i].name}</span> <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a; font-size: 16px;" onclick="this.parentElement.remove()" title="Remove">cancel</span>`;
+                ul.appendChild(li);
+            }
+            event.target.value = '';
+        }
+        function addReferenceUrl() {
+            const url = prompt("Enter Reference URL:");
+            if(url) {
+                const ul = document.getElementById('refList');
+                const li = document.createElement('li');
+                li.innerHTML = `<span>${url}</span> <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a; font-size: 16px;" onclick="this.parentElement.remove()" title="Remove">cancel</span>`;
+                ul.appendChild(li);
+            }
+        }
+        function handleTplUpload(event) {
+            if(event.target.files[0]) document.getElementById('outputTemplatePath').value = event.target.files[0].name;
+            event.target.value = '';
+        }
+        function setTemplateUrl() {
+            const url = prompt("Enter Output Template URL:");
+            if(url) document.getElementById('outputTemplatePath').value = url;
+        }
 
-        function downloadOutput() {
-            const text = document.getElementById('javaOutput').innerText;
-            if (text === 'Awaiting processing...' || text.trim() === '') {
-                alert("No code to save yet.");
+        // --- PRESET MODALS ---
+        function savePreset() {
+            const key = prompt("Enter a Key for this Preset (Mandatory):");
+            if(!key) return;
+            const desc = prompt("Enter a brief description (Mandatory):");
+            if(!desc) return;
+            appData.presets.push({id: Date.now(), key: key, desc: desc});
+            alert(`Preset '${key}' saved.`);
+            populateDropdowns('all'); // Refresh bulk presets
+        }
+        function openPresetModal(mode) {
+            currentModalMode = mode; 
+            document.getElementById('presetModalOverlay').style.display = 'flex';
+            document.getElementById('presetModalTitle').innerText = mode === 'delete' ? 'Delete Preset' : 'Load Preset';
+            renderPresets();
+        }
+        function closePresetModal() { document.getElementById('presetModalOverlay').style.display = 'none'; }
+        
+        function renderPresets() {
+            const list = document.getElementById('presetList');
+            list.innerHTML = ''; 
+            
+            if(appData.presets.length === 0) {
+                list.innerHTML = `<li style="justify-content: center; color: #74777f;">No presets found.</li>`;
                 return;
             }
-            
-            // Determine file extension based on action taken
-            const targetAction = document.getElementById('targetSelector').value;
-            const extension = targetAction === 'review' ? '.txt' : '.java';
-            
-            // Construct dynamic filename suffix
-            const dynamicFilename = `${currentBaseFilename}_converted${extension}`;
 
-            const blob = new Blob([text], { type: 'text/plain' });
-            const downloadUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = downloadUrl;
-            a.download = dynamicFilename; 
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(downloadUrl);
+            appData.presets.forEach(p => {
+                const li = document.createElement('li');
+                let btnHtml = currentModalMode === 'delete' ? 
+                    `<button class="btn-sm btn-del" onclick="deletePreset(${p.id})">Delete</button>` : 
+                    `<button class="btn-sm btn-select" onclick="selectPreset(${p.id}, '${p.key}')">Select</button>`;
+                li.innerHTML = `
+                    <div style="display:flex; flex-direction:column; gap:2px;">
+                        <span style="font-weight:bold;">${p.key}</span>
+                        <span style="font-size:11px; color:#444;">${p.desc}</span>
+                    </div>
+                    ${btnHtml}
+                `;
+                list.appendChild(li);
+            });
+        }
+        function selectPreset(id, key) {
+            alert(`Settings loaded from preset: ${key}`);
+            closePresetModal();
+        }
+        function deletePreset(id) {
+            if(confirm("Are you sure you want to delete this preset?")) {
+                appData.presets = appData.presets.filter(p => p.id !== id);
+                renderPresets();
+                populateDropdowns('all');
+            }
         }
 
-        async function executeCurrentAction() {
-            const btn = document.getElementById('mainActionBtn');
+        // --- AUTO DETECT ---
+        function debounceAutoDetect() {
+            clearTimeout(detectTimeout);
+            detectTimeout = setTimeout(() => { autoDetectFormat(document.getElementById('mainInput').value); }, 800); 
+        }
+        function autoDetectFormat(text) {
+            if(!text || text.trim() === '') return;
+            let detectedFormat = currentModule === 'drafter' ? 'BRD' : 'InfoBasic'; 
+            if (/PROGRAM\s+|SUBROUTINE\s+|\$INSERT|\$INCLUDE|GOSUB|CRT\s+/i.test(text)) detectedFormat = 'InfoBasic';
+            else if (/public\s+class|import\s+java|package\s+com\.|@Component/i.test(text)) detectedFormat = 'L3 Java';
+            else if (/def\s+|import\s+sys|print\s*\(|import\s+os/i.test(text)) detectedFormat = 'L3 Python';
+            
+            document.getElementById('globalInput').value = detectedFormat;
+            handleMatrixChange();
+        }
+
+        // --- EXECUTION ENGINE (Single) ---
+        function abortProcess() {
+            if (abortController) abortController.abort();
+        }
+
+        async function executeProcess() {
+            const btn = document.getElementById('processBtn');
+            const stopBtn = document.getElementById('stopBtn');
+            const action = document.getElementById('globalTarget').value;
+            const notes = document.getElementById('aiNotesContent');
+
+            abortController = new AbortController();
+            const signal = abortController.signal;
+
             btn.disabled = true;
-
-            if (currentView === 'converter') {
-                await runConversion(btn);
-            } else {
-                await runDrafter(btn);
-            }
-
-            btn.disabled = false;
-        }
-
-        async function runConversion(btn) {
-            const input = document.getElementById('legacyInput').value;
-            const output = document.getElementById('javaOutput');
-            const audit = document.getElementById('auditLog');
-            const isDlpEnabled = document.getElementById('dlpCheckbox').checked;
-            const actionType = document.getElementById('targetSelector').value;
-
             btn.innerHTML = '<span class="material-symbols-outlined" style="animation: spin 2s linear infinite;">sync</span> Processing...';
-            output.innerText = "Analyzing code...";
-            audit.innerHTML = "[SYSTEM] Sequence initiated...<br/>";
+            stopBtn.style.display = 'flex';
+            
+            if(action === 'Review only') document.getElementById('htmlOutput').innerHTML = "Analyzing...";
+            else document.getElementById('codeOutput').innerText = "Processing...";
+            notes.innerHTML = "<i>Generating insights...</i>";
 
-            try {
-                const response = await fetch('/api/convert', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ code: input, enableDlp: isDlpEnabled, action: actionType })
-                });
-                const data = await response.json();
+            // Simulated Delay for Demo (Backend not connected here)
+            setTimeout(() => {
+                if(signal.aborted) return;
                 
-                if(data.status === 'success') {
-                    document.getElementById('legacyInput').value = data.scrubbed_input;
-                    output.innerText = data.output_text;
-                    data.audit_logs.forEach(log => { audit.innerHTML += `${log}<br/>`; });
-                    audit.scrollTop = audit.scrollHeight; 
+                if(action === 'Review only') {
+                    document.getElementById('htmlOutput').innerHTML = "<h3>Code Review Findings</h3><ul><li>Variable naming is consistent.</li><li>Consider optimizing the loop at line 42.</li></ul>";
                 } else {
-                    output.innerText = "Error: " + data.error;
+                    document.getElementById('codeOutput').innerText = "/* Converted Output */\n// Successfully processed based on " + document.getElementById('globalModel').value;
+                    // Render HTML in the UI for readability
+                    notes.innerHTML = "<p><strong>AI Analysis:</strong></p><ul><li>Pattern detected and mapped.</li><li>Variables refactored.</li></ul>";
                 }
-            } catch (err) {
-                output.innerText = "Network Error: " + err.message;
-            }
-            handleTargetChange(); // Reverts button to correct state
+                btn.disabled = false;
+                btn.innerHTML = '<span class="material-symbols-outlined">memory</span> Execute Process';
+                stopBtn.style.display = 'none';
+            }, 1500);
+            
+            signal.addEventListener('abort', () => {
+                document.getElementById('codeOutput').innerText = "Process manually stopped by user.";
+                document.getElementById('htmlOutput').innerHTML = "Process manually stopped by user.";
+                notes.innerHTML = "<b>[SYSTEM] Process manually aborted by user.</b>";
+                btn.disabled = false;
+                btn.innerHTML = '<span class="material-symbols-outlined">memory</span> Execute Process';
+                stopBtn.style.display = 'none';
+            });
         }
 
-        async function runDrafter(btn) {
-            const input = document.getElementById('brdInput').value;
-            const output = document.getElementById('fsdOutput');
+        function downloadOutput() {
+            const action = document.getElementById('globalTarget').value;
+            const includeNotes = document.getElementById('includeNotesCheckbox').checked;
+            
+            let content = "";
+            let filename = currentBaseFilename;
+            
+            if (action === 'Review only') {
+                content = document.getElementById('htmlOutput').innerHTML;
+                filename += "_Review.html";
+            } else {
+                content = document.getElementById('codeOutput').innerText;
+                if (includeNotes) {
+                    // Extract plain text from the HTML formatted notes
+                    const tempDiv = document.createElement('div');
+                    tempDiv.innerHTML = document.getElementById('aiNotesContent').innerHTML;
+                    const plainTextNotes = tempDiv.innerText;
 
-            btn.innerHTML = '<span class="material-symbols-outlined" style="animation: spin 2s linear infinite;">sync</span> Drafting FSD...';
-            output.innerText = "Analyzing requirements and structuring document...";
+                    let commentPrefix = action.includes('Java') ? '// ' : (action.includes('Python') ? '# ' : '* ');
+                    let formattedNotes = plainTextNotes.split('\n').map(line => commentPrefix + line).join('\n');
+                    content += `\n\n${commentPrefix}=== AI NOTES ===\n${formattedNotes}`;
+                }
+                filename += (action.includes('Java') ? '.java' : (action.includes('Python') ? '.py' : (action.includes('Doc') ? '.docx' : '.b')));
+            }
 
-            try {
-                const response = await fetch('/api/draft', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ brd: input })
-                });
-                const data = await response.json();
+            const blob = new Blob([content], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // --- BULK PROCESSOR (Simulated Multi-threading) ---
+        function handleBulkUpload(event) {
+            for(let i=0; i<event.target.files.length; i++) {
+                bulkQueue.push({ id: Date.now()+i, name: event.target.files[i].name, status: 'Queued' });
+            }
+            renderBulkTable();
+            event.target.value = '';
+        }
+        function renderBulkTable() {
+            document.getElementById('bulkCount').innerText = bulkQueue.length;
+            const tbody = document.querySelector('#bulkTable tbody');
+            tbody.innerHTML = bulkQueue.map(f => `
+                <tr>
+                    <td>${f.name}</td>
+                    <td>${f.status === 'Queued' ? '<span class="badge" style="background:#eef1f6; color:#444;">Queued</span>' : (f.status==='Done'?'<span class="badge enabled">Done</span>':'<span class="badge" style="background:#ffefc2; color:#b58500;">Processing</span>')}</td>
+                    <td><span class="material-symbols-outlined" style="font-size:16px; cursor:pointer; color:#ba1a1a;" onclick="removeBulkFile(${f.id})">delete</span></td>
+                </tr>
+            `).join('');
+        }
+        function removeBulkFile(id) {
+            bulkQueue = bulkQueue.filter(f => f.id !== id);
+            renderBulkTable();
+        }
+        
+        async function startBulkProcess() {
+            if(bulkQueue.length === 0) return alert("Queue is empty.");
+            isBulkRunning = true;
+            isBulkPaused = false;
+            document.getElementById('bulkStartBtn').style.display = 'none';
+            document.getElementById('bulkPauseBtn').style.display = 'flex';
+            document.getElementById('bulkStopBtn').style.display = 'flex';
+
+            const limit = appData.settings.parallelThreads;
+            let activeThreads = 0;
+            let currentIndex = 0;
+
+            // Simulated Multi-threaded Processing Loop
+            return new Promise((resolve) => {
+                const interval = setInterval(() => {
+                    if(!isBulkRunning || isBulkPaused) return; // Wait if paused/stopped
+                    
+                    if(currentIndex >= bulkQueue.length && activeThreads === 0) {
+                        clearInterval(interval);
+                        finishBulk();
+                        resolve();
+                    }
+
+                    while(activeThreads < limit && currentIndex < bulkQueue.length) {
+                        let task = bulkQueue[currentIndex];
+                        if(task.status === 'Queued') {
+                            activeThreads++;
+                            task.status = 'Processing';
+                            renderBulkTable();
+                            
+                            // Simulate processing time
+                            setTimeout(() => {
+                                task.status = 'Done';
+                                activeThreads--;
+                                renderBulkTable();
+                            }, 1000 + Math.random()*1500);
+                        }
+                        currentIndex++;
+                    }
+                }, 200);
+            });
+        }
+
+        function pauseBulkProcess() {
+            isBulkPaused = !isBulkPaused;
+            document.getElementById('bulkPauseBtn').innerHTML = isBulkPaused ? '<span class="material-symbols-outlined">play_arrow</span> Resume' : '<span class="material-symbols-outlined">pause</span> Pause';
+        }
+
+        function stopBulkProcess() {
+            isBulkRunning = false;
+            isBulkPaused = false;
+            bulkQueue.forEach(f => { if(f.status === 'Processing') f.status = 'Queued'; });
+            renderBulkTable();
+            finishBulk();
+        }
+
+        function finishBulk() {
+            document.getElementById('bulkStartBtn').style.display = 'flex';
+            document.getElementById('bulkPauseBtn').style.display = 'none';
+            document.getElementById('bulkStopBtn').style.display = 'none';
+            isBulkRunning = false;
+        }
+
+        // --- ADMIN PANEL CRUD LOGIC ---
+        function loadAdminTab(context, element) {
+            currentAdminContext = context;
+            
+            document.querySelectorAll('.admin-tab').forEach(e => e.classList.remove('active'));
+            if(element) element.classList.add('active');
+
+            const container = document.getElementById('adminContentArea');
+            
+            if(context === 'audit') { return renderAuditLogs(container); }
+            if(context === 'settings') { return renderSettings(container); }
+
+            const data = appData[context];
+            let headerHtml = `<tr><th>Value Name</th><th>Description</th>`;
+            if(context === 'formats') headerHtml += `<th>Usage</th><th>Type</th>`;
+            headerHtml += `<th>Status</th><th>Actions</th></tr>`;
+
+            let html = `
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <h3 style="margin:0; text-transform:capitalize;">Manage ${context}</h3>
+                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="addNewRecord('${context}')">+ Add New</button>
+                </div>
+                <table><thead>${headerHtml}</thead><tbody>
+            `;
+
+            data.forEach((row, index) => {
+                const statusBadge = row.enabled ? '<span class="badge enabled">Enabled</span>' : '<span class="badge disabled">Disabled</span>';
+                const toggleAction = row.enabled ? 'Disable' : 'Enable';
                 
-                if(data.status === 'success') {
-                    output.innerText = data.fsd_content;
-                } else {
-                    output.innerText = "Error: " + data.error;
-                }
-            } catch (err) {
-                output.innerText = "Network Error: " + err.message;
-            }
-            document.getElementById('fabText').innerText = "Generate FSD";
-            document.getElementById('fabIcon').innerText = "auto_awesome";
+                let rowHtml = `<td style="font-weight:bold;">${row.name}</td><td style="color:#444;">${row.desc}</td>`;
+                if(context === 'formats') rowHtml += `<td><span class="badge" style="background:#eef1f6; color:#444;">${row.usage}</span></td><td><span class="badge" style="background:#eef1f6; color:#444;">${row.type}</span></td>`;
+                
+                html += `<tr>${rowHtml}<td>${statusBadge}</td>
+                        <td>
+                            <button class="btn-sm" style="background:#eef1f6;" onclick="toggleStatus('${context}', ${index})">${toggleAction}</button>
+                        </td>
+                    </tr>`;
+            });
+
+            html += `</tbody></table>`;
+            container.innerHTML = html;
         }
 
-        function copyText(elementId) {
-            const text = document.getElementById(elementId).innerText;
-            navigator.clipboard.writeText(text);
-            alert("Copied to clipboard!");
+        function renderSettings(container) {
+            container.innerHTML = `
+                <h3 style="margin:0;">System Settings</h3>
+                <div class="config-group" style="margin-top:20px; max-width: 300px;">
+                    <label>Bulk Processor - Parallel Threads</label>
+                    <input type="number" class="dropdown" id="threadSetting" value="${appData.settings.parallelThreads}" min="1" max="10">
+                    <button class="btn-primary" style="margin-top:8px;" onclick="saveSettings()">Save Settings</button>
+                </div>
+            `;
         }
+        function saveSettings() {
+            appData.settings.parallelThreads = parseInt(document.getElementById('threadSetting').value);
+            alert("Settings saved.");
+        }
+
+        function renderAuditLogs(container) {
+            let html = `
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <h3 style="margin:0;">System Audit Logs</h3>
+                    <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="clearAuditLogs()">Clear Logs</button>
+                </div>
+                <table><thead><tr><th>Timestamp</th><th>Action Type</th><th>Details</th></tr></thead><tbody>
+            `;
+            if(appData.audit.length === 0) html += `<tr><td colspan="3" style="text-align:center; color:#74777f;">No logs available.</td></tr>`;
+            else appData.audit.forEach(log => { html += `<tr><td style="white-space:nowrap; color:#444;">${log.time}</td><td style="font-weight:bold;">${log.action}</td><td>${log.details}</td></tr>`; });
+            html += `</tbody></table>`;
+            container.innerHTML = html;
+        }
+
+        function addNewRecord(context) {
+            const name = prompt("Enter Name:");
+            if(!name) return;
+            const desc = prompt("Enter Description:");
+            
+            let newRecord = { id: Date.now(), name: name, desc: desc || "", enabled: true };
+            
+            if(context === 'formats') {
+                const usage = prompt("Enter Usage (input, target, both):", "both") || "both";
+                const type = prompt("Enter Type (code, doc, both):", "code") || "code";
+                newRecord.usage = usage;
+                newRecord.type = type;
+            }
+            
+            appData[context].push(newRecord);
+            loadAdminTab(context, document.querySelector('.admin-tab.active'));
+            populateDropdowns('all'); // Refresh UI
+        }
+
+        function toggleStatus(context, index) {
+            appData[context][index].enabled = !appData[context][index].enabled;
+            loadAdminTab(context, document.querySelector('.admin-tab.active'));
+            populateDropdowns('all'); 
+        }
+
+        function clearAuditLogs() {
+            if(confirm('Purge all audit logs? Cannot be undone.')) {
+                appData.audit = [];
+                loadAdminTab('audit', document.querySelector('.admin-tab.active'));
+            }
+        }
+
+        // Init App State
+        switchModule('converter');
+
     </script>
-    <style>@keyframes spin { 100% { transform: rotate(360deg); } }</style>
 </body>
 </html>
