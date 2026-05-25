@@ -1,8 +1,5 @@
 #!/bin/zsh
 
-
-#!/bin/zsh
-
 # Capture human-readable start time and unix timestamp
 start_human=$(date +"%Y-%m-%d %H:%M:%S")
 start_time=$(date +%s)
