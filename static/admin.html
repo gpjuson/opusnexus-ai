@@ -73,6 +73,7 @@
             <div class="admin-layout">
                 <div class="admin-sidebar">
                     <div class="admin-tab active" onclick="switchAdminView('users', this)">User Management</div>
+                    <div class="admin-tab" onclick="switchAdminView('roles', this)">Role Management</div>
                     <div class="admin-tab" onclick="switchAdminView('formats', this)">Input & Target Formats</div>
                     <div class="admin-tab" onclick="switchAdminView('models', this)">AI Models</div>
                     <div class="admin-tab" onclick="switchAdminView('personas', this)">Personas</div>
@@ -86,23 +87,48 @@
         </div>
     </div>
 
-    <div class="modal-overlay" id="rbacModal">
-        <div class="modal">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;">Edit User Permissions</h3>
-            <p style="font-size: 13px; font-weight: bold; margin: 0;" id="rbacUserName"></p>
-
-            <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px;">
-                <label><input type="checkbox" id="permCode"> Access to Code Converter</label>
-                <label><input type="checkbox" id="permDoc"> Access to Doc Drafter</label>
-                <label><input type="checkbox" id="permBulk"> Access to Bulk Upload</label>
-                <label><input type="checkbox" id="permExplorer"> Access to File Explorer</label>
-                <label><input type="checkbox" id="permAdmin"> System Administrator (Admin Panel)</label>
+    <div class="modal-overlay" id="userEditorModal">
+        <div class="modal" style="width: 450px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="userModalTitle">Add/Edit User</h3>
+            <input type="hidden" id="editUserId">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Username</label>
+                    <input type="text" id="userUsername" class="text-input" placeholder="Enter username...">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Password</label>
+                    <input type="password" id="userPassword" class="text-input" placeholder="Leave blank to keep current (min 8 chars, 1 upper, 1 lower, 1 symbol)">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Roles</label>
+                    <div id="userRolesContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
             </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" onclick="document.getElementById('userEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveUser()">Save</button>
+            </div>
+        </div>
+    </div>
 
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
-                <button class="btn-secondary"
-                    onclick="document.getElementById('rbacModal').style.display='none'">Cancel</button>
-                <button class="btn-primary" onclick="savePermissions()">Save Changes</button>
+    <div class="modal-overlay" id="roleEditorModal">
+        <div class="modal" style="width: 450px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="roleModalTitle">Add/Edit Role</h3>
+            <input type="hidden" id="editRoleId">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Role Name</label>
+                    <input type="text" id="roleName" class="text-input" placeholder="Enter role name...">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Features</label>
+                    <div id="roleFeaturesContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" onclick="document.getElementById('roleEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveRole()">Save</button>
             </div>
         </div>
     </div>
@@ -195,56 +221,207 @@
     </div>
 
     <script>
-        // Mock Data for Admin
-        const users = [
-            { id: 1, name: "Gerardo Juson", email: "gerardo@example.com", sso: "Microsoft", status: "Active", perms: ["Code", "Doc", "Bulk", "Admin", "Explorer"] },
-            { id: 2, name: "John Doe", email: "john@example.com", sso: "None", status: "Disabled", perms: ["Code", "Explorer"] }
-        ];
-
         let formatsList = [];
         let modelsList = [];
         let personasList = [];
+        let rolesList = [];
+        let featuresList = [];
+
+        async function initAdmin() {
+            try {
+                const [rolesRes, featuresRes] = await Promise.all([
+                    fetch('/api/roles'), fetch('/api/features')
+                ]);
+                if(rolesRes.ok) rolesList = await rolesRes.json();
+                if(featuresRes.ok) featuresList = await featuresRes.json();
+                
+                switchAdminView('users', document.querySelector('.admin-tab.active'));
+            } catch(e) {
+                console.error("Failed to initialize admin data.");
+            }
+        }
 
         function switchAdminView(view, tabElement) {
             document.querySelectorAll('.admin-tab').forEach(e => e.classList.remove('active'));
             tabElement.classList.add('active');
 
             const content = document.getElementById('adminContent');
-            if (view === 'users') renderUsers(content);
+            if (view === 'users') loadAndRenderUsers(content);
+            if (view === 'roles') renderRoles(content);
             if (view === 'formats') loadAndRenderFormats(content);
             if (view === 'models') loadAndRenderModels(content);
             if (view === 'personas') loadAndRenderPersonas(content);
-            if (view === 'settings') renderSettings(content);
-            if (view === 'audit') content.innerHTML = `<h3>Audit Logs</h3><p>User tracking and DLP logs will appear here.</p>`;
+            if (view === 'settings') loadAndRenderSettings(content);
+            if (view === 'audit') loadAndRenderAudit(content);
         }
 
-        function renderUsers(container) {
+        async function loadAndRenderUsers(container) {
+            container.innerHTML = `<h3>User Management</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading users...</div>`;
+            try {
+                const res = await fetch('/api/users');
+                const users = await res.json();
+                
+                let html = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                        <h3 style="margin: 0;">User Access & RBAC</h3>
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openUserModal()">+ Add User</button>
+                    </div>
+                    <table style="width: 100%; text-align: left;">
+                        <thead><tr><th>Username</th><th>Created</th><th>Last Login</th><th>Password Changed</th><th>Roles</th><th>Actions</th></tr></thead>
+                        <tbody>
+                `;
+                
+                users.forEach(u => {
+                    const roleNames = u.roles.map(rid => {
+                        const r = rolesList.find(x => x.id === rid);
+                        return r ? `<span class="badge badge-queued">${r.name}</span>` : '';
+                    }).join(' ');
+                    
+                    html += `
+                        <tr>
+                            <td><b>${escapeHtml(u.username)}</b></td>
+                            <td>${new Date(u.created_at).toLocaleString()}</td>
+                            <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'}</td>
+                            <td>${new Date(u.password_changed_at).toLocaleString()}</td>
+                            <td>${roleNames}</td>
+                            <td>
+                                <button class="btn-sm" style="background:#eef1f6;" onclick='openUserModal(${JSON.stringify(u)})'>Edit</button>
+                                ${u.username !== 'admin' ? `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteUser(${u.id})">Delete</button>` : ''}
+                            </td>
+                        </tr>`;
+                });
+                container.innerHTML = html + `</tbody></table>`;
+            } catch (e) {
+                container.innerHTML = `<h3>User Management</h3><div class="badge badge-error">Failed to load users.</div>`;
+            }
+        }
+
+        function renderRoles(container) {
             let html = `
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                    <h3 style="margin: 0;">User Access & RBAC</h3>
-                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;">+ Add User</button>
+                    <h3 style="margin: 0;">Role Management</h3>
+                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openRoleModal()">+ Add Role</button>
                 </div>
                 <table>
-                    <thead><tr><th>User</th><th>Auth</th><th>Status</th><th>Permissions</th><th>Actions</th></tr></thead>
+                    <thead><tr><th>Role Name</th><th>Features</th><th>Actions</th></tr></thead>
                     <tbody>
             `;
-            users.forEach(u => {
-                const badge = u.status === 'Active' ? 'badge-done' : 'badge-error';
-                const actionText = u.status === 'Active' ? 'Disable' : 'Enable';
-                const permTags = u.perms.map(p => `<span class="badge badge-queued">${p}</span>`).join('');
+            
+            rolesList.forEach(r => {
+                const featNames = r.features.map(fid => {
+                    const f = featuresList.find(x => x.id === fid);
+                    return f ? `<span class="badge badge-queued">${f.name}</span>` : '';
+                }).join(' ');
+                
                 html += `
                     <tr>
-                        <td><b>${u.name}</b><br><span style="font-size:11px; color:#74777f;">${u.email}</span></td>
-                        <td>${u.sso}</td>
-                        <td><span class="badge ${badge}">${u.status}</span></td>
-                        <td>${permTags}</td>
+                        <td><b>${escapeHtml(r.name)}</b></td>
+                        <td>${featNames}</td>
                         <td>
-                            <button class="btn-sm" style="background:#eef1f6;" onclick="openRbacModal('${u.name}')">Edit Roles</button>
-                            <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;">${actionText}</button>
+                            <button class="btn-sm" style="background:#eef1f6;" onclick='openRoleModal(${JSON.stringify(r)})'>Edit</button>
+                            ${['Admin','Developer','Analyst'].includes(r.name) ? '' : `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteRole(${r.id})">Delete</button>`}
                         </td>
                     </tr>`;
             });
             container.innerHTML = html + `</tbody></table>`;
+        }
+
+        function openUserModal(user = null) {
+            document.getElementById('userModalTitle').innerText = user ? "Edit User" : "Add User";
+            document.getElementById('editUserId').value = user ? user.id : "";
+            document.getElementById('userUsername').value = user ? user.username : "";
+            document.getElementById('userUsername').disabled = user ? true : false;
+            document.getElementById('userPassword').value = "";
+            
+            let rolesHtml = "";
+            rolesList.forEach(r => {
+                const isChecked = user && user.roles.includes(r.id) ? "checked" : "";
+                rolesHtml += `<label><input type="checkbox" class="user-role-cb" value="${r.id}" ${isChecked}> ${escapeHtml(r.name)}</label>`;
+            });
+            document.getElementById('userRolesContainer').innerHTML = rolesHtml;
+            document.getElementById('userEditorModal').style.display = 'flex';
+        }
+
+        async function saveUser() {
+            const id = document.getElementById('editUserId').value;
+            const payload = {
+                username: document.getElementById('userUsername').value.trim(),
+                password: document.getElementById('userPassword').value,
+                roles: Array.from(document.querySelectorAll('.user-role-cb:checked')).map(cb => parseInt(cb.value))
+            };
+            if(id) payload.id = parseInt(id);
+            
+            try {
+                const res = await fetch('/api/users', {
+                    method: id ? 'PUT' : 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if(res.ok) {
+                    document.getElementById('userEditorModal').style.display = 'none';
+                    loadAndRenderUsers(document.getElementById('adminContent'));
+                } else {
+                    alert("Error: " + data.error);
+                }
+            } catch(e) { alert("Network error."); }
+        }
+
+        async function deleteUser(id) {
+            if(confirm("Delete this user?")) {
+                await fetch(`/api/users?id=${id}`, { method: 'DELETE' });
+                loadAndRenderUsers(document.getElementById('adminContent'));
+            }
+        }
+
+        function openRoleModal(role = null) {
+            document.getElementById('roleModalTitle').innerText = role ? "Edit Role" : "Add Role";
+            document.getElementById('editRoleId').value = role ? role.id : "";
+            document.getElementById('roleName').value = role ? role.name : "";
+            
+            let featsHtml = "";
+            featuresList.forEach(f => {
+                const isChecked = role && role.features.includes(f.id) ? "checked" : "";
+                featsHtml += `<label><input type="checkbox" class="role-feat-cb" value="${f.id}" ${isChecked}> ${escapeHtml(f.name)} - <small style="color:#666;">${escapeHtml(f.description)}</small></label>`;
+            });
+            document.getElementById('roleFeaturesContainer').innerHTML = featsHtml;
+            document.getElementById('roleEditorModal').style.display = 'flex';
+        }
+
+        async function saveRole() {
+            const id = document.getElementById('editRoleId').value;
+            const payload = {
+                name: document.getElementById('roleName').value.trim(),
+                features: Array.from(document.querySelectorAll('.role-feat-cb:checked')).map(cb => parseInt(cb.value))
+            };
+            if(id) payload.id = parseInt(id);
+            
+            try {
+                const res = await fetch('/api/roles', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if(res.ok) {
+                    document.getElementById('roleEditorModal').style.display = 'none';
+                    // reload roles
+                    const rRes = await fetch('/api/roles');
+                    rolesList = await rRes.json();
+                    renderRoles(document.getElementById('adminContent'));
+                } else {
+                    alert("Error: " + data.error);
+                }
+            } catch(e) { alert("Network error."); }
+        }
+
+        async function deleteRole(id) {
+            if(confirm("Delete this role?")) {
+                await fetch(`/api/roles?id=${id}`, { method: 'DELETE' });
+                const rRes = await fetch('/api/roles');
+                rolesList = await rRes.json();
+                renderRoles(document.getElementById('adminContent'));
+            }
         }
 
         async function loadAndRenderFormats(container) {
@@ -524,44 +701,53 @@
             return text.replace(/[&<>"']/g, function (m) { return map[m]; });
         }
 
-        function renderSettings(container) {
-            container.innerHTML = `
-                <h3 style="margin: 0 0 16px 0;">App-Level Global Settings</h3>
-                
-                <div class="settings-card">
-                    <h4 style="margin: 0 0 8px 0;">File System & Quotas</h4>
-                    <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 12px;">
-                        <input type="checkbox" checked> Allow user access to Server Folders (Input/Output/Bulk)
-                    </label>
-                    <div style="display: flex; flex-direction: column; gap: 4px; max-width: 250px;">
-                        <label style="font-size: 12px; font-weight: bold;">User Disk Storage Limit (GB)</label>
-                        <input type="number" class="text-input" value="5">
+        async function loadAndRenderSettings(container) {
+            try {
+                const res = await fetch('/api/settings');
+                const data = await res.json();
+                container.innerHTML = `
+                    <h3 style="margin: 0 0 16px 0;">App-Level Global Settings</h3>
+                    <div class="settings-card">
+                        <h4 style="margin: 0 0 8px 0;">Security Policies</h4>
+                        <div style="display: flex; flex-direction: column; gap: 4px; max-width: 250px;">
+                            <label style="font-size: 12px; font-weight: bold;">Password Expiration (Months)</label>
+                            <input type="number" id="settingPwdExp" class="text-input" value="${data.password_expiration_months}">
+                        </div>
                     </div>
-                </div>
-
-                <div class="settings-card">
-                    <h4 style="margin: 0 0 8px 0;">Security Policies</h4>
-                    <div style="display: flex; flex-direction: column; gap: 4px; max-width: 250px;">
-                        <label style="font-size: 12px; font-weight: bold;">Max Failed Login Attempts</label>
-                        <input type="number" class="text-input" value="3">
-                    </div>
-                </div>
-                
-                <button class="btn-primary" onclick="alert('Global Settings Applied.')">Save Settings</button>
-            `;
+                    <button class="btn-primary" onclick="saveSettings()">Save Settings</button>
+                `;
+            } catch(e) {
+                container.innerHTML = "Failed to load settings.";
+            }
         }
 
-        function openRbacModal(name) {
-            document.getElementById('rbacUserName').innerText = name;
-            document.getElementById('rbacModal').style.display = 'flex';
+        async function saveSettings() {
+            const months = document.getElementById('settingPwdExp').value;
+            await fetch('/api/settings', {
+                method: 'POST',
+                headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({password_expiration_months: months})
+            });
+            alert("Global Settings Applied.");
         }
-        function savePermissions() {
-            alert("Permissions updated!");
-            document.getElementById('rbacModal').style.display = 'none';
+
+        async function loadAndRenderAudit(container) {
+            container.innerHTML = `<h3>Audit Logs</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading logs...</div>`;
+            try {
+                const res = await fetch('/api/audit');
+                const logs = await res.json();
+                let html = `<h3>Audit Logs</h3><table><thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Details</th></tr></thead><tbody>`;
+                logs.forEach(l => {
+                    html += `<tr><td>${new Date(l.timestamp).toLocaleString()}</td><td><b>${escapeHtml(l.username)}</b></td><td><span class="badge badge-queued">${escapeHtml(l.action)}</span></td><td><span style="font-size:12px;">${escapeHtml(l.details)}</span></td></tr>`;
+                });
+                container.innerHTML = html + `</tbody></table>`;
+            } catch(e) {
+                container.innerHTML = `<h3>Audit Logs</h3><div class="badge badge-error">Failed to load logs.</div>`;
+            }
         }
 
         // Initialize default view
-        switchAdminView('users', document.querySelector('.admin-tab.active'));
+        initAdmin();
     </script>
 </body>
 

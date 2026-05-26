@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OpusNexus AI - Enterprise Suite</title>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0"
+        rel="stylesheet" />
     <style>
         :root {
             --md-sys-color-primary: #006494;
@@ -16,128 +18,616 @@
             --font-family: 'Roboto', sans-serif;
         }
 
-        body { font-family: var(--font-family); background-color: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); margin: 0; display: flex; height: 100vh; overflow-x: hidden; overflow-y: auto;}
-        
-        /* Layout Structure */
-        .nav-rail { width: 80px; background-color: var(--md-sys-color-surface); display: flex; flex-direction: column; align-items: center; padding-top: 24px; gap: 24px; border-right: 1px solid #e0e2ec; z-index: 10; flex-shrink: 0;}
-        .nav-item { display: flex; flex-direction: column; align-items: center; font-size: 11px; font-weight: 500; cursor: pointer; color: #44474e; text-align: center; gap: 4px;}
-        .nav-item.active { color: var(--md-sys-color-primary); }
-        .nav-item.active .icon-container { background-color: #cbe6ff; color: #001e30; }
-        .icon-container { width: 56px; height: 32px; display: flex; justify-content: center; align-items: center; border-radius: 16px; transition: 0.2s;}
+        body {
+            font-family: var(--font-family);
+            background-color: var(--md-sys-color-surface-container);
+            color: var(--md-sys-color-on-surface);
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
 
-        .main-wrapper { flex: 1; display: flex; flex-direction: row; overflow-x: hidden; overflow-y: auto; }
-        .center-content { flex: 1; display: flex; flex-direction: column; padding: 16px 24px; gap: 16px; overflow-y: auto;}
-        
+        /* Layout Structure */
+        .nav-rail {
+            width: 80px;
+            background-color: var(--md-sys-color-surface);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 24px;
+            gap: 24px;
+            border-right: 1px solid #e0e2ec;
+            z-index: 10;
+            flex-shrink: 0;
+        }
+
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 500;
+            cursor: pointer;
+            color: #44474e;
+            text-align: center;
+            gap: 4px;
+        }
+
+        .nav-item.active {
+            color: var(--md-sys-color-primary);
+        }
+
+        .nav-item.active .icon-container {
+            background-color: #cbe6ff;
+            color: #001e30;
+        }
+
+        .icon-container {
+            width: 56px;
+            height: 32px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 16px;
+            transition: 0.2s;
+        }
+
+        .main-wrapper {
+            flex: 1;
+            display: flex;
+            flex-direction: row;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+
+        .center-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 16px 24px;
+            gap: 16px;
+            overflow-y: auto;
+        }
+
         /* Header & Storage */
-        .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 10px;}
-        .storage-indicator { font-size: 12px; background: #e3e8ef; padding: 6px 12px; border-radius: 20px; font-weight: bold; display: flex; align-items: center; gap: 6px; }
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .storage-indicator {
+            font-size: 12px;
+            background: #e3e8ef;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
 
         /* Right Settings Column */
-        .right-column { width: 320px; background-color: var(--md-sys-color-surface); border-left: 1px solid #e0e2ec; padding: 24px; display: flex; flex-direction: column; gap: 20px; transition: 0.3s; overflow-y: auto; flex-shrink: 0;}
-        .right-column.hidden { display: none !important; }
-        .config-group { display: flex; flex-direction: column; gap: 6px; }
-        .config-group label { font-size: 13px; font-weight: bold; color: #1a1c1e; }
-        .dropdown, .text-input { padding: 8px 12px; border: 1px solid var(--md-sys-color-outline); border-radius: 8px; font-family: inherit; font-size: 13px; background: white;}
-        .instruction-area { resize: vertical; min-height: 80px; padding: 12px; border: 1px solid var(--md-sys-color-outline); border-radius: 8px; font-family: inherit; font-size: 13px; width: 100%; box-sizing: border-box;}
+        .right-column {
+            width: 320px;
+            background-color: var(--md-sys-color-surface);
+            border-left: 1px solid #e0e2ec;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            transition: 0.3s;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+
+        .right-column.hidden {
+            display: none !important;
+        }
+
+        .config-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .config-group label {
+            font-size: 13px;
+            font-weight: bold;
+            color: #1a1c1e;
+        }
+
+        .dropdown,
+        .text-input {
+            padding: 8px 12px;
+            border: 1px solid var(--md-sys-color-outline);
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 13px;
+            background: white;
+        }
+
+        .instruction-area {
+            resize: vertical;
+            min-height: 80px;
+            padding: 12px;
+            border: 1px solid var(--md-sys-color-outline);
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 13px;
+            width: 100%;
+            box-sizing: border-box;
+        }
 
         /* Modules */
-        .module-view { display: none; flex-direction: column; flex: 1; gap: 16px; min-height: 0; }
-        .module-view.active { display: flex; }
+        .module-view {
+            display: none;
+            flex-direction: column;
+            flex: 1;
+            gap: 16px;
+            min-height: 0;
+        }
+
+        .module-view.active {
+            display: flex;
+        }
 
         /* Shared Workspace */
-        .action-header { display: flex; gap: 16px; align-items: center; background-color: white; padding: 12px 24px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); flex-wrap: wrap;}
-        .action-header select { flex: 1; } /* Equal width for dropdowns */
-        
-        .workspace { display: flex; gap: 16px; flex: 1; min-height: 300px; }
-        .pane { flex: 1; background-color: white; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; }
-        .pane-header { padding: 12px 16px; font-weight: bold; background: #f3f4f9; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; font-size: 14px; flex-wrap: wrap;}
-        textarea.code-area, pre, .html-output { flex: 1; padding: 16px; margin: 0; border: none; font-family: 'Courier New', Courier, monospace; font-size: 13px; resize: none; overflow: auto; outline: none; background: transparent; }
-        .html-output { font-family: 'Roboto', sans-serif; }
+        .action-header {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            background-color: white;
+            padding: 12px 24px;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            flex-wrap: wrap;
+        }
 
-        .icon-action-group { display: flex; gap: 12px; align-items: center; color: #44474e; }
-        .icon-action-group span { cursor: pointer; font-size: 20px;}
-        .icon-action-group span:hover { color: var(--md-sys-color-primary); }
+        .action-header select {
+            flex: 1;
+        }
+
+        /* Equal width for dropdowns */
+
+        .workspace {
+            display: flex;
+            gap: 16px;
+            flex: 1;
+            min-height: 300px;
+        }
+
+        .pane {
+            flex: 1;
+            background-color: white;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .pane-header {
+            padding: 12px 16px;
+            font-weight: bold;
+            background: #f3f4f9;
+            border-bottom: 1px solid #e0e2ec;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            flex-wrap: wrap;
+        }
+
+        textarea.code-area,
+        pre,
+        .html-output {
+            flex: 1;
+            padding: 16px;
+            margin: 0;
+            border: none;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 13px;
+            resize: none;
+            overflow: auto;
+            outline: none;
+            background: transparent;
+        }
+
+        .html-output {
+            font-family: 'Roboto', sans-serif;
+        }
+
+        .icon-action-group {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            color: #44474e;
+        }
+
+        .icon-action-group span {
+            cursor: pointer;
+            font-size: 20px;
+        }
+
+        .icon-action-group span:hover {
+            color: var(--md-sys-color-primary);
+        }
 
         /* Prompts & Instructions Panel */
-        .instructions-panel { background: white; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-        .instructions-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 14px; }
-        .prompts-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .instructions-panel {
+            background: white;
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        .instructions-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .prompts-controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
 
         /* Controls */
-        .fab-group { display: flex; gap: 12px; margin-top: auto; padding-top: 10px;}
-        .btn-primary { background-color: var(--md-sys-color-primary); color: white; border: none; padding: 10px 20px; border-radius: 100px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; flex: 1; justify-content: center; font-size: 13px;}
-        .btn-secondary { background-color: #e0e2ec; color: #1a1c1e; border: none; padding: 10px 20px; border-radius: 100px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 13px;}
-        .btn-danger { background-color: #ba1a1a; color: white; border: none; padding: 10px 20px; border-radius: 100px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px;}
-        .btn-sm { padding: 6px 12px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; font-size: 11px;}
-        
+        .fab-group {
+            display: flex;
+            gap: 12px;
+            margin-top: auto;
+            padding-top: 10px;
+        }
+
+        .btn-primary {
+            background-color: var(--md-sys-color-primary);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 100px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            justify-content: center;
+            font-size: 13px;
+        }
+
+        .btn-secondary {
+            background-color: #e0e2ec;
+            color: #1a1c1e;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 100px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            justify-content: center;
+            font-size: 13px;
+        }
+
+        .btn-danger {
+            background-color: #ba1a1a;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 100px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-sm {
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 11px;
+        }
+
         /* Admin/Bulk Tables */
-        table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #e0e2ec; }
-        th { background-color: #f3f4f9; font-weight: bold; }
-        .badge { padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; display: inline-block; white-space: nowrap; }
-        .badge-done { background: #d3f9d8; color: #0b6623; }
-        .badge-error { background: #ffe3e3; color: #c92a2a; }
-        .badge-issues { background: #fff3cd; color: #856404; }
-        .badge-paused { background: #cbe6ff; color: #004d73; }
-        .badge-queued { background: #eef1f6; color: #444; }
-        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 16px;
+            font-size: 13px;
+        }
+
+        th,
+        td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e0e2ec;
+        }
+
+        th {
+            background-color: #f3f4f9;
+            font-weight: bold;
+        }
+
+        .badge {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: bold;
+            display: inline-block;
+            white-space: nowrap;
+        }
+
+        .badge-done {
+            background: #d3f9d8;
+            color: #0b6623;
+        }
+
+        .badge-error {
+            background: #ffe3e3;
+            color: #c92a2a;
+        }
+
+        .badge-issues {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .badge-paused {
+            background: #cbe6ff;
+            color: #004d73;
+        }
+
+        .badge-queued {
+            background: #eef1f6;
+            color: #444;
+        }
+
         /* Bulk Processor */
-        .bulk-dropzone { border: 2px dashed var(--md-sys-color-outline); border-radius: 12px; padding: 30px; text-align: center; color: var(--md-sys-color-outline); cursor: pointer; background: #fafbfc; transition: 0.2s;}
-        .bulk-dropzone:hover { background: #f3f4f9; border-color: var(--md-sys-color-primary); color: var(--md-sys-color-primary); }
+        .bulk-dropzone {
+            border: 2px dashed var(--md-sys-color-outline);
+            border-radius: 12px;
+            padding: 30px;
+            text-align: center;
+            color: var(--md-sys-color-outline);
+            cursor: pointer;
+            background: #fafbfc;
+            transition: 0.2s;
+        }
+
+        .bulk-dropzone:hover {
+            background: #f3f4f9;
+            border-color: var(--md-sys-color-primary);
+            color: var(--md-sys-color-primary);
+        }
 
         /* Modal Styles */
-        .modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000;}
-        .modal { background: white; padding: 24px; border-radius: 16px; width: 600px; max-width: 90vw; max-height: 80vh; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); overflow: hidden;}
-        .modal-body { overflow-y: auto; flex: 1; font-family: 'Roboto', sans-serif; font-size: 13px; line-height: 1.5; white-space: pre-wrap; background: #f9f9f9; padding: 12px; border: 1px solid #ddd; border-radius: 8px;}
-        
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal {
+            background: white;
+            padding: 24px;
+            border-radius: 16px;
+            width: 600px;
+            max-width: 90vw;
+            max-height: 80vh;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            overflow: hidden;
+        }
+
+        .modal-body {
+            overflow-y: auto;
+            flex: 1;
+            font-family: 'Roboto', sans-serif;
+            font-size: 13px;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            background: #f9f9f9;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+
         /* Prompts Modal Specific */
-        .prompt-list { list-style: none; padding: 0; margin: 0; max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;}
-        .prompt-list li { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #f8fafd; border: 1px solid #e0e2ec; border-radius: 8px; font-size: 13px;}
-        .btn-select { background: var(--md-sys-color-primary); color: white; }
-        .btn-del { background: #ba1a1a; color: white; }
+        .prompt-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            max-height: 250px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .prompt-list li {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            background: #f8fafd;
+            border: 1px solid #e0e2ec;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+
+        .btn-select {
+            background: var(--md-sys-color-primary);
+            color: white;
+        }
+
+        .btn-del {
+            background: #ba1a1a;
+            color: white;
+        }
 
         /* Mobile Responsiveness */
         @media screen and (max-width: 900px) {
-            body { flex-direction: column; height: auto; overflow-y: auto; }
-            .nav-rail { width: 100%; height: auto; flex-direction: row; justify-content: space-around; padding: 8px 0; border-right: none; border-bottom: 1px solid var(--md-sys-color-outline); }
-            .nav-item { margin: 0; padding: 4px; }
-            .main-wrapper { flex-direction: column; height: auto; overflow: visible; }
-            .workspace { flex-direction: column; height: auto; min-height: auto; }
-            .pane { width: 100%; height: 400px; margin-bottom: 16px; flex: none; }
-            .right-column { width: 100%; border-left: none; border-top: 1px solid #e0e2ec; padding: 16px; height: auto; box-sizing: border-box; }
-            .action-header { flex-direction: column; align-items: stretch; }
-            .prompts-controls { flex-direction: column; align-items: stretch; }
+            body {
+                flex-direction: column;
+                height: auto;
+                overflow-y: auto;
+            }
+
+            .nav-rail {
+                width: 100%;
+                height: auto;
+                flex-direction: row;
+                justify-content: space-around;
+                padding: 8px 0;
+                border-right: none;
+                border-bottom: 1px solid var(--md-sys-color-outline);
+            }
+
+            .nav-item {
+                margin: 0;
+                padding: 4px;
+            }
+
+            .main-wrapper {
+                flex-direction: column;
+                height: auto;
+                overflow: visible;
+            }
+
+            .workspace {
+                flex-direction: column;
+                height: auto;
+                min-height: auto;
+            }
+
+            .pane {
+                width: 100%;
+                height: 400px;
+                margin-bottom: 16px;
+                flex: none;
+            }
+
+            .right-column {
+                width: 100%;
+                border-left: none;
+                border-top: 1px solid #e0e2ec;
+                padding: 16px;
+                height: auto;
+                box-sizing: border-box;
+            }
+
+            .action-header {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .prompts-controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
         }
     </style>
 </head>
+
 <body>
 
-    <nav class="nav-rail">
-        <div class="nav-item active" onclick="switchModule('converter')" id="nav-converter"><div class="icon-container"><span class="material-symbols-outlined">code_blocks</span></div>Code</div>
-        <div class="nav-item" onclick="switchModule('drafter')" id="nav-drafter"><div class="icon-container"><span class="material-symbols-outlined">description</span></div>Docs</div>
-        <div class="nav-item" onclick="switchModule('bulk')" id="nav-bulk"><div class="icon-container"><span class="material-symbols-outlined">library_books</span></div>Bulk</div>
-        <div class="nav-item" onclick="switchModule('explorer')" id="nav-explorer"><div class="icon-container"><span class="material-symbols-outlined">folder_open</span></div>Explorer</div>
-        <div class="nav-item" onclick="switchModule('admin')" id="nav-admin" style="margin-top: auto; margin-bottom: 24px;"><div class="icon-container"><span class="material-symbols-outlined">admin_panel_settings</span></div>Admin</div>
-    </nav>
+    <style>
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 24px;
+            padding: 24px;
+        }
+
+        .dashboard-card {
+            background: white;
+            padding: 24px;
+            border-radius: 16px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            cursor: pointer;
+            transition: 0.2s;
+            text-align: center;
+        }
+
+        .dashboard-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+            border-color: var(--md-sys-color-primary);
+        }
+
+        .dashboard-card .material-symbols-outlined {
+            font-size: 48px;
+            color: var(--md-sys-color-primary);
+        }
+
+        .dashboard-card h3 {
+            margin: 0;
+            color: var(--md-sys-color-on-surface);
+        }
+    </style>
 
     <div class="main-wrapper">
         <div class="center-content">
-            
+
             <div class="header-top">
-                <h2 style="margin: 0;" id="appTitle">Unified Converter</h2>
+                <div style="display: flex; gap: 16px; align-items: center;">
+                    <button class="btn-secondary btn-sm" id="backToDashBtn" onclick="switchModule('dashboard')"
+                        style="display:none;"><span class="material-symbols-outlined"
+                            style="font-size:16px;">arrow_back</span> Dashboard</button>
+                    <h2 style="margin: 0;" id="appTitle">Unified Converter</h2>
+                </div>
                 <div style="display: flex; gap: 10px; align-items: center;">
                     <div class="storage-indicator" id="storageIndicator">
                         <span class="material-symbols-outlined" style="font-size: 16px;">cloud</span>
                         Disk Space: Loading...
                     </div>
-                    <span class="material-symbols-outlined" id="panelToggleBtn" style="cursor: pointer; color: #444;" onclick="toggleRightColumn()" title="Toggle Control Panel">right_panel_open</span>
+                    <button class="btn-secondary btn-sm" onclick="logout()"><span class="material-symbols-outlined"
+                            style="font-size:16px;">logout</span> Sign Out</button>
+                    <span class="material-symbols-outlined" id="panelToggleBtn" style="cursor: pointer; color: #444;"
+                        onclick="toggleRightColumn()" title="Toggle Control Panel">right_panel_open</span>
                 </div>
             </div>
 
-            <div id="view-shared" class="module-view active">
+            <div id="view-dashboard" class="module-view active">
+                <div class="dashboard-grid" id="dashboardGrid">
+                    <!-- Dashboard cards will be populated by JS based on roles -->
+                </div>
+            </div>
+
+            <div id="view-shared" class="module-view">
                 <div class="action-header">
-                    <select class="dropdown" id="globalInput" onchange="handleMatrixChange()"></select>
-                    <span class="material-symbols-outlined">arrow_forward</span>
+                    <span style="font-weight: bold; font-size: 14px;">Target Output Format:</span>
                     <select class="dropdown" id="globalTarget"></select>
                 </div>
 
@@ -146,20 +636,28 @@
                         <div class="pane-header">
                             <span>Input Source</span>
                             <div class="icon-action-group">
-                                <span class="material-symbols-outlined" title="Upload Local File" onclick="document.getElementById('fileUploader').click()">upload_file</span>
-                                <span class="material-symbols-outlined" title="Fetch from URL/GitHub" onclick="fetchFromUrl('mainInput')">link</span>
+                                <span class="material-symbols-outlined" title="Upload Local File"
+                                    onclick="document.getElementById('fileUploader').click()">upload_file</span>
+                                <span class="material-symbols-outlined" title="Fetch from URL/GitHub"
+                                    onclick="fetchFromUrl('mainInput')">link</span>
                             </div>
                         </div>
-                        <input type="file" id="fileUploader" style="display: none;" onchange="handleFileUpload(event, 'mainInput')">
-                        <textarea id="mainInput" class="code-area" placeholder="Paste code or document here..." oninput="detectAndSetInputFormat()"></textarea>
+                        <input type="file" id="fileUploader" style="display: none;"
+                            onchange="handleFileUpload(event, 'mainInput')">
+                        <textarea id="mainInput" class="code-area" placeholder="Paste code or document here..."
+                            oninput="detectAndSetInputFormat()"></textarea>
                     </div>
-                    
+
                     <div class="pane">
                         <div class="pane-header">
                             <span>Generated Output</span>
                             <div class="icon-action-group">
-                                <button class="btn-sm" style="background: var(--md-sys-color-primary); color: white;" onclick="openAiNotesModal()"><span class="material-symbols-outlined" style="font-size:14px; vertical-align:middle;">speaker_notes</span> AI Notes</button>
-                                <span class="material-symbols-outlined" title="Download" onclick="downloadOutput()">save_alt</span>
+                                <button class="btn-sm" style="background: var(--md-sys-color-primary); color: white;"
+                                    onclick="openAiNotesModal()"><span class="material-symbols-outlined"
+                                        style="font-size:14px; vertical-align:middle;">speaker_notes</span> AI
+                                    Notes</button>
+                                <span class="material-symbols-outlined" title="Download AI Notes"
+                                    onclick="downloadOutput()">save_alt</span>
                             </div>
                         </div>
                         <pre id="codeOutput">Awaiting processing...</pre>
@@ -171,81 +669,105 @@
                     <div class="instructions-header">
                         <span>AI Instructions</span>
                     </div>
-                    <textarea class="instruction-area" id="aiInstructions" placeholder="Add custom instructions, formatting rules, or review guidelines for the AI here..."></textarea>
+                    <textarea class="instruction-area" id="aiInstructions"
+                        placeholder="Add custom instructions, formatting rules, or review guidelines for the AI here..."></textarea>
                     <div class="fab-group" style="padding-top: 0;">
-                        <button class="btn-primary" id="processBtn" onclick="executeProcess()"><span class="material-symbols-outlined">memory</span> Execute Process</button>
-                        <button class="btn-danger" id="stopBtn" onclick="abortProcess()" style="display: none;"><span class="material-symbols-outlined">cancel</span> Stop</button>
+                        <button class="btn-primary" id="processBtn" onclick="executeProcess()"><span
+                                class="material-symbols-outlined">memory</span> Execute Process</button>
+                        <button class="btn-danger" id="stopBtn" onclick="abortProcess()" style="display: none;"><span
+                                class="material-symbols-outlined">cancel</span> Stop</button>
                     </div>
                 </div>
             </div>
 
+
+
             <div id="view-bulk" class="module-view">
-                <div class="action-header">
-                    <span style="font-size: 13px; font-weight: bold;">Prompt:</span>
-                    <select class="dropdown" id="bulkPromptSelect" style="width: 150px;"></select>
-                    
-                    <span style="width: 1px; height: 24px; background: #e0e2ec; margin: 0 8px;"></span>
-                    <span style="font-size: 13px; font-weight: bold;">Target Format:</span>
-                    <select class="dropdown" id="bulkTarget" style="flex: 1;"></select>
-                    
-                    <span style="width: 1px; height: 24px; background: #e0e2ec; margin: 0 8px;"></span>
-                    <span style="font-size: 13px; font-weight: bold;">Delivery:</span>
-                    <select class="dropdown" id="bulkDeliveryType" onchange="document.getElementById('bulkServerFolder').style.display = this.value === 'server' ? 'block' : 'none'">
-                        <option value="zip">Local Zipped Download</option>
-                        <option value="server">Save to Server Folder</option>
-                    </select>
-                    <input type="text" id="bulkServerFolder" class="text-input" placeholder="Server folder path..." style="display:none; width: 150px;">
-                </div>
-                
-                <div class="pane" style="flex: 1; display: flex; flex-direction: column;">
-                    <div class="pane-header">Queue Files (<span id="bulkCount">0</span>)</div>
-                    <div style="padding: 16px; display: flex; flex-direction: column; gap: 16px; flex: 1;">
-                        
-                        <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: center;">
-                            <div class="bulk-dropzone" style="flex: 2;" onclick="document.getElementById('bulkFileUploader').click()">
-                                <span class="material-symbols-outlined" style="font-size: 32px;">cloud_upload</span><br>
-                                Click to browse local files (Multi-select)
-                            </div>
-                            <input type="file" id="bulkFileUploader" style="display: none;" multiple onchange="handleBulkUploadLocal(event)">
-                            
-                            <div style="flex: 1; display: flex; flex-direction: column; gap: 10px;">
-                                <button class="btn-secondary" onclick="addBulkFromServer()"><span class="material-symbols-outlined" style="font-size:18px;">folder</span> Add from Server</button>
-                                <button class="btn-secondary" onclick="addBulkFromUrl()"><span class="material-symbols-outlined" style="font-size:18px;">link</span> Add from URL</button>
-                            </div>
+                <div style="display: flex; gap: 24px; flex-wrap: wrap;">
+                    <!-- Upper Row, Left Column -->
+                    <div class="pane"
+                        style="flex: 1; min-width: 300px; padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+                        <div class="config-group">
+                            <label>Saved Settings (Prompt)</label>
+                            <select class="dropdown" id="bulkPromptSelect"></select>
+                        </div>
+                        <div class="config-group">
+                            <label>Target Format</label>
+                            <select class="dropdown" id="bulkTarget"></select>
+                        </div>
+                        <div class="config-group">
+                            <label>Delivery</label>
+                            <select class="dropdown" id="bulkDeliveryType"
+                                onchange="document.getElementById('bulkServerFolder').style.display = this.value === 'server' ? 'block' : 'none'">
+                                <option value="zip">Local Zipped Download</option>
+                                <option value="server">Save to Server Folder</option>
+                            </select>
+                            <input type="text" id="bulkServerFolder" class="text-input"
+                                placeholder="Server folder path..." style="display:none; margin-top: 8px;">
+                        </div>
+                        <div
+                            style="font-weight: bold; margin-top: auto; padding-top: 16px; border-top: 1px solid #e0e2ec;">
+                            Queue Files: <span id="bulkCount" style="color: var(--md-sys-color-primary);">0</span>
+                        </div>
+                    </div>
+
+                    <!-- Upper Row, Right Column -->
+                    <div class="pane"
+                        style="flex: 1; min-width: 300px; padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+                        <div class="bulk-dropzone"
+                            style="flex: 1; display: flex; flex-direction: column; justify-content: center;"
+                            onclick="document.getElementById('bulkFileUploader').click()">
+                            <span class="material-symbols-outlined" style="font-size: 32px;">cloud_upload</span><br>
+                            Click or Drag to add local files
+                        </div>
+                        <input type="file" id="bulkFileUploader" style="display: none;" multiple
+                            onchange="handleBulkUploadLocal(event)">
+
+                        <div style="display: flex; gap: 10px;">
+                            <button class="btn-secondary" style="flex: 1;" onclick="addBulkFromServer()"><span
+                                    class="material-symbols-outlined" style="font-size:18px;">folder</span> Server
+                                Files</button>
+                            <button class="btn-secondary" style="flex: 1;" onclick="addBulkFromUrl()"><span
+                                    class="material-symbols-outlined" style="font-size:18px;">link</span> URL /
+                                Git</button>
                         </div>
 
-                        <div style="display: flex; justify-content: space-between; gap: 10px;">
-                            <input type="text" id="bulkSearch" class="text-input" placeholder="Search queue..." style="width: 200px;" onkeyup="renderBulkTable()">
-                            <div style="display: flex; gap: 8px;">
-                                <button class="btn-sm" id="btnBulkClear" style="background: #e0e2ec;" onclick="clearBulk('done')" disabled>Clear Finished/On-Hold</button>
-                                <button class="btn-sm" id="btnBulkPause" style="background: #ffe3e3; color: #c92a2a;" onclick="actionBulk('pause_cancel')" disabled>Pause/Cancel In Progress</button>
-                            </div>
-                        </div>
-                        
-                        <div style="flex: 1; overflow-y: auto; border: 1px solid #e0e2ec; border-radius: 8px;">
-                            <table style="margin-top: 0; min-width: 800px;" id="bulkTable">
-                                <thead>
-                                    <tr>
-                                        <th>Ref ID</th>
-                                        <th>Filename</th>
-                                        <th>Prompt</th>
-                                        <th>Upload Time</th>
-                                        <th>Status</th>
-                                        <th>Completed Time</th>
-                                        <th>Elapsed</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
-                        </div>
+                        <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()"><span
+                                class="material-symbols-outlined">layers</span> Start Batch Job</button>
+                        <button class="btn-secondary" id="bulkPauseBtn" onclick="pauseBulkProcess()"
+                            style="display:none;"><span class="material-symbols-outlined">pause</span> Pause
+                            Job</button>
+                        <button class="btn-danger" id="bulkStopBtn" onclick="stopBulkProcess()"
+                            style="display:none;"><span class="material-symbols-outlined">stop</span> Stop Job</button>
                     </div>
                 </div>
 
-                <div class="fab-group">
-                    <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()"><span class="material-symbols-outlined">layers</span> Start Batch Job</button>
-                    <button class="btn-secondary" id="bulkPauseBtn" onclick="pauseBulkProcess()" style="display:none;"><span class="material-symbols-outlined">pause</span> Pause Job</button>
-                    <button class="btn-danger" id="bulkStopBtn" onclick="stopBulkProcess()" style="display:none;"><span class="material-symbols-outlined">stop</span> Stop Job</button>
+                <!-- Lower Row: Queue Monitoring -->
+                <div class="pane" style="flex: 1; display: flex; flex-direction: column; margin-top: 16px;">
+                    <div class="pane-header">
+                        <span>Job Queue Monitoring</span>
+                        <div style="display: flex; gap: 10px; align-items: center;">
+                            <input type="text" id="bulkSearch" class="text-input" placeholder="Search queue..."
+                                style="width: 200px; padding: 4px 8px; font-size: 12px;" onkeyup="renderBulkTable()">
+                            <button class="btn-sm" id="btnBulkClear" style="background: #e0e2ec;"
+                                onclick="clearBulk('done')" disabled>Clear Finished</button>
+                        </div>
+                    </div>
+                    <div style="flex: 1; overflow-y: auto; padding: 16px;">
+                        <table style="margin-top: 0; min-width: 800px;" id="bulkTable">
+                            <thead>
+                                <tr>
+                                    <th>Ref ID</th>
+                                    <th>Filename</th>
+                                    <th>Settings</th>
+                                    <th>Status</th>
+                                    <th>Elapsed</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
@@ -253,16 +775,27 @@
                 <div class="action-header">
                     <span style="font-weight: bold;">Path: </span>
                     <input type="text" id="explorerPath" class="text-input" value="/" style="flex: 1;" readonly>
-                    <button class="btn-secondary" onclick="loadExplorer(document.getElementById('explorerPath').value.split('/').slice(0,-2).join('/') + '/')"><span class="material-symbols-outlined" style="font-size:16px;">arrow_upward</span> Up</button>
-                    <button class="btn-primary" style="padding: 8px 16px;" onclick="createNewFolder()"><span class="material-symbols-outlined" style="font-size:16px;">create_new_folder</span> New Folder</button>
+                    <button class="btn-secondary"
+                        onclick="loadExplorer(document.getElementById('explorerPath').value.split('/').slice(0,-2).join('/') + '/')"><span
+                            class="material-symbols-outlined" style="font-size:16px;">arrow_upward</span> Up</button>
+                    <button class="btn-primary" style="padding: 8px 16px;" onclick="createNewFolder()"><span
+                            class="material-symbols-outlined" style="font-size:16px;">create_new_folder</span> New
+                        Folder</button>
                     <input type="file" id="explorerUploader" style="display:none;" onchange="uploadToExplorer(event)">
-                    <button class="btn-primary" style="padding: 8px 16px;" onclick="document.getElementById('explorerUploader').click()"><span class="material-symbols-outlined" style="font-size:16px;">upload</span> Upload File</button>
+                    <button class="btn-primary" style="padding: 8px 16px;"
+                        onclick="document.getElementById('explorerUploader').click()"><span
+                            class="material-symbols-outlined" style="font-size:16px;">upload</span> Upload File</button>
                 </div>
                 <div class="pane" style="flex: 1;">
                     <div style="flex: 1; overflow-y: auto; padding: 16px;">
                         <table id="explorerTable">
                             <thead>
-                                <tr><th>Type</th><th>Name</th><th>Size (Bytes)</th><th>Actions</th></tr>
+                                <tr>
+                                    <th>Type</th>
+                                    <th>Name</th>
+                                    <th>Size (Bytes)</th>
+                                    <th>Actions</th>
+                                </tr>
                             </thead>
                             <tbody></tbody>
                         </table>
@@ -273,14 +806,32 @@
             <div id="view-admin" class="module-view">
                 <div style="display: flex; gap: 24px; flex: 1; overflow: hidden;">
                     <div style="width: 200px; display: flex; flex-direction: column; gap: 8px;">
-                        <div class="nav-item admin-tab active" onclick="loadAdminTab('formats', this)" style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">Input/Target Types</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('personas', this)" style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">Personas</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('models', this)" style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">AI Models</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('dlp_patterns', this)" style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">DLP Patterns</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('settings', this)" style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">Settings</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('audit', this)" style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">Audit Logs</div>
+                        <div class="nav-item admin-tab active" onclick="loadAdminTab('users', this)"
+                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
+                            User Management</div>
+                        <div class="nav-item admin-tab" onclick="loadAdminTab('roles', this)"
+                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
+                            Role Management</div>
+                        <div class="nav-item admin-tab" onclick="loadAdminTab('formats', this)"
+                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
+                            Artefact Types</div>
+                        <div class="nav-item admin-tab" onclick="loadAdminTab('personas', this)"
+                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
+                            Personas</div>
+                        <div class="nav-item admin-tab" onclick="loadAdminTab('models', this)"
+                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
+                            AI Models</div>
+                        <div class="nav-item admin-tab" onclick="loadAdminTab('dlp_patterns', this)"
+                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
+                            DLP Patterns</div>
+                        <div class="nav-item admin-tab" onclick="loadAdminTab('settings', this)"
+                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
+                            Settings</div>
+                        <div class="nav-item admin-tab" onclick="loadAdminTab('audit', this)"
+                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
+                            Audit Logs</div>
                     </div>
-                    
+
                     <div class="pane" id="adminContentArea" style="flex: 1; padding: 24px; overflow-y: auto;">
                     </div>
                 </div>
@@ -289,8 +840,9 @@
         </div>
 
         <div class="right-column" id="rightCol">
-            <h3 style="margin:0; font-size: 18px; border-bottom: 1px solid #e0e2ec; padding-bottom: 8px;">Control Panel</h3>
-            
+            <h3 style="margin:0; font-size: 18px; border-bottom: 1px solid #e0e2ec; padding-bottom: 8px;">Control Panel
+            </h3>
+
             <div class="config-group">
                 <label>AI Model</label>
                 <select class="dropdown" id="globalModel"></select>
@@ -303,56 +855,73 @@
 
             <div class="config-group">
                 <label>Security Intercept</label>
-                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 4px; cursor: pointer;">
-                    <input type="checkbox" id="dlpCheckbox" style="accent-color: var(--md-sys-color-primary);"> Enable Google Cloud DLP
+                <label
+                    style="display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 4px; cursor: pointer;">
+                    <input type="checkbox" id="dlpCheckbox" style="accent-color: var(--md-sys-color-primary);"> Enable
+                    Google Cloud DLP
                 </label>
             </div>
 
             <div class="config-group">
                 <label style="display: flex; justify-content: space-between; align-items: center;">
-                    References 
+                    References
                     <div class="icon-action-group">
-                        <span class="material-symbols-outlined" title="Upload Local File" style="font-size:18px;" onclick="document.getElementById('refUploader').click()">upload_file</span>
-                        <span class="material-symbols-outlined" title="Fetch from URL/GitHub" style="font-size:18px;" onclick="addReferenceUrl()">link</span>
+                        <span class="material-symbols-outlined" title="Upload Local File" style="font-size:18px;"
+                            onclick="document.getElementById('refUploader').click()">upload_file</span>
+                        <span class="material-symbols-outlined" title="Fetch from URL/GitHub" style="font-size:18px;"
+                            onclick="addReferenceUrl()">link</span>
                     </div>
                 </label>
                 <input type="file" id="refUploader" style="display: none;" onchange="handleRefUpload(event)" multiple>
-                <ul class="ref-list" id="refList" style="margin: 4px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;"></ul>
+                <ul class="ref-list" id="refList"
+                    style="margin: 4px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;">
+                </ul>
             </div>
 
             <div class="config-group">
                 <label style="display: flex; justify-content: space-between; align-items: center;">
-                    Output Template 
+                    Output Template
                     <div class="icon-action-group">
-                        <span class="material-symbols-outlined" title="Upload Local File" style="font-size:18px;" onclick="document.getElementById('tplUploader').click()">upload_file</span>
-                        <span class="material-symbols-outlined" title="Fetch from URL/GitHub" style="font-size:18px;" onclick="setTemplateUrl()">link</span>
+                        <span class="material-symbols-outlined" title="Upload Local File" style="font-size:18px;"
+                            onclick="document.getElementById('tplUploader').click()">upload_file</span>
+                        <span class="material-symbols-outlined" title="Fetch from URL/GitHub" style="font-size:18px;"
+                            onclick="setTemplateUrl()">link</span>
                     </div>
                 </label>
                 <input type="file" id="tplUploader" style="display: none;" onchange="handleTplUpload(event)">
-                <input type="text" class="dropdown" id="outputTemplatePath" placeholder="No template selected..." readonly style="background: #f3f4f9;">
+                <input type="text" class="dropdown" id="outputTemplatePath" placeholder="No template selected..."
+                    readonly style="background: #f3f4f9;">
             </div>
 
             <div class="config-group">
                 <label>Output Delivery Target</label>
-                <select class="dropdown" id="outputDelivery" onchange="document.getElementById('serverOutPath').style.display = this.value === 'server' ? 'block' : 'none'">
+                <select class="dropdown" id="outputDelivery"
+                    onchange="document.getElementById('serverOutPath').style.display = this.value === 'server' ? 'block' : 'none'">
                     <option value="local">Local Browser Download</option>
                     <option value="server">Save to Server File</option>
                 </select>
-                <input type="text" id="serverOutPath" class="text-input" placeholder="Server Output Path (e.g. docs/out.txt)" style="display:none; margin-top: 4px;">
+                <input type="text" id="serverOutPath" class="text-input"
+                    placeholder="Server Output Path (e.g. docs/out.txt)" style="display:none; margin-top: 4px;">
             </div>
 
             <hr style="width: 100%; border: 0.5px solid #e0e2ec; margin: 16px 0;">
             <h4 style="margin:0; font-size: 14px; margin-bottom: 8px;">Settings Profiles</h4>
             <div style="display: flex; flex-direction: column; gap: 8px;">
-                <button class="dropdown" style="background:#eef1f6; cursor:pointer; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;" onclick="openPromptModal('save')">
+                <button class="dropdown"
+                    style="background:#eef1f6; cursor:pointer; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;"
+                    onclick="openPromptModal('save')">
                     <span>Save Current Settings</span>
                     <span class="material-symbols-outlined" style="font-size:16px;">save</span>
                 </button>
-                <button class="dropdown" style="background:#eef1f6; cursor:pointer; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;" onclick="openPromptModal('load')">
+                <button class="dropdown"
+                    style="background:#eef1f6; cursor:pointer; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;"
+                    onclick="openPromptModal('load')">
                     <span>Load Settings...</span>
                     <span class="material-symbols-outlined" style="font-size:16px;">folder_open</span>
                 </button>
-                <button class="dropdown" style="background:#fff0f0; color: #ba1a1a; cursor:pointer; border-color: #ffdad6; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;" onclick="openPromptModal('delete')">
+                <button class="dropdown"
+                    style="background:#fff0f0; color: #ba1a1a; cursor:pointer; border-color: #ffdad6; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;"
+                    onclick="openPromptModal('delete')">
                     <span>Delete Settings</span>
                     <span class="material-symbols-outlined" style="font-size:16px; color:#ba1a1a;">delete</span>
                 </button>
@@ -360,11 +929,61 @@
         </div>
     </div>
 
-    <div class="modal-overlay" id="aiNotesModal">
+    
+    <div class="modal-overlay" id="userEditorModal">
+        <div class="modal" style="width: 450px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="userModalTitle">Add/Edit User</h3>
+            <input type="hidden" id="editUserId">
+            <div style="margin-bottom: 12px;">
+                <label>Username</label>
+                <input type="text" id="editUsername" class="text-input" style="width: 100%;">
+            </div>
+            <div style="margin-bottom: 12px;">
+                <label>Password (leave blank to keep current)</label>
+                <input type="password" id="editPassword" class="text-input" style="width: 100%;">
+            </div>
+            <div style="margin-bottom: 12px; display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="editUserEnabled" checked>
+                <label for="editUserEnabled">Account Enabled</label>
+            </div>
+            <div style="margin-bottom: 12px;">
+                <label style="font-size: 12px; font-weight: bold;">Roles</label>
+                <div id="editRolesCheckboxes" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" onclick="document.getElementById('userEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveUser()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="roleEditorModal">
+        <div class="modal" style="width: 450px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="roleModalTitle">Add/Edit Role</h3>
+            <input type="hidden" id="editRoleId">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Role Name</label>
+                    <input type="text" id="roleName" class="text-input" placeholder="Enter role name...">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Features</label>
+                    <div id="roleFeaturesContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" onclick="document.getElementById('roleEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveRole()">Save</button>
+            </div>
+        </div>
+    </div>
+<div class="modal-overlay" id="aiNotesModal">
         <div class="modal">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 12px;">
+            <div
+                style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 12px;">
                 <h3 style="margin: 0; color: var(--md-sys-color-primary);">AI Analyst Notes</h3>
-                <span class="material-symbols-outlined" style="cursor:pointer;" onclick="closeAiNotesModal()">close</span>
+                <span class="material-symbols-outlined" style="cursor:pointer;"
+                    onclick="closeAiNotesModal()">close</span>
             </div>
             <div class="modal-body" id="aiNotesContent"><i>No notes generated yet. Run a process.</i></div>
             <div style="display: flex; justify-content: flex-end; padding-top: 12px;">
@@ -375,24 +994,29 @@
 
     <div class="modal-overlay" id="promptModalOverlay">
         <div class="modal" style="width: 400px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 12px;">
+            <div
+                style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 12px;">
                 <h3 style="margin: 0; font-size:16px;" id="promptModalTitle">Settings Profiles</h3>
-                <span class="material-symbols-outlined" style="cursor:pointer;" onclick="closePromptModal()">close</span>
+                <span class="material-symbols-outlined" style="cursor:pointer;"
+                    onclick="closePromptModal()">close</span>
             </div>
-            <ul class="prompt-list" id="promptList" style="margin: 14px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto;"></ul>
+            <ul class="prompt-list" id="promptList"
+                style="margin: 14px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto;">
+            </ul>
         </div>
     </div>
 
     <div class="modal-overlay" id="formatEditorModal">
         <div class="modal" style="width: 500px;">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="formatModalTitle">Add/Edit Format</h3>
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="formatModalTitle">
+                Add/Edit Format</h3>
             <input type="hidden" id="editFormatId">
             <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Name</label>
                     <input type="text" id="formatName" class="text-input" placeholder="e.g. L3 Java">
                 </div>
-                
+
                 <div style="display: flex; gap: 16px;">
                     <div style="display: flex; flex-direction: column; gap: 4px; flex: 1;">
                         <label style="font-size: 12px; font-weight: bold;">Usage</label>
@@ -419,20 +1043,26 @@
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Content Regex Pattern</label>
-                    <textarea id="formatContentRegex" class="text-input" placeholder="e.g. \b(public class|import java)\b" style="resize: vertical; min-height: 50px; font-family: monospace;"></textarea>
+                    <textarea id="formatContentRegex" class="text-input"
+                        placeholder="e.g. \b(public class|import java)\b"
+                        style="resize: vertical; min-height: 50px; font-family: monospace;"></textarea>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Description</label>
-                    <input type="text" id="formatDescription" class="text-input" placeholder="Short description of the format">
+                    <input type="text" id="formatDescription" class="text-input"
+                        placeholder="Short description of the format">
                 </div>
 
-                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
-                    <input type="checkbox" id="formatEnabled" checked style="accent-color: var(--md-sys-color-primary);"> Enabled
+                <label
+                    style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
+                    <input type="checkbox" id="formatEnabled" checked
+                        style="accent-color: var(--md-sys-color-primary);"> Enabled
                 </label>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
-                <button class="btn-secondary" onclick="document.getElementById('formatEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-secondary"
+                    onclick="document.getElementById('formatEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveFormat()">Save</button>
             </div>
         </div>
@@ -440,7 +1070,8 @@
 
     <div class="modal-overlay" id="genericEditorModal">
         <div class="modal" style="width: 400px;">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="genericModalTitle">Add/Edit Item</h3>
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="genericModalTitle">
+                Add/Edit Item</h3>
             <input type="hidden" id="editGenericId">
             <input type="hidden" id="editGenericType"> <!-- 'model' or 'persona' -->
             <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
@@ -448,12 +1079,21 @@
                     <label style="font-size: 12px; font-weight: bold;">Name</label>
                     <input type="text" id="genericName" class="text-input" placeholder="Enter name...">
                 </div>
-                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
-                    <input type="checkbox" id="genericEnabled" checked style="accent-color: var(--md-sys-color-primary);"> Enabled
+                <div id="genericSystemPromptContainer" style="display: none; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">System Prompt</label>
+                    <textarea id="genericSystemPrompt" class="text-input"
+                        placeholder="e.g. You are a senior java developer..."
+                        style="resize: vertical; min-height: 50px; font-family: monospace;"></textarea>
+                </div>
+                <label
+                    style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
+                    <input type="checkbox" id="genericEnabled" checked
+                        style="accent-color: var(--md-sys-color-primary);"> Enabled
                 </label>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
-                <button class="btn-secondary" onclick="document.getElementById('genericEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-secondary"
+                    onclick="document.getElementById('genericEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveGeneric()">Save</button>
             </div>
         </div>
@@ -461,7 +1101,8 @@
 
     <div class="modal-overlay" id="dlpEditorModal">
         <div class="modal" style="width: 500px;">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="dlpModalTitle">Add/Edit DLP Pattern</h3>
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="dlpModalTitle">Add/Edit
+                DLP Pattern</h3>
             <input type="hidden" id="editDlpId">
             <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
                 <div style="display: flex; flex-direction: column; gap: 4px;">
@@ -470,18 +1111,26 @@
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Regex Pattern</label>
-                    <input type="text" id="dlpRegex" class="text-input" placeholder="e.g. \b[A-Z]{3}-\d{4}\b" style="font-family: monospace;">
+                    <input type="text" id="dlpRegex" class="text-input" placeholder="e.g. \b[A-Z]{3}-\d{4}\b"
+                        style="font-family: monospace;">
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Description</label>
                     <input type="text" id="dlpDescription" class="text-input" placeholder="Short description...">
                 </div>
-                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
-                    <input type="checkbox" id="dlpEnabled" checked style="accent-color: var(--md-sys-color-primary);"> Enabled
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Replacement String (Optional)</label>
+                    <input type="text" id="dlpReplacementString" class="text-input" placeholder="e.g. [REDACTED_CC]">
+                </div>
+                <label
+                    style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
+                    <input type="checkbox" id="dlpEnabled" checked style="accent-color: var(--md-sys-color-primary);">
+                    Enabled
                 </label>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
-                <button class="btn-secondary" onclick="document.getElementById('dlpEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-secondary"
+                    onclick="document.getElementById('dlpEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveDlp()">Save</button>
             </div>
         </div>
@@ -499,6 +1148,59 @@
             settings: []
         };
 
+        let currentUsername = '';
+        let currentUserRoles = [];
+
+        async function initApp() {
+            try {
+                const authRes = await fetch('/api/check_auth');
+                if (!authRes.ok) {
+                    window.location.href = 'login.html';
+                    return;
+                }
+                const authData = await authRes.json();
+                currentUsername = authData.username;
+                currentUserRoles = authData.roles || [];
+
+                await loadConfig();
+                await loadRolesConfig();
+                renderDashboard();
+                switchModule('dashboard');
+            } catch (e) {
+                console.error("Initialization failed", e);
+                window.location.href = 'login.html';
+            }
+        }
+
+        async function logout() {
+            await fetch('/api/logout', { method: 'POST' });
+            window.location.href = 'login.html';
+        }
+
+        function renderDashboard() {
+            const grid = document.getElementById('dashboardGrid');
+            grid.innerHTML = '';
+
+            const isDeveloper = currentUserRoles.includes('Developer') || currentUserRoles.includes('Admin');
+            const isAnalyst = currentUserRoles.includes('Analyst') || currentUserRoles.includes('Admin');
+            const isAdmin = currentUserRoles.includes('Admin');
+
+            if (isDeveloper) {
+                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('converter')"><span class="material-symbols-outlined">code_blocks</span><h3>Code Converter</h3></div>`;
+            }
+            if (isAnalyst) {
+                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('drafter')"><span class="material-symbols-outlined">description</span><h3>Docs Drafter</h3></div>`;
+            }
+            if (isDeveloper || isAnalyst) {
+                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('bulk')"><span class="material-symbols-outlined">library_books</span><h3>Bulk Processor</h3></div>`;
+                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('explorer')"><span class="material-symbols-outlined">folder_open</span><h3>Server Explorer</h3></div>`;
+
+            }
+            if (isAdmin) {
+                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('admin')"><span class="material-symbols-outlined">admin_panel_settings</span><h3>Administration</h3></div>`;
+            }
+        }
+
         async function loadConfig() {
             try {
                 const res = await fetch('/api/config');
@@ -506,15 +1208,12 @@
                 appData.formats = data.formats;
                 appData.personas = data.personas;
                 appData.models = data.models;
-                switchModule(currentModule);
             } catch (e) {
                 console.error("Failed to load config from server:", e);
-                switchModule(currentModule);
             }
         }
 
-        const USERNAME = "user_demo"; 
-        let currentModule = 'converter';
+        let currentModule = 'dashboard';
         let abortController = null;
         let aiNotesData = "";
         let currentModalMode = 'load';
@@ -522,10 +1221,10 @@
         // --- DISK SPACE POLLING ---
         async function updateDiskSpace() {
             try {
-                const res = await fetch(`/api/storage?username=${USERNAME}`);
+                const res = await fetch(`/api/storage?username=${currentUsername}`);
                 const data = await res.json();
-                const usedGB = (data.used / (1024**3)).toFixed(2);
-                const maxGB = (data.max / (1024**3)).toFixed(2);
+                const usedGB = (data.used / (1024 ** 3)).toFixed(2);
+                const maxGB = (data.max / (1024 ** 3)).toFixed(2);
                 document.getElementById('storageIndicator').innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px;">cloud</span> Disk Space: ${usedGB} GB / ${maxGB} GB`;
             } catch (e) { console.error("Storage fetch error", e); }
         }
@@ -536,14 +1235,24 @@
         function switchModule(mod) {
             currentModule = mod;
             document.querySelectorAll('.module-view').forEach(e => e.classList.remove('active'));
-            document.querySelectorAll('.nav-item').forEach(e => e.classList.remove('active'));
-            document.getElementById(`nav-${mod}`).classList.add('active');
 
             const title = document.getElementById('appTitle');
             const rightCol = document.getElementById('rightCol');
             const panelToggleBtn = document.getElementById('panelToggleBtn');
+            const backBtn = document.getElementById('backToDashBtn');
 
-            if(mod === 'converter' || mod === 'drafter') {
+            if (mod === 'dashboard') {
+                document.getElementById('view-dashboard').classList.add('active');
+                title.innerText = "Dashboard";
+                rightCol.classList.add('hidden');
+                panelToggleBtn.style.display = 'none';
+                backBtn.style.display = 'none';
+                return;
+            }
+
+            backBtn.style.display = 'flex';
+
+            if (mod === 'converter' || mod === 'drafter') {
                 rightCol.classList.remove('hidden');
                 panelToggleBtn.style.display = 'block';
                 document.getElementById('view-shared').classList.add('active');
@@ -551,11 +1260,12 @@
                 populateDropdowns(mod === 'converter' ? 'code' : 'doc');
             } else {
                 rightCol.classList.add('hidden');
-                panelToggleBtn.style.display = 'none'; 
+                panelToggleBtn.style.display = 'none';
                 document.getElementById(`view-${mod}`).classList.add('active');
-                if(mod === 'bulk') { title.innerText = "Bulk Processor"; populateDropdowns('all'); }
-                if(mod === 'explorer') { title.innerText = "Server Explorer"; loadExplorer('/'); }
-                if(mod === 'admin') { title.innerText = "System Administration"; loadAdminTab(currentAdminContext, document.querySelector('.admin-tab.active')); }
+                if (mod === 'bulk') { title.innerText = "Bulk Processor"; populateDropdowns('all'); }
+                if (mod === 'explorer') { title.innerText = "Server Explorer"; loadExplorer('/'); }
+
+                if (mod === 'admin') { title.innerText = "System Administration"; loadAdminTab('users', document.querySelector('.admin-tab')); }
             }
         }
 
@@ -573,8 +1283,8 @@
             const file = event.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = function(e) { 
-                document.getElementById(targetId).value = e.target.result; 
+            reader.onload = function (e) {
+                document.getElementById(targetId).value = e.target.result;
                 if (targetId === 'mainInput') {
                     detectAndSetInputFormat(file.name);
                 }
@@ -584,7 +1294,7 @@
         }
         function fetchFromUrl(targetId) {
             const url = prompt("Enter URL or GitHub Link:");
-            if(url) {
+            if (url) {
                 document.getElementById(targetId).value = `/* Fetched content from: ${url} */\n`;
                 if (targetId === 'mainInput') {
                     detectAndSetInputFormat();
@@ -592,18 +1302,18 @@
             }
         }
         function handleTplUpload(event) {
-            if(event.target.files[0]) {
+            if (event.target.files[0]) {
                 document.getElementById('outputTemplatePath').value = event.target.files[0].name;
             }
             event.target.value = '';
         }
         function setTemplateUrl() {
             const url = prompt("Enter Output Template URL:");
-            if(url) document.getElementById('outputTemplatePath').value = url;
+            if (url) document.getElementById('outputTemplatePath').value = url;
         }
         function handleRefUpload(event) {
             const ul = document.getElementById('refList');
-            for(let i = 0; i < event.target.files.length; i++) {
+            for (let i = 0; i < event.target.files.length; i++) {
                 const li = document.createElement('li');
                 li.style.display = "flex";
                 li.style.alignItems = "center";
@@ -619,7 +1329,13 @@
         }
         function addReferenceUrl() {
             const url = prompt("Enter Reference URL:");
-            if(url) {
+            if (url) {
+                try {
+                    new URL(url);
+                } catch (e) {
+                    alert("Invalid URL. Please enter a valid URL (e.g., https://example.com).");
+                    return;
+                }
                 const ul = document.getElementById('refList');
                 const li = document.createElement('li');
                 li.style.display = "flex";
@@ -639,24 +1355,24 @@
             const inputSelect = document.getElementById('globalInput');
             const targetSelect = document.getElementById('globalTarget');
             const bulkPromptSelect = document.getElementById('bulkPromptSelect');
-            
+
             const isEnabled = (x) => x && (x.enabled === true || String(x.enabled) === 'true' || x.enabled === 1 || String(x.enabled) === '1');
             const createOptions = (arr) => arr.filter(isEnabled).map(i => `<option value="${i.name}">${i.name}</option>`).join('');
 
-            if(inputSelect) {
-                let validInputs = appData.formats.filter(f => isEnabled(f) && (f.usage==='input' || f.usage==='both') && (f.type===filterType || f.type==='both' || filterType==='all'));
+            if (inputSelect) {
+                let validInputs = appData.formats.filter(f => isEnabled(f) && (f.usage === 'input' || f.usage === 'both') && (f.type === filterType || f.type === 'both' || filterType === 'all'));
                 inputSelect.innerHTML = validInputs.map(i => `<option value="${i.name}">Input: ${i.name}</option>`).join('');
             }
-            if(targetSelect) {
-                let validTargets = appData.formats.filter(f => isEnabled(f) && (f.usage==='target' || f.usage==='both') && (f.type===filterType || f.type==='both' || filterType==='all'));
+            if (targetSelect) {
+                let validTargets = appData.formats.filter(f => isEnabled(f) && (f.usage === 'target' || f.usage === 'both') && (f.type === filterType || f.type === 'both' || filterType === 'all'));
                 targetSelect.innerHTML = validTargets.map(i => `<option value="${i.name}">Target: ${i.name}</option>`).join('');
             }
-            if(document.getElementById('bulkTarget')) document.getElementById('bulkTarget').innerHTML = createOptions(appData.formats.filter(f => isEnabled(f) && f.usage!=='input'));
-            
+            if (document.getElementById('bulkTarget')) document.getElementById('bulkTarget').innerHTML = createOptions(appData.formats.filter(f => isEnabled(f) && f.usage !== 'input'));
+
             document.getElementById('globalModel').innerHTML = createOptions(appData.models);
             document.getElementById('globalPersona').innerHTML = createOptions(appData.personas);
-            
-            if(bulkPromptSelect) bulkPromptSelect.innerHTML = `<option value="">-- Select Prompt --</option>` + appData.prompts.map(p => `<option value="${p.desc}">${p.key}</option>`).join('');
+
+            if (bulkPromptSelect) bulkPromptSelect.innerHTML = `<option value="">-- Select Prompt --</option>` + appData.prompts.map(p => `<option value="${p.desc}">${p.key}</option>`).join('');
             handleMatrixChange();
         }
 
@@ -674,7 +1390,7 @@
         function detectAndSetInputFormat(filename = '') {
             const content = document.getElementById('mainInput').value;
             let detectedFormat = null;
-            
+
             // 1. Detect by file extension first (very high confidence, using DB regex patterns)
             if (filename) {
                 for (let fmt of appData.formats) {
@@ -691,7 +1407,7 @@
                     }
                 }
             }
-            
+
             // 2. Fall back to content-based detection using content regex patterns from DB
             if (!detectedFormat && content.trim()) {
                 for (let fmt of appData.formats) {
@@ -708,7 +1424,7 @@
                     }
                 }
             }
-            
+
             if (detectedFormat) {
                 const inputSelect = document.getElementById('globalInput');
                 let optionExists = false;
@@ -718,7 +1434,7 @@
                         break;
                     }
                 }
-                
+
                 if (optionExists) {
                     inputSelect.value = detectedFormat;
                     handleMatrixChange();
@@ -739,10 +1455,10 @@
         // --- SETTINGS PROFILES (PRESETS) ---
         function savePrompt() {
             const key = prompt("Enter a Name for this Settings Profile:");
-            if(!key) return;
+            if (!key) return;
             const desc = document.getElementById('aiInstructions').value;
-            if(!desc) return alert("Instructions area is empty!");
-            
+            if (!desc) return alert("Instructions area is empty!");
+
             const fullSettings = {
                 aiInstructions: desc,
                 globalModel: document.getElementById('globalModel').value,
@@ -758,8 +1474,8 @@
                 globalInput: document.getElementById('globalInput').value,
                 globalTarget: document.getElementById('globalTarget').value
             };
-            
-            appData.prompts.push({id: Date.now(), key: key, desc: desc, settings: fullSettings});
+
+            appData.prompts.push({ id: Date.now(), key: key, desc: desc, settings: fullSettings });
             alert(`Settings Profile '${key}' saved successfully.`);
             populateDropdowns('all');
         }
@@ -769,18 +1485,18 @@
                 savePrompt();
                 return;
             }
-            currentModalMode = mode; 
+            currentModalMode = mode;
             document.getElementById('promptModalOverlay').style.display = 'flex';
             document.getElementById('promptModalTitle').innerText = mode === 'delete' ? 'Delete Settings Profile' : 'Load Settings Profile';
             renderPrompts();
         }
 
         function closePromptModal() { document.getElementById('promptModalOverlay').style.display = 'none'; }
-        
+
         function renderPrompts() {
             const list = document.getElementById('promptList');
-            list.innerHTML = ''; 
-            if(appData.prompts.length === 0) { list.innerHTML = `<li style="justify-content: center; color: #74777f;">No settings profiles found.</li>`; return; }
+            list.innerHTML = '';
+            if (appData.prompts.length === 0) { list.innerHTML = `<li style="justify-content: center; color: #74777f;">No settings profiles found.</li>`; return; }
 
             appData.prompts.forEach(p => {
                 const li = document.createElement('li');
@@ -792,9 +1508,9 @@
                 li.style.borderRadius = "6px";
                 li.style.border = "1px solid #e0e2ec";
                 li.style.gap = "12px";
-                
-                let btnHtml = currentModalMode === 'delete' ? 
-                    `<button class="btn-sm btn-del" style="background:#fff0f0; color:#ba1a1a; cursor:pointer;" onclick="deletePrompt(${p.id})">Delete</button>` : 
+
+                let btnHtml = currentModalMode === 'delete' ?
+                    `<button class="btn-sm btn-del" style="background:#fff0f0; color:#ba1a1a; cursor:pointer;" onclick="deletePrompt(${p.id})">Delete</button>` :
                     `<button class="btn-sm btn-select" style="cursor:pointer;" onclick="selectPrompt(${p.id})">Select</button>`;
                 li.innerHTML = `
                     <div style="display:flex; flex-direction:column; gap:2px; flex: 1;">
@@ -806,13 +1522,13 @@
                 list.appendChild(li);
             });
         }
-        
+
         function selectPrompt(id) {
             const p = appData.prompts.find(x => x.id === id);
             if (!p) return;
-            
+
             document.getElementById('aiInstructions').value = p.desc || '';
-            
+
             if (p.settings) {
                 if (p.settings.globalModel) document.getElementById('globalModel').value = p.settings.globalModel;
                 if (p.settings.globalPersona) document.getElementById('globalPersona').value = p.settings.globalPersona;
@@ -823,7 +1539,7 @@
                 }
                 if (p.settings.serverOutPath) document.getElementById('serverOutPath').value = p.settings.serverOutPath;
                 if (p.settings.outputTemplatePath !== undefined) document.getElementById('outputTemplatePath').value = p.settings.outputTemplatePath;
-                
+
                 if (p.settings.refList) {
                     const ul = document.getElementById('refList');
                     ul.innerHTML = '';
@@ -840,16 +1556,16 @@
                         ul.appendChild(li);
                     });
                 }
-                
+
                 if (p.settings.globalInput) document.getElementById('globalInput').value = p.settings.globalInput;
                 if (p.settings.globalTarget) document.getElementById('globalTarget').value = p.settings.globalTarget;
                 handleMatrixChange();
             }
-            
+
             closePromptModal();
         }
         function deletePrompt(id) {
-            if(confirm("Delete this settings profile?")) {
+            if (confirm("Delete this settings profile?")) {
                 appData.prompts = appData.prompts.filter(p => p.id !== id);
                 renderPrompts();
                 populateDropdowns('all');
@@ -863,7 +1579,7 @@
             const delivery = document.getElementById('outputDelivery').value;
 
             const payload = {
-                username: USERNAME,
+                username: currentUsername,
                 code: document.getElementById('mainInput').value,
                 output_file_path: delivery === 'server' ? document.getElementById('serverOutPath').value : '',
                 action: target,
@@ -876,20 +1592,20 @@
             };
 
             btn.disabled = true; btn.innerText = "Processing...";
-            if(target === 'Review only') document.getElementById('htmlOutput').innerHTML = "Analyzing...";
+            if (target === 'Review only') document.getElementById('htmlOutput').innerHTML = "Analyzing...";
             else document.getElementById('codeOutput').innerText = "Processing...";
-            
+
             try {
-                const res = await fetch('/api/convert', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+                const res = await fetch('/api/convert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                 const result = await res.json();
-                
-                if(res.status !== 200) {
+
+                if (res.status !== 200) {
                     alert("Error: " + result.error);
                 } else {
-                    if(target === 'Review only') document.getElementById('htmlOutput').innerHTML = result.output_text;
+                    if (target === 'Review only') document.getElementById('htmlOutput').innerHTML = result.output_text;
                     else document.getElementById('codeOutput').innerText = result.output_text;
                     aiNotesData = result.ai_notes || "No notes generated.";
-                    if(delivery === 'server') alert("Saved to server: " + payload.output_file_path);
+                    if (delivery === 'server') alert("Saved to server: " + payload.output_file_path);
                     updateDiskSpace();
                 }
             } catch (e) { alert("Network error."); }
@@ -897,7 +1613,7 @@
         }
 
         function downloadOutput() {
-            if(document.getElementById('outputDelivery').value === 'server') return alert("Change delivery to Local Browser to download manually.");
+            if (document.getElementById('outputDelivery').value === 'server') return alert("Change delivery to Local Browser to download manually.");
             const content = document.getElementById('globalTarget').value === 'Review only' ? document.getElementById('htmlOutput').innerHTML : document.getElementById('codeOutput').innerText;
             const blob = new Blob([content], { type: 'text/plain' });
             const a = document.createElement('a');
@@ -917,16 +1633,16 @@
         }
         function addBulkFromServer() {
             const path = prompt("Enter Server Path:");
-            if(path) addToQueue(path, "Server");
+            if (path) addToQueue(path, "Server");
         }
         function addBulkFromUrl() {
             const url = prompt("Enter URL:");
-            if(url) addToQueue(url, "URL");
+            if (url) addToQueue(url, "URL");
         }
         function addToQueue(name, type) {
             const promptName = document.getElementById('bulkPromptSelect').options[document.getElementById('bulkPromptSelect').selectedIndex].text || "None";
             bulkQueue.push({
-                id: "REF" + Math.floor(Math.random()*100000),
+                id: "REF" + Math.floor(Math.random() * 100000),
                 name: name, type: type, prompt: promptName, status: 'Queued',
                 uploadTime: new Date().toLocaleTimeString(), compTime: '-', elapsed: '-'
             });
@@ -939,40 +1655,63 @@
             const tbody = document.querySelector('#bulkTable tbody');
             tbody.innerHTML = bulkQueue.filter(f => f.name.toLowerCase().includes(filter) || f.id.toLowerCase().includes(filter)).map(f => {
                 let badge = "badge-queued";
-                if(f.status === 'Done') badge = "badge-done";
-                if(f.status === 'Error') badge = "badge-error";
-                if(f.status === 'Issues') badge = "badge-issues";
-                if(f.status === 'Processing') badge = "badge-issues"; 
-                if(f.status === 'Paused') badge = "badge-paused";
+                if (f.status === 'Done') badge = "badge-done";
+                if (f.status === 'Error') badge = "badge-error";
+                if (f.status === 'Issues') badge = "badge-issues";
+                if (f.status === 'Processing') badge = "badge-issues";
+                if (f.status === 'Paused') badge = "badge-paused";
+
+                let actionsHtml = `<span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="bulkQueue=bulkQueue.filter(x=>x.id!=='${f.id}');renderBulkTable();">delete</span>`;
+                if (f.status === 'Queued' || f.status === 'Processing') {
+                    actionsHtml = `
+                        <span class="material-symbols-outlined" style="cursor:pointer; color:#fbbc04;" onclick="pauseTask('${f.id}')" title="Pause">pause</span>
+                        <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="cancelTask('${f.id}')" title="Cancel">cancel</span>
+                        ${actionsHtml}
+                    `;
+                }
 
                 return `<tr>
                     <td>${f.id}</td><td>${f.name}</td><td>${f.prompt}</td>
-                    <td>${f.uploadTime}</td>
                     <td><span class="badge ${badge}">${f.status}</span></td>
-                    <td>${f.compTime}</td><td>${f.elapsed}</td>
-                    <td><span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="bulkQueue=bulkQueue.filter(x=>x.id!=='${f.id}');renderBulkTable();">delete</span></td>
+                    <td>${f.elapsed}</td>
+                    <td><div style="display:flex; gap:8px;">${actionsHtml}</div></td>
                 </tr>`;
             }).join('');
-            
+
             // Manage Action Buttons State
             const hasCompleted = bulkQueue.some(f => ['Done', 'Error', 'Issues', 'Paused'].includes(f.status));
             const hasInProgress = bulkQueue.some(f => f.status === 'Processing' || f.status === 'Queued');
-            
+
             document.getElementById('btnBulkClear').disabled = !hasCompleted && bulkQueue.length === 0;
             document.getElementById('btnBulkPause').disabled = !hasInProgress;
         }
 
         function clearBulk(type) {
-            if(type === 'done') bulkQueue = bulkQueue.filter(f => f.status === 'Queued' || f.status === 'Processing');
+            if (type === 'done') bulkQueue = bulkQueue.filter(f => f.status === 'Queued' || f.status === 'Processing' || f.status === 'Paused');
             renderBulkTable();
         }
         function actionBulk(action) {
-            if(action === 'pause_cancel') bulkQueue.forEach(f => { if(f.status === 'Processing' || f.status === 'Queued') f.status = 'Paused'; });
+            if (action === 'pause_cancel') bulkQueue.forEach(f => { if (f.status === 'Processing' || f.status === 'Queued') f.status = 'Paused'; });
             renderBulkTable();
+        }
+        function pauseTask(id) {
+            const task = bulkQueue.find(f => f.id === id);
+            if (task && (task.status === 'Queued' || task.status === 'Processing')) {
+                task.status = 'Paused';
+                renderBulkTable();
+            }
+        }
+        function cancelTask(id) {
+            const task = bulkQueue.find(f => f.id === id);
+            if (task && (task.status === 'Queued' || task.status === 'Processing' || task.status === 'Paused')) {
+                task.status = 'Error';
+                task.compTime = new Date().toLocaleTimeString();
+                renderBulkTable();
+            }
         }
 
         async function startBulkProcess() {
-            if(bulkQueue.length === 0) return;
+            if (bulkQueue.length === 0) return;
             isBulkRunning = true; isBulkPaused = false;
             document.getElementById('bulkStartBtn').style.display = 'none';
             document.getElementById('bulkPauseBtn').style.display = 'flex';
@@ -981,11 +1720,11 @@
             const targetFormat = document.getElementById('bulkTarget').value;
 
             for (let i = 0; i < bulkQueue.length; i++) {
-                if(!isBulkRunning) break;
-                if(isBulkPaused) { await new Promise(r => setTimeout(r, 1000)); i--; continue; }
-                
+                if (!isBulkRunning) break;
+                if (isBulkPaused) { await new Promise(r => setTimeout(r, 1000)); i--; continue; }
+
                 let task = bulkQueue[i];
-                if(task.status !== 'Queued') continue;
+                if (task.status !== 'Queued') continue;
 
                 task.status = 'Processing';
                 const startTime = Date.now();
@@ -995,11 +1734,11 @@
                 await new Promise(r => setTimeout(r, 1500)); // Simulate work
 
                 task.compTime = new Date().toLocaleTimeString();
-                task.elapsed = ((Date.now() - startTime)/1000).toFixed(1) + "s";
+                task.elapsed = ((Date.now() - startTime) / 1000).toFixed(1) + "s";
                 task.status = hasError ? 'Error' : (Math.random() > 0.8 ? 'Issues' : 'Done');
                 renderBulkTable();
             }
-            
+
             document.getElementById('bulkStartBtn').style.display = 'flex';
             document.getElementById('bulkPauseBtn').style.display = 'none';
             document.getElementById('bulkStopBtn').style.display = 'none';
@@ -1014,11 +1753,11 @@
         async function loadExplorer(path) {
             document.getElementById('explorerPath').value = path || '/';
             try {
-                const res = await fetch(`/api/explorer?username=${USERNAME}&path=${path}`);
+                const res = await fetch(`/api/explorer?username=${currentUsername}&path=${path}`);
                 const data = await res.json();
                 const tbody = document.querySelector('#explorerTable tbody');
-                if(data.error) { tbody.innerHTML = `<tr><td colspan="4">Error: ${data.error}</td></tr>`; return; }
-                
+                if (data.error) { tbody.innerHTML = `<tr><td colspan="4">Error: ${data.error}</td></tr>`; return; }
+
                 tbody.innerHTML = data.items.map(i => `
                     <tr>
                         <td><span class="material-symbols-outlined">${i.is_dir ? 'folder' : 'draft'}</span></td>
@@ -1030,16 +1769,16 @@
                         </td>
                     </tr>
                 `).join('');
-            } catch(e) { console.error(e); }
+            } catch (e) { console.error(e); }
         }
 
         async function explorerAction(action, targetPath) {
-            let payload = { username: USERNAME, action: action, path: targetPath };
+            let payload = { username: currentUsername, action: action, path: targetPath };
             if (action === 'rename' || action === 'move') {
                 payload.new_path = prompt("Enter new name/path:", targetPath);
-                if(!payload.new_path) return;
+                if (!payload.new_path) return;
             }
-            await fetch('/api/explorer', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+            await fetch('/api/explorer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             loadExplorer(document.getElementById('explorerPath').value);
             updateDiskSpace();
         }
@@ -1047,27 +1786,27 @@
         function createNewFolder() {
             const currentPath = document.getElementById('explorerPath').value;
             const name = prompt("Folder name:");
-            if(name) explorerAction('create_folder', currentPath + name);
+            if (name) explorerAction('create_folder', currentPath + name);
         }
 
         async function uploadToExplorer(event) {
             const file = event.target.files[0];
-            if(!file) return;
+            if (!file) return;
             const formData = new FormData();
             formData.append('file', file);
-            formData.append('username', USERNAME);
+            formData.append('username', currentUsername);
             formData.append('path', document.getElementById('explorerPath').value);
 
             event.target.value = ''; // reset
             try {
                 const res = await fetch('/api/explorer_upload', { method: 'POST', body: formData });
                 const json = await res.json();
-                if(res.status !== 200) alert("Error: " + json.error);
+                if (res.status !== 200) alert("Error: " + json.error);
                 else {
                     loadExplorer(document.getElementById('explorerPath').value);
                     updateDiskSpace();
                 }
-            } catch(e) { alert("Upload failed."); }
+            } catch (e) { alert("Upload failed."); }
         }
 
         // --- ADMIN PANEL CRUD LOGIC ---
@@ -1076,25 +1815,210 @@
         let modelsList = [];
         let personasList = [];
         let dlpPatternsList = [];
+        let rolesList = [];
+        let featuresList = [];
+
+        
+        async function loadRolesConfig() {
+            try {
+                const [rolesRes, featuresRes] = await Promise.all([
+                    fetch('/api/roles'), fetch('/api/features')
+                ]);
+                if(rolesRes.ok) rolesList = await rolesRes.json();
+                if(featuresRes.ok) featuresList = await featuresRes.json();
+            } catch(e) { console.error("Error loading roles/features", e); }
+        }
+
+        async function loadAndRenderUsers(container) {
+            container.innerHTML = `<h3>User Management</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading users...</div>`;
+            try {
+                const res = await fetch('/api/users');
+                const users = await res.json();
+                
+                let html = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                        <h3 style="margin: 0;">User Access & RBAC</h3>
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openUserModal()">+ Add User</button>
+                    </div>
+                    <table style="width: 100%; text-align: left;">
+                        <thead><tr><th>Username</th><th>Enabled</th><th>Created</th><th>Last Login</th><th>Password Changed</th><th>Roles</th><th>Actions</th></tr></thead>
+                        <tbody>
+                `;
+                
+                users.forEach(u => {
+                    const roleNames = u.roles.map(rid => {
+                        const r = rolesList.find(x => x.id === rid);
+                        return r ? `<span class="badge badge-queued">${r.name}</span>` : '';
+                    }).join(' ');
+                    
+                    html += `
+                        <tr>
+                            <td><b>${escapeHtml(u.username)}</b></td>
+                            <td>${u.is_enabled !== false ? '<span style="color:green;">Yes</span>' : '<span style="color:red;">No</span>'}</td>
+                            <td>${new Date(u.created_at).toLocaleString()}</td>
+                            <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'}</td>
+                            <td>${new Date(u.password_changed_at).toLocaleString()}</td>
+                            <td>${roleNames}</td>
+                            <td>
+                                <button class="btn-sm" style="background:#eef1f6;" onclick='openUserModal(${JSON.stringify(u)})'>Edit</button>
+                                ${u.username !== 'admin' ? `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteUser(${u.id})">Delete</button>` : ''}
+                            </td>
+                        </tr>
+                    `;
+                });
+                container.innerHTML = html + `</tbody></table>`;
+            } catch (e) {
+                container.innerHTML = `<h3>User Management</h3><div class="badge badge-error">Failed to load users.</div>`;
+            }
+        }
+
+        function renderRoles(container) {
+            let html = `
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <h3 style="margin: 0;">Role Management</h3>
+                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openRoleModal()">+ Add Role</button>
+                </div>
+                <table>
+                    <thead><tr><th>Role Name</th><th>Features</th><th>Actions</th></tr></thead>
+                    <tbody>
+            `;
+            
+            rolesList.forEach(r => {
+                const featNames = r.features.map(fid => {
+                    const f = featuresList.find(x => x.id === fid);
+                    return f ? `<span class="badge badge-queued">${f.name}</span>` : '';
+                }).join(' ');
+                
+                html += `
+                    <tr>
+                        <td><b>${escapeHtml(r.name)}</b></td>
+                        <td>${featNames}</td>
+                        <td>
+                            <button class="btn-sm" style="background:#eef1f6;" onclick='openRoleModal(${JSON.stringify(r)})'>Edit</button>
+                            ${['Admin','Developer','Analyst'].includes(r.name) ? '' : `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteRole(${r.id})">Delete</button>`}
+                        </td>
+                    </tr>`;
+            });
+            container.innerHTML = html + `</tbody></table>`;
+        }
+
+        function openUserModal(user = null) {
+            document.getElementById('userModalTitle').innerText = user ? "Edit User" : "Add User";
+            document.getElementById('editUserId').value = user ? user.id : '';
+            document.getElementById('editUsername').value = user ? user.username : '';
+            document.getElementById('editPassword').value = '';
+            document.getElementById('editUserEnabled').checked = user ? user.is_enabled !== false : true;
+            document.getElementById('editUsername').disabled = !!user; // cannot change username easily
+
+            const rolesContainer = document.getElementById('editRolesCheckboxes');
+            rolesContainer.innerHTML = '';
+            rolesList.forEach(r => {
+                const checked = user && user.roles.includes(r.id) ? 'checked' : '';
+                rolesContainer.innerHTML += `<div><input type="checkbox" value="${r.id}" ${checked}> ${r.name}</div>`;
+            });
+            document.getElementById('userEditorModal').style.display = 'flex';
+        }
+
+        async function saveUser() {
+            const id = document.getElementById('editUserId').value;
+            const payload = {
+                username: document.getElementById('editUsername').value.trim(),
+                password: document.getElementById('editPassword').value,
+                is_enabled: document.getElementById('editUserEnabled').checked,
+                roles: Array.from(document.querySelectorAll('#editRolesCheckboxes input:checked')).map(el => parseInt(el.value))
+            };
+            if(id) payload.id = parseInt(id);
+            
+            try {
+                const res = await fetch('/api/users', {
+                    method: id ? 'PUT' : 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if(res.ok) {
+                    document.getElementById('userEditorModal').style.display = 'none';
+                    loadAndRenderUsers(document.getElementById('adminContentArea'));
+                } else {
+                    alert("Error: " + data.error);
+                }
+            } catch(e) { alert("Network error."); }
+        }
+
+        async function deleteUser(id) {
+            if(confirm("Delete this user?")) {
+                await fetch(`/api/users?id=${id}`, { method: 'DELETE' });
+                loadAndRenderUsers(document.getElementById('adminContentArea'));
+            }
+        }
+
+        function openRoleModal(role = null) {
+            document.getElementById('roleModalTitle').innerText = role ? "Edit Role" : "Add Role";
+            document.getElementById('editRoleId').value = role ? role.id : "";
+            document.getElementById('roleName').value = role ? role.name : "";
+            
+            let featsHtml = "";
+            featuresList.forEach(f => {
+                const isChecked = role && role.features.includes(f.id) ? "checked" : "";
+                featsHtml += `<label><input type="checkbox" class="role-feat-cb" value="${f.id}" ${isChecked}> ${escapeHtml(f.name)} - <small style="color:#666;">${escapeHtml(f.description)}</small></label>`;
+            });
+            document.getElementById('roleFeaturesContainer').innerHTML = featsHtml;
+            document.getElementById('roleEditorModal').style.display = 'flex';
+        }
+
+        async function saveRole() {
+            const id = document.getElementById('editRoleId').value;
+            const payload = {
+                name: document.getElementById('roleName').value.trim(),
+                features: Array.from(document.querySelectorAll('.role-feat-cb:checked')).map(cb => parseInt(cb.value))
+            };
+            if(id) payload.id = parseInt(id);
+            
+            try {
+                const res = await fetch('/api/roles', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if(res.ok) {
+                    document.getElementById('roleEditorModal').style.display = 'none';
+                    await loadRolesConfig();
+                    renderRoles(document.getElementById('adminContentArea'));
+                } else {
+                    alert("Error: " + data.error);
+                }
+            } catch(e) { alert("Network error."); }
+        }
+
+        async function deleteRole(id) {
+            if(confirm("Delete this role?")) {
+                await fetch(`/api/roles?id=${id}`, { method: 'DELETE' });
+                await loadRolesConfig();
+                renderRoles(document.getElementById('adminContentArea'));
+            }
+        }
 
         async function loadAdminTab(context, element) {
             currentAdminContext = context;
-            
+
             document.querySelectorAll('.admin-tab').forEach(e => {
                 e.classList.remove('active');
                 e.style.background = 'white';
                 e.style.borderColor = '#e0e2ec';
             });
-            if(element) {
+            if (element) {
                 element.classList.add('active');
                 element.style.background = 'var(--md-sys-color-primary-container)';
                 element.style.borderColor = 'var(--md-sys-color-primary)';
             }
 
             const container = document.getElementById('adminContentArea');
-            
-            if(context === 'audit') { return renderAuditLogs(container); }
-            if(context === 'settings') { return renderSettings(container); }
+
+            if (context === 'audit') { return renderAuditLogs(container); }
+            if (context === 'settings') { return renderSettings(container); }
+            if (context === 'users') { return loadAndRenderUsers(container); }
+            if (context === 'roles') { return renderRoles(container); }
 
             container.innerHTML = `<div style="color: #666; font-size: 13px; padding: 16px;">Loading data...</div>`;
 
@@ -1116,7 +2040,7 @@
                     dlpPatternsList = await res.json();
                     renderDlpAdminTable(container);
                 }
-            } catch(e) {
+            } catch (e) {
                 container.innerHTML = `<span class="badge badge-error">Failed to load administrative records.</span>`;
             }
         }
@@ -1124,7 +2048,7 @@
         function renderFormatsAdminTable(container) {
             let html = `
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px;">
-                    <h3 style="margin:0;">Manage Input & Target Formats</h3>
+                    <h3 style="margin:0;">Manage Artefact Types</h3>
                     <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openFormatModal()">+ Add New Format</button>
                 </div>
                 <div style="overflow-x: auto;">
@@ -1179,7 +2103,7 @@
                         const data = await res.json();
                         alert("Error: " + data.error);
                     }
-                } catch(e) { alert("Network error."); }
+                } catch (e) { alert("Network error."); }
             }
         }
 
@@ -1187,7 +2111,7 @@
             const modal = document.getElementById('formatEditorModal');
             document.getElementById('formatModalTitle').innerText = id ? "Edit Format" : "Add Format";
             document.getElementById('editFormatId').value = id || "";
-            
+
             if (id) {
                 const f = formatsList.find(x => x.id === id);
                 document.getElementById('formatName').value = f.name;
@@ -1238,13 +2162,13 @@
                 } else {
                     alert("Error: " + result.error);
                 }
-            } catch(e) { alert("Network error."); }
+            } catch (e) { alert("Network error."); }
         }
 
         function renderGenericAdminTable(container, type, list) {
             const title = type === 'model' ? 'AI Models' : 'Personas';
             const btnText = type === 'model' ? '+ Add AI Model' : '+ Add Persona';
-            
+
             let html = `
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px;">
                     <h3 style="margin:0;">Manage ${title}</h3>
@@ -1287,15 +2211,21 @@
             document.getElementById('genericModalTitle').innerText = id ? `Edit ${titleStr}` : `Add ${titleStr}`;
             document.getElementById('editGenericId').value = id || "";
             document.getElementById('editGenericType').value = type;
-            
+
+            const spContainer = document.getElementById('genericSystemPromptContainer');
+            if (type === 'persona') spContainer.style.display = 'flex';
+            else spContainer.style.display = 'none';
+
             const list = type === 'model' ? modelsList : personasList;
             if (id) {
                 const item = list.find(x => x.id === id);
                 document.getElementById('genericName').value = item.name;
                 document.getElementById('genericEnabled').checked = item.enabled;
+                if (type === 'persona') document.getElementById('genericSystemPrompt').value = item.system_prompt || '';
             } else {
                 document.getElementById('genericName').value = "";
                 document.getElementById('genericEnabled').checked = true;
+                document.getElementById('genericSystemPrompt').value = "";
             }
             modal.style.display = 'flex';
         }
@@ -1344,18 +2274,20 @@
             const modal = document.getElementById('dlpEditorModal');
             document.getElementById('dlpModalTitle').innerText = id ? "Edit DLP Pattern" : "Add DLP Pattern";
             document.getElementById('editDlpId').value = id || "";
-            
+
             if (id) {
                 const p = dlpPatternsList.find(x => x.id === id);
                 document.getElementById('dlpName').value = p.name;
                 document.getElementById('dlpRegex').value = p.regex_pattern;
                 document.getElementById('dlpDescription').value = p.description;
                 document.getElementById('dlpEnabled').checked = p.enabled;
+                document.getElementById('dlpReplacementString').value = p.replacement_string || "";
             } else {
                 document.getElementById('dlpName').value = "";
                 document.getElementById('dlpRegex').value = "";
                 document.getElementById('dlpDescription').value = "";
                 document.getElementById('dlpEnabled').checked = true;
+                document.getElementById('dlpReplacementString').value = "";
             }
             modal.style.display = 'flex';
         }
@@ -1366,7 +2298,8 @@
                 name: document.getElementById('dlpName').value.trim(),
                 regex_pattern: document.getElementById('dlpRegex').value.trim(),
                 description: document.getElementById('dlpDescription').value.trim(),
-                enabled: document.getElementById('dlpEnabled').checked
+                enabled: document.getElementById('dlpEnabled').checked,
+                replacement_string: document.getElementById('dlpReplacementString').value.trim()
             };
             if (id) payload.id = parseInt(id);
 
@@ -1385,7 +2318,7 @@
                 } else {
                     alert("Error: " + result.error);
                 }
-            } catch(e) { alert("Network error."); }
+            } catch (e) { alert("Network error."); }
         }
 
         async function deleteDlp(id) {
@@ -1399,7 +2332,7 @@
                         const data = await res.json();
                         alert("Error: " + data.error);
                     }
-                } catch(e) { alert("Network error."); }
+                } catch (e) { alert("Network error."); }
             }
         }
 
@@ -1410,10 +2343,13 @@
                 name: document.getElementById('genericName').value.trim(),
                 enabled: document.getElementById('genericEnabled').checked
             };
+            if (type === 'persona') {
+                payload.system_prompt = document.getElementById('genericSystemPrompt').value.trim();
+            }
             if (id) payload.id = parseInt(id);
 
             if (!payload.name) return alert("Name is required.");
-            
+
             const endpoint = type === 'model' ? '/api/models' : '/api/personas';
             try {
                 const res = await fetch(endpoint, {
@@ -1429,7 +2365,7 @@
                 } else {
                     alert("Error: " + result.error);
                 }
-            } catch(e) { alert("Network error."); }
+            } catch (e) { alert("Network error."); }
         }
 
         async function deleteGeneric(type, id) {
@@ -1445,7 +2381,7 @@
                         const data = await res.json();
                         alert("Error: " + data.error);
                     }
-                } catch(e) { alert("Network error."); }
+                } catch (e) { alert("Network error."); }
             }
         }
 
@@ -1458,58 +2394,82 @@
                 '"': '&quot;',
                 "'": '&#039;'
             };
-            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+            return text.replace(/[&<>"']/g, function (m) { return map[m]; });
         }
 
-        function renderSettings(container) {
-            container.innerHTML = `
-                <h3 style="margin:0; margin-bottom: 16px;">System Settings</h3>
-                
-                <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; border: 1px solid #e0e2ec; margin-bottom: 16px; max-width: 400px;">
-                    <h4 style="margin: 0 0 12px 0; font-size:14px;">File System & Quotas</h4>
-                    <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px;">
-                        <label style="font-size: 12px; font-weight: bold;">User Disk Storage Limit (GB)</label>
-                        <input type="number" class="text-input" id="diskLimitSetting" value="5" min="1">
+        async function renderSettings(container) {
+            try {
+                const res = await fetch('/api/settings');
+                const data = await res.json();
+                container.innerHTML = `
+                    <h3 style="margin: 0 0 16px 0;">System Settings</h3>
+                    <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; border: 1px solid #e0e2ec; margin-bottom: 16px; max-width: 400px;">
+                        <h4 style="margin: 0 0 12px 0; font-size:14px;">File System & Quotas</h4>
+                        <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px;">
+                            <label style="font-size: 12px; font-weight: bold;">User Disk Storage Limit (GB)</label>
+                            <input type="number" class="text-input" id="diskLimitSetting" value="${data.disk_storage_limit_gb || 5}" min="1">
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 4px;">
+                            <label style="font-size: 12px; font-weight: bold;">Bulk Processor - Parallel Threads</label>
+                            <input type="number" class="text-input" id="threadSetting" value="${data.bulk_threads || 2}" min="1" max="10">
+                        </div>
                     </div>
-                    <div style="display: flex; flex-direction: column; gap: 4px;">
-                        <label style="font-size: 12px; font-weight: bold;">Bulk Processor - Parallel Threads</label>
-                        <input type="number" class="text-input" id="threadSetting" value="2" min="1" max="10">
+                    <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; border: 1px solid #e0e2ec; margin-bottom: 16px; max-width: 400px;">
+                        <h4 style="margin: 0 0 8px 0; font-size:14px;">Security Policies</h4>
+                        <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px;">
+                            <label style="font-size: 12px; font-weight: bold;">Password Expiration (Months)</label>
+                            <input type="number" id="settingPwdExp" class="text-input" value="${data.password_expiration_months}">
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 4px;">
+                            <label style="font-size: 12px; font-weight: bold;">Max Failed Login Attempts</label>
+                            <input type="number" id="settingMaxAttempts" class="text-input" value="${data.max_failed_login_attempts || 3}">
+                        </div>
                     </div>
-                </div>
-
-                <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; border: 1px solid #e0e2ec; margin-bottom: 16px; max-width: 400px;">
-                    <h4 style="margin: 0 0 12px 0; font-size:14px;">Security Policies</h4>
-                    <div style="display: flex; flex-direction: column; gap: 4px;">
-                        <label style="font-size: 12px; font-weight: bold;">Max Failed Login Attempts</label>
-                        <input type="number" class="text-input" id="maxLoginAttempts" value="3" min="1">
-                    </div>
-                </div>
-
-                <button class="btn-primary" style="width: auto; max-width: 160px; flex: none;" onclick="alert('Settings saved successfully.')">Save Settings</button>
-            `;
+                    <button class="btn-primary" style="width: auto; max-width: 160px; flex: none;" onclick="saveSettings()">Save Settings</button>
+                `;
+            } catch(e) {
+                container.innerHTML = "Failed to load settings.";
+            }
+        }
+        
+        async function saveSettings() {
+            const months = document.getElementById('settingPwdExp').value;
+            const diskLimit = document.getElementById('diskLimitSetting').value;
+            const threads = document.getElementById('threadSetting').value;
+            const attempts = document.getElementById('settingMaxAttempts').value;
+            await fetch('/api/settings', {
+                method: 'POST',
+                headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({
+                    password_expiration_months: months,
+                    disk_storage_limit_gb: diskLimit,
+                    bulk_threads: threads,
+                    max_failed_login_attempts: attempts
+                })
+            });
+            alert("Global Settings Applied.");
         }
 
-        function renderAuditLogs(container) {
-            let html = `
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px;">
-                    <h3 style="margin:0;">System Audit Logs</h3>
-                    <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="clearAuditLogs()">Clear Logs</button>
-                </div>
-                <table><thead><tr><th>Timestamp</th><th>Action Type</th><th>Details</th></tr></thead><tbody>
-                    <tr><td colspan="3" style="text-align:center; color:#74777f;">No logs available.</td></tr>
-                </tbody></table>
-            `;
-            container.innerHTML = html;
-        }
-
-        function clearAuditLogs() {
-            if(confirm('Purge all audit logs? Cannot be undone.')) {
-                renderAuditLogs(document.getElementById('adminContentArea'));
+        async function renderAuditLogs(container) {
+            container.innerHTML = `<h3>Audit Logs</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading logs...</div>`;
+            try {
+                const res = await fetch('/api/audit');
+                const logs = await res.json();
+                let html = `<h3>Audit Logs</h3><table><thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Details</th></tr></thead><tbody>`;
+                logs.forEach(l => {
+                    html += `<tr><td>${new Date(l.timestamp).toLocaleString()}</td><td><b>${escapeHtml(l.username)}</b></td><td><span class="badge badge-queued">${escapeHtml(l.action)}</span></td><td><span style="font-size:12px;">${escapeHtml(l.details || '')}</span></td></tr>`;
+                });
+                container.innerHTML = html + `</tbody></table>`;
+            } catch(e) {
+                container.innerHTML = `<h3>Audit Logs</h3><div class="badge badge-error">Failed to load logs.</div>`;
             }
         }
 
+
+
         // --- SINGLE EXECUTION FLOW ---
-        loadConfig();
+        window.onload = initApp;
     </script>
 </body>
+
 </html>

@@ -18,10 +18,11 @@
         <h2 style="color: var(--md-sys-color-primary); margin: 0;">OpusNexus AI</h2>
         <p style="font-size: 13px; color: #74777f; margin: 0 0 10px 0;">Sign in to your enterprise workspace</p>
 
-        <input type="email" id="emailInput" class="text-input" placeholder="Email Address">
+        <input type="text" id="emailInput" class="text-input" placeholder="Username">
         <input type="password" id="passwordInput" class="text-input" placeholder="Password">
         
-        <button class="btn-primary" onclick="window.location.href='index.html'" style="width: 100%; margin-top: 8px;">Sign In</button>
+        <button class="btn-primary" onclick="attemptLogin()" style="width: 100%; margin-top: 8px;">Sign In</button>
+        <p id="errorMsg" style="color: red; font-size: 12px; display: none; margin: 0;"></p>
         <a href="#" style="font-size: 12px; color: var(--md-sys-color-primary);" onclick="document.getElementById('resetModal').style.display='flex'">Forgot Password?</a>
 
         <div style="display: flex; align-items: center; margin: 10px 0;">
@@ -30,8 +31,8 @@
             <hr style="flex: 1; border: 0.5px solid #e0e2ec;">
         </div>
 
-        <button class="sso-btn"><img src="https://www.svgrepo.com/show/475656/google-color.svg" width="16"> Sign in with Google</button>
-        <button class="sso-btn"><img src="https://www.svgrepo.com/show/475666/microsoft.svg" width="16"> Sign in with Microsoft</button>
+        <button class="sso-btn" onclick="alert('SSO is disabled in this environment.')"><img src="https://www.svgrepo.com/show/475656/google-color.svg" width="16"> Sign in with Google</button>
+        <button class="sso-btn" onclick="alert('SSO is disabled in this environment.')"><img src="https://www.svgrepo.com/show/475666/microsoft.svg" width="16"> Sign in with Microsoft</button>
     </div>
 
     <div class="modal-overlay" id="resetModal">
@@ -46,5 +47,31 @@
         </div>
     </div>
 
+    <script>
+        async function attemptLogin() {
+            const username = document.getElementById('emailInput').value;
+            const password = document.getElementById('passwordInput').value;
+            const errorMsg = document.getElementById('errorMsg');
+            
+            try {
+                const res = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                
+                if (res.ok) {
+                    window.location.href = '/';
+                } else {
+                    const data = await res.json();
+                    errorMsg.innerText = data.error || 'Login failed';
+                    errorMsg.style.display = 'block';
+                }
+            } catch (e) {
+                errorMsg.innerText = 'Network error';
+                errorMsg.style.display = 'block';
+            }
+        }
+    </script>
 </body>
 </html>

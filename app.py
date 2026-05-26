@@ -1,18 +1,64 @@
 import os
 import shutil
-from flask import Flask, request, jsonify, send_file
+from flask import Flask, request, jsonify, send_file, session
+from werkzeug.security import check_password_hash
 from flask_sqlalchemy import SQLAlchemy
 import vertexai
 from vertexai.generative_models import GenerativeModel
 import google.cloud.dlp_v2
 from werkzeug.utils import safe_join
+from datetime import datetime, timedelta
+import re
 
 app = Flask(__name__, static_folder='static', static_url_path='')
+app.secret_key = os.environ.get('SECRET_KEY', 'super_secret_key_change_in_prod')
 
 # --- POSTGRESQL DATABASE SETUP ---
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'postgresql://postgres:password@localhost/opusnexus')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
+
+class Feature(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), unique=True, nullable=False)
+    description = db.Column(db.String(255), nullable=True)
+
+class Role(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), unique=True, nullable=False)
+    features = db.relationship('Feature', secondary='role_features', backref=db.backref('roles', lazy='dynamic'))
+
+class RoleFeatures(db.Model):
+    __tablename__ = 'role_features'
+    id = db.Column(db.Integer, primary_key=True)
+    role_id = db.Column(db.Integer, db.ForeignKey('role.id', ondelete='CASCADE'))
+    feature_id = db.Column(db.Integer, db.ForeignKey('feature.id', ondelete='CASCADE'))
+
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(100), unique=True, nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    last_login_at = db.Column(db.DateTime, nullable=True)
+    password_changed_at = db.Column(db.DateTime, default=datetime.utcnow)
+    roles = db.relationship('Role', secondary='user_roles', backref=db.backref('users', lazy='dynamic'))
+
+class UserRoles(db.Model):
+    __tablename__ = 'user_roles'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'))
+    role_id = db.Column(db.Integer, db.ForeignKey('role.id', ondelete='CASCADE'))
+
+class GlobalSettings(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    password_expiration_months = db.Column(db.Integer, default=6)
+
+class AuditLog(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    username = db.Column(db.String(100), nullable=False)
+    action = db.Column(db.String(255), nullable=False)
+    details = db.Column(db.Text, nullable=True)
 
 class ModelConfig(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -24,6 +70,7 @@ class PersonaConfig(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     enabled = db.Column(db.Boolean, default=True)
+    system_prompt = db.Column(db.Text, nullable=True)
 
 class FormatConfig(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -41,6 +88,7 @@ class DlpPatternConfig(db.Model):
     regex_pattern = db.Column(db.String(255), nullable=False)
     description = db.Column(db.String(255), nullable=True)
     enabled = db.Column(db.Boolean, default=True)
+    replacement_string = db.Column(db.String(100), nullable=True)
 
 class UserPrompt(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -53,6 +101,14 @@ with app.app_context():
     
     # Alter table if needed to add columns safely (handling existing databases)
     try:
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN last_login_at TIMESTAMP"))
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN password_changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
         db.session.execute(db.text("ALTER TABLE model_config ADD COLUMN enabled BOOLEAN DEFAULT TRUE"))
         db.session.commit()
     except Exception:
@@ -60,6 +116,18 @@ with app.app_context():
 
     try:
         db.session.execute(db.text("ALTER TABLE persona_config ADD COLUMN enabled BOOLEAN DEFAULT TRUE"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        
+    try:
+        db.session.execute(db.text("ALTER TABLE persona_config ADD COLUMN system_prompt TEXT"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE dlp_pattern_config ADD COLUMN replacement_string VARCHAR(100)"))
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -97,6 +165,45 @@ with app.app_context():
         db.session.add(DlpPatternConfig(name="Custom ID", regex_pattern=r"\b[A-Z]{3}-\d{4}\b", description="Example custom ID pattern", enabled=True))
         db.session.commit()
 
+    if not GlobalSettings.query.first():
+        db.session.add(GlobalSettings(password_expiration_months=6))
+        db.session.commit()
+
+    if not Feature.query.first():
+        f_code = Feature(name='Code Converter', description='Access to Code Converter')
+        f_doc = Feature(name='Doc Drafter', description='Access to Document Drafter')
+        f_bulk = Feature(name='Bulk Upload', description='Access to Bulk Operations')
+        f_explorer = Feature(name='File Explorer', description='Access to File Explorer')
+        f_admin = Feature(name='Admin Panel', description='System Administrator Access')
+        db.session.add_all([f_code, f_doc, f_bulk, f_explorer, f_admin])
+        db.session.commit()
+
+    # Populate default roles and admin user
+    if not Role.query.first():
+        developer_role = Role(name='Developer')
+        analyst_role = Role(name='Analyst')
+        admin_role = Role(name='Admin')
+        db.session.add_all([developer_role, analyst_role, admin_role])
+        db.session.commit()
+        
+        f_code = Feature.query.filter_by(name='Code Converter').first()
+        f_doc = Feature.query.filter_by(name='Doc Drafter').first()
+        f_bulk = Feature.query.filter_by(name='Bulk Upload').first()
+        f_explorer = Feature.query.filter_by(name='File Explorer').first()
+        f_admin = Feature.query.filter_by(name='Admin Panel').first()
+
+        developer_role.features = [f_code, f_explorer]
+        analyst_role.features = [f_doc, f_explorer]
+        admin_role.features = [f_code, f_doc, f_bulk, f_explorer, f_admin]
+        db.session.commit()
+
+        # Create default admin user
+        from werkzeug.security import generate_password_hash
+        admin_user = User(username='admin', password_hash=generate_password_hash('admin'))
+        admin_user.roles = [developer_role, analyst_role, admin_role]
+        db.session.add(admin_user)
+        db.session.commit()
+
 PROJECT_ID = "project-1ed62a57-14ba-42fb-963"
 REGION = "asia-southeast1" 
 vertexai.init(project=PROJECT_ID, location=REGION)
@@ -115,6 +222,15 @@ def get_user_dir(username):
     return user_dir
 
 def get_secure_path(username, rel_path):
+    if 'username' not in session and username != 'default_user':
+        raise PermissionError("Not authenticated.")
+    
+    # If the user is an admin, they can access any username directory.
+    # Otherwise, they can only access their own.
+    is_admin = 'Admin' in session.get('roles', [])
+    if not is_admin and session.get('username') != username and username != 'default_user':
+        raise PermissionError("Access denied to another user's folder.")
+        
     user_dir = get_user_dir(username)
     rel_path = rel_path.lstrip('/') 
     secure_path = safe_join(user_dir, rel_path)
@@ -148,32 +264,286 @@ def validate_user_instructions(instructions):
 
 def scrub_pii(text):
     if not text: return text, []
+    
+    # Simple manual regex replace for custom patterns with replacement_strings
+    audit_logs = []
+    dlp_patterns = DlpPatternConfig.query.filter_by(enabled=True).all()
+    if dlp_patterns:
+        import re
+        for pattern in dlp_patterns:
+            if pattern.replacement_string:
+                matches = re.findall(pattern.regex_pattern, text)
+                if matches:
+                    audit_logs.append(f"[DLP ALERT] Replaced {len(matches)} instances of {pattern.name} with custom replacement.")
+                    text = re.sub(pattern.regex_pattern, pattern.replacement_string, text)
+
     info_types = [{"name": "PERSON_NAME"}, {"name": "EMAIL_ADDRESS"}, {"name": "PHONE_NUMBER"}]
     inspect_config = {"info_types": info_types}
     
-    # Load custom DLP patterns from the database
-    dlp_patterns = DlpPatternConfig.query.filter_by(enabled=True).all()
+    # Add remaining custom patterns to Google Cloud DLP (those without replacement_strings)
     if dlp_patterns:
         custom_info_types = []
         for pattern in dlp_patterns:
-            custom_info_types.append({
-                "info_type": {"name": pattern.name},
-                "regex": {"pattern": pattern.regex_pattern}
-            })
-        inspect_config["custom_info_types"] = custom_info_types
+            if not pattern.replacement_string:
+                custom_info_types.append({
+                    "info_type": {"name": pattern.name},
+                    "regex": {"pattern": pattern.regex_pattern}
+                })
+        if custom_info_types:
+            inspect_config["custom_info_types"] = custom_info_types
         
     deidentify_config = {
         "info_type_transformations": {"transformations": [{"primitive_transformation": {"replace_config": {"new_value": {"string_value": "[REDACTED_PII]"}}}}] }
     }
     try:
         inspect_response = dlp_client.inspect_content(request={"parent": dlp_parent, "inspect_config": inspect_config, "item": {"value": text}})
-        audit_logs = [f"[DLP ALERT] Detected {f.info_type.name}" for f in inspect_response.result.findings]
+        for f in inspect_response.result.findings:
+            audit_logs.append(f"[DLP ALERT] Detected {f.info_type.name}")
         deid_response = dlp_client.deidentify_content(request={"parent": dlp_parent, "deidentify_config": deidentify_config, "inspect_config": inspect_config, "item": {"value": text}})
         return deid_response.item.value, audit_logs
     except Exception as e:
         raise Exception(f"Security Interceptor Failed: {e}")
 
+def log_audit(username, action, details=""):
+    try:
+        log = AuditLog(username=username, action=action, details=details)
+        db.session.add(log)
+        db.session.commit()
+    except:
+        db.session.rollback()
+
 # --- ENDPOINTS ---
+@app.route('/api/login', methods=['POST'])
+def login():
+    data = request.json
+    username = data.get('username')
+    password = data.get('password')
+    user = User.query.filter_by(username=username).first()
+    if user and check_password_hash(user.password_hash, password):
+        settings = GlobalSettings.query.first()
+        exp_months = settings.password_expiration_months if settings else 6
+        if user.password_changed_at:
+            exp_date = user.password_changed_at + timedelta(days=exp_months * 30)
+            if datetime.utcnow() > exp_date:
+                log_audit(username, "Login Failed", "Password expired")
+                return jsonify({"error": "Password expired. Please contact an administrator."}), 403
+
+        user.last_login_at = datetime.utcnow()
+        db.session.commit()
+
+        session['username'] = username
+        session['roles'] = [role.name for role in user.roles]
+        features = set()
+        for role in user.roles:
+            for feature in role.features:
+                features.add(feature.name)
+        session['features'] = list(features)
+
+        log_audit(username, "Login Successful")
+        return jsonify({"status": "success", "roles": session['roles'], "features": session['features']})
+    
+    if user:
+        log_audit(username, "Login Failed", "Invalid password")
+    return jsonify({"error": "Invalid credentials"}), 401
+
+@app.route('/api/logout', methods=['POST'])
+def logout():
+    username = session.get('username', 'unknown')
+    log_audit(username, "Logout")
+    session.clear()
+    return jsonify({"status": "success"})
+
+@app.route('/api/check_auth', methods=['GET'])
+def check_auth():
+    if 'username' in session:
+        return jsonify({"authenticated": True, "username": session['username'], "roles": session.get('roles', []), "features": session.get('features', [])})
+    return jsonify({"authenticated": False}), 401
+
+def check_password_complexity(password):
+    if len(password) < 8: return False, "Password must be at least 8 characters long."
+    if not re.search(r"[A-Z]", password): return False, "Password must contain at least one uppercase letter."
+    if not re.search(r"[a-z]", password): return False, "Password must contain at least one lowercase letter."
+    if not re.search(r"[!@#$%^&*(),.?\":{}|<>]", password): return False, "Password must contain at least one symbol."
+    return True, ""
+
+@app.route('/api/users', methods=['GET', 'POST', 'PUT', 'DELETE'])
+def manage_users():
+    is_admin = 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+    if not is_admin: return jsonify({"error": "Unauthorized"}), 403
+
+    if request.method == 'GET':
+        users = User.query.all()
+        return jsonify([{
+            "id": u.id, "username": u.username, 
+            "created_at": u.created_at.isoformat() if u.created_at else None,
+            "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
+            "password_changed_at": u.password_changed_at.isoformat() if u.password_changed_at else None,
+            "roles": [r.id for r in u.roles]
+        } for u in users])
+
+    if request.method == 'POST':
+        data = request.json
+        username = data.get('username')
+        password = data.get('password')
+        role_ids = data.get('roles', [])
+
+        if not username or not password:
+            return jsonify({"error": "Username and password are required"}), 400
+        
+        is_valid, msg = check_password_complexity(password)
+        if not is_valid: return jsonify({"error": msg}), 400
+
+        from werkzeug.security import generate_password_hash
+        user = User(username=username, password_hash=generate_password_hash(password))
+        for rid in role_ids:
+            role = Role.query.get(rid)
+            if role: user.roles.append(role)
+        
+        db.session.add(user)
+        try:
+            db.session.commit()
+            log_audit(session.get('username'), "Create User", f"Created user {username}")
+            return jsonify({"status": "success", "id": user.id})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+    if request.method == 'PUT':
+        data = request.json
+        user_id = data.get('id')
+        user = User.query.get(user_id)
+        if not user: return jsonify({"error": "User not found"}), 404
+
+        username = data.get('username')
+        password = data.get('password')
+        role_ids = data.get('roles')
+
+        if username: user.username = username
+        if password:
+            is_valid, msg = check_password_complexity(password)
+            if not is_valid: return jsonify({"error": msg}), 400
+            from werkzeug.security import generate_password_hash
+            user.password_hash = generate_password_hash(password)
+            user.password_changed_at = datetime.utcnow()
+        
+        if role_ids is not None:
+            user.roles = []
+            for rid in role_ids:
+                role = Role.query.get(rid)
+                if role: user.roles.append(role)
+        
+        try:
+            db.session.commit()
+            log_audit(session.get('username'), "Update User", f"Updated user {user.username}")
+            return jsonify({"status": "success"})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+    if request.method == 'DELETE':
+        user_id = request.args.get('id')
+        user = User.query.get(user_id)
+        if not user: return jsonify({"error": "User not found"}), 404
+        if user.username == 'admin': return jsonify({"error": "Cannot delete admin user"}), 400
+        
+        username = user.username
+        db.session.delete(user)
+        try:
+            db.session.commit()
+            log_audit(session.get('username'), "Delete User", f"Deleted user {username}")
+            return jsonify({"status": "success"})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+@app.route('/api/roles', methods=['GET', 'POST', 'DELETE'])
+def manage_roles():
+    if request.method == 'GET':
+        roles = Role.query.all()
+        return jsonify([{
+            "id": r.id, "name": r.name, "features": [f.id for f in r.features]
+        } for r in roles])
+    
+    if request.method == 'POST':
+        data = request.json
+        role_id = data.get('id')
+        name = data.get('name')
+        feature_ids = data.get('features', [])
+
+        if not name: return jsonify({"error": "Name is required"}), 400
+
+        if role_id:
+            role = Role.query.get(role_id)
+            if not role: return jsonify({"error": "Role not found"}), 404
+        else:
+            role = Role(name=name)
+            db.session.add(role)
+
+        role.name = name
+        role.features = []
+        for fid in feature_ids:
+            feature = Feature.query.get(fid)
+            if feature: role.features.append(feature)
+
+        try:
+            db.session.commit()
+            log_audit(session.get('username'), "Update Role", f"Updated role {name}")
+            return jsonify({"status": "success", "id": role.id})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+    if request.method == 'DELETE':
+        role_id = request.args.get('id')
+        role = Role.query.get(role_id)
+        if not role: return jsonify({"error": "Role not found"}), 404
+        if role.name in ['Admin', 'Developer', 'Analyst']: return jsonify({"error": "Cannot delete default roles"}), 400
+        
+        rolename = role.name
+        db.session.delete(role)
+        try:
+            db.session.commit()
+            log_audit(session.get('username'), "Delete Role", f"Deleted role {rolename}")
+            return jsonify({"status": "success"})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+@app.route('/api/features', methods=['GET'])
+def list_features():
+    features = Feature.query.all()
+    return jsonify([{"id": f.id, "name": f.name, "description": f.description} for f in features])
+
+@app.route('/api/settings', methods=['GET', 'POST'])
+def manage_settings():
+    settings = GlobalSettings.query.first()
+    if not settings:
+        settings = GlobalSettings(password_expiration_months=6)
+        db.session.add(settings)
+        db.session.commit()
+
+    if request.method == 'GET':
+        return jsonify({"password_expiration_months": settings.password_expiration_months})
+    
+    if request.method == 'POST':
+        data = request.json
+        months = data.get('password_expiration_months', 6)
+        settings.password_expiration_months = int(months)
+        try:
+            db.session.commit()
+            log_audit(session.get('username'), "Update Settings", f"Set expiration to {months} months")
+            return jsonify({"status": "success"})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+@app.route('/api/audit', methods=['GET'])
+def get_audit_logs():
+    logs = AuditLog.query.order_by(AuditLog.timestamp.desc()).limit(100).all()
+    return jsonify([{
+        "id": l.id, "timestamp": l.timestamp.isoformat(), 
+        "username": l.username, "action": l.action, "details": l.details
+    } for l in logs])
 @app.route('/api/storage', methods=['GET'])
 def get_storage():
     username = request.args.get('username', 'default_user')
@@ -328,7 +698,7 @@ def manage_personas():
     if request.method == 'GET':
         personas = PersonaConfig.query.all()
         return jsonify([
-            {"id": p.id, "name": p.name, "enabled": p.enabled} for p in personas
+            {"id": p.id, "name": p.name, "enabled": p.enabled, "system_prompt": p.system_prompt or ''} for p in personas
         ])
         
     if request.method == 'POST':
@@ -344,6 +714,7 @@ def manage_personas():
             
         persona.name = data.get('name', persona.name if persona_id else '')
         persona.enabled = data.get('enabled', persona.enabled if persona_id else True)
+        persona.system_prompt = data.get('system_prompt', persona.system_prompt if persona_id else '')
         
         if not persona.name:
             return jsonify({"error": "Name is required"}), 400
@@ -381,7 +752,8 @@ def manage_dlp_patterns():
                 "name": p.name,
                 "regex_pattern": p.regex_pattern,
                 "description": p.description or '',
-                "enabled": p.enabled
+                "enabled": p.enabled,
+                "replacement_string": p.replacement_string or ''
             } for p in patterns
         ])
         
@@ -400,6 +772,7 @@ def manage_dlp_patterns():
         pattern.regex_pattern = data.get('regex_pattern', pattern.regex_pattern if pattern_id else '')
         pattern.description = data.get('description', pattern.description if pattern_id else '')
         pattern.enabled = data.get('enabled', pattern.enabled if pattern_id else True)
+        pattern.replacement_string = data.get('replacement_string', pattern.replacement_string if pattern_id else '')
         
         if not pattern.name or not pattern.regex_pattern:
             return jsonify({"error": "Name and Regex Pattern are required"}), 400
@@ -595,6 +968,8 @@ def convert_code():
         return jsonify({"status": "success", "scrubbed_input": scrubbed_code, "output_text": output, "ai_notes": notes, "audit_logs": audit_trail})
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
 
 @app.route('/')
 def index(): return app.send_static_file('index.html')
