@@ -195,9 +195,10 @@
 
         /* Equal width for dropdowns */
 
+        /* Resizable splitter */
         .workspace {
             display: flex;
-            gap: 16px;
+            gap: 0;
             flex: 1;
             min-height: 300px;
         }
@@ -210,6 +211,47 @@
             display: flex;
             flex-direction: column;
             overflow: hidden;
+            min-width: 100px;
+        }
+
+        .pane.output-pane {
+            background-color: #1e2128;
+            color: #e0e6f0;
+        }
+
+        .pane.output-pane .pane-header {
+            background: #14171e;
+            border-bottom: 1px solid #2e3340;
+            color: #a0aabb;
+        }
+
+        .pane.output-pane pre,
+        .pane.output-pane .html-output {
+            background: #1e2128;
+            color: #c9d1e0;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        .pane-splitter {
+            width: 8px;
+            cursor: col-resize;
+            background: #e0e2ec;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+            user-select: none;
+        }
+
+        .pane-splitter:hover, .pane-splitter.dragging {
+            background: var(--md-sys-color-primary);
+        }
+
+        .pane-splitter::after {
+            content: '⋮';
+            color: #aaa;
+            font-size: 18px;
         }
 
         .pane-header {
@@ -237,6 +279,35 @@
             overflow: auto;
             outline: none;
             background: transparent;
+            color: inherit;
+        }
+
+        .drafter-file-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex: 1;
+            gap: 12px;
+            padding: 24px;
+            color: #74777f;
+            text-align: center;
+        }
+
+        .drafter-file-display .material-symbols-outlined {
+            font-size: 48px;
+            color: var(--md-sys-color-primary);
+        }
+
+        .drafter-file-display .file-name-chip {
+            background: #eef1f6;
+            border: 1px solid #c8cacd;
+            border-radius: 8px;
+            padding: 8px 16px;
+            font-size: 14px;
+            font-weight: bold;
+            color: #1a1c1e;
+            word-break: break-all;
         }
 
         .html-output {
@@ -631,14 +702,14 @@
                     <select class="dropdown" id="globalTarget"></select>
                 </div>
 
-                <div class="workspace">
-                    <div class="pane">
+                <div class="workspace" id="mainWorkspace">
+                    <div class="pane" id="inputPane">
                         <div class="pane-header">
                             <span>Input Source</span>
-                            <div class="icon-action-group">
+                            <div class="icon-action-group" id="inputIconGroup">
                                 <span class="material-symbols-outlined" title="Upload Local File"
                                     onclick="document.getElementById('fileUploader').click()">upload_file</span>
-                                <span class="material-symbols-outlined" title="Fetch from URL/GitHub"
+                                <span class="material-symbols-outlined" title="Fetch from URL/GitHub" id="fetchUrlBtn"
                                     onclick="fetchFromUrl('mainInput')">link</span>
                             </div>
                         </div>
@@ -646,9 +717,16 @@
                             onchange="handleFileUpload(event, 'mainInput')">
                         <textarea id="mainInput" class="code-area" placeholder="Paste code or document here..."
                             oninput="detectAndSetInputFormat()"></textarea>
+                        <div id="drafterFileDisplay" class="drafter-file-display" style="display:none;">
+                            <span class="material-symbols-outlined">description</span>
+                            <div>Upload a document to get started</div>
+                            <div class="file-name-chip" id="drafterFileName" style="display:none;"></div>
+                        </div>
                     </div>
 
-                    <div class="pane">
+                    <div class="pane-splitter" id="paneSplitter" title="Drag to resize"></div>
+
+                    <div class="pane output-pane" id="outputPane">
                         <div class="pane-header">
                             <span>Generated Output</span>
                             <div class="icon-action-group">
@@ -657,7 +735,7 @@
                                         style="font-size:14px; vertical-align:middle;">speaker_notes</span> AI
                                     Notes</button>
                                 <span class="material-symbols-outlined" title="Download AI Notes"
-                                    onclick="downloadOutput()">save_alt</span>
+                                    onclick="downloadOutput()" style="color:#a0aabb; cursor:pointer;">save_alt</span>
                             </div>
                         </div>
                         <pre id="codeOutput">Awaiting processing...</pre>
@@ -897,6 +975,7 @@
                 <label>Output Delivery Target</label>
                 <select class="dropdown" id="outputDelivery"
                     onchange="document.getElementById('serverOutPath').style.display = this.value === 'server' ? 'block' : 'none'">
+                    <option value="display">Display only</option>
                     <option value="local">Local Browser Download</option>
                     <option value="server">Save to Server File</option>
                 </select>
@@ -1119,8 +1198,8 @@
                     <input type="text" id="dlpDescription" class="text-input" placeholder="Short description...">
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 4px;">
-                    <label style="font-size: 12px; font-weight: bold;">Replacement String (Optional)</label>
-                    <input type="text" id="dlpReplacementString" class="text-input" placeholder="e.g. [REDACTED_CC]">
+                    <label style="font-size: 12px; font-weight: bold;">Replacement Text</label>
+                    <input type="text" id="dlpReplacementString" class="text-input" placeholder="e.g. [REDACTED] or ***">
                 </div>
                 <label
                     style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
@@ -1258,6 +1337,20 @@
                 document.getElementById('view-shared').classList.add('active');
                 title.innerText = mod === 'converter' ? "Code Converter" : "Document Drafter";
                 populateDropdowns(mod === 'converter' ? 'code' : 'doc');
+
+                // Show/hide drafter vs converter input UI
+                const mainInput = document.getElementById('mainInput');
+                const drafterDisplay = document.getElementById('drafterFileDisplay');
+                const fetchUrlBtn = document.getElementById('fetchUrlBtn');
+                if (mod === 'drafter') {
+                    mainInput.style.display = 'none';
+                    drafterDisplay.style.display = 'flex';
+                    if (fetchUrlBtn) fetchUrlBtn.style.display = 'none';
+                } else {
+                    mainInput.style.display = 'block';
+                    drafterDisplay.style.display = 'none';
+                    if (fetchUrlBtn) fetchUrlBtn.style.display = 'block';
+                }
             } else {
                 rightCol.classList.add('hidden');
                 panelToggleBtn.style.display = 'none';
@@ -1282,6 +1375,20 @@
         function handleFileUpload(event, targetId) {
             const file = event.target.files[0];
             if (!file) return;
+
+            // For Document Drafter: show filename only, store file content in hidden var
+            if (currentModule === 'drafter') {
+                document.getElementById('drafterFileName').innerText = file.name;
+                document.getElementById('drafterFileName').style.display = 'block';
+                document.getElementById('drafterFileDisplay').querySelector('div').style.display = 'none';
+                // Read content and store in mainInput (hidden) for backend
+                const reader = new FileReader();
+                reader.onload = function(e) { document.getElementById('mainInput').value = e.target.result; };
+                reader.readAsText(file);
+                event.target.value = '';
+                return;
+            }
+
             const reader = new FileReader();
             reader.onload = function (e) {
                 document.getElementById(targetId).value = e.target.result;
@@ -1572,7 +1679,6 @@
             }
         }
 
-        // --- SINGLE EXECUTION ---
         async function executeProcess() {
             const btn = document.getElementById('processBtn');
             const target = document.getElementById('globalTarget').value;
@@ -1605,15 +1711,25 @@
                     if (target === 'Review only') document.getElementById('htmlOutput').innerHTML = result.output_text;
                     else document.getElementById('codeOutput').innerText = result.output_text;
                     aiNotesData = result.ai_notes || "No notes generated.";
-                    if (delivery === 'server') alert("Saved to server: " + payload.output_file_path);
+
+                    if (delivery === 'local') {
+                        // Auto-trigger download
+                        const content = document.getElementById('codeOutput').innerText;
+                        const blob = new Blob([content], { type: 'text/plain' });
+                        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+                        a.download = 'Output_' + Date.now() + '.txt'; a.click();
+                    } else if (delivery === 'server') {
+                        alert("Saved to server: " + payload.output_file_path);
+                    }
                     updateDiskSpace();
                 }
-            } catch (e) { alert("Network error."); }
+            } catch (e) { alert("Network error: " + e); }
             btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined">memory</span> Execute Process';
         }
 
         function downloadOutput() {
-            if (document.getElementById('outputDelivery').value === 'server') return alert("Change delivery to Local Browser to download manually.");
+            const delivery = document.getElementById('outputDelivery').value;
+            if (delivery === 'server') return alert("Change delivery to \"Display only\" or \"Local Browser Download\" to download.");
             const content = document.getElementById('globalTarget').value === 'Review only' ? document.getElementById('htmlOutput').innerHTML : document.getElementById('codeOutput').innerText;
             const blob = new Blob([content], { type: 'text/plain' });
             const a = document.createElement('a');
@@ -1761,7 +1877,10 @@
                 tbody.innerHTML = data.items.map(i => `
                     <tr>
                         <td><span class="material-symbols-outlined">${i.is_dir ? 'folder' : 'draft'}</span></td>
-                        <td><a href="#" onclick="${i.is_dir ? `loadExplorer('${path}${i.name}/')` : ''}">${i.name}</a></td>
+                        <td>${i.is_dir
+                            ? `<a href="#" onclick="loadExplorer('${path}${i.name}/'); return false;">${i.name}</a>`
+                            : `<a href="/api/explorer_download?username=${currentUsername}&path=${path}${i.name}" target="_blank" title="Download file">${i.name}</a>`
+                        }</td>
                         <td>${i.size}</td>
                         <td>
                             <button class="btn-sm" onclick="explorerAction('delete', '${path}${i.name}')">Del</button>
@@ -2242,6 +2361,7 @@
                             <tr>
                                 <th>Name</th>
                                 <th>Regex Pattern</th>
+                                <th>Replacement Text</th>
                                 <th>Description</th>
                                 <th>Status</th>
                                 <th>Actions</th>
@@ -2250,14 +2370,16 @@
                         <tbody>
             `;
             if (dlpPatternsList.length === 0) {
-                html += `<tr><td colspan="5" style="text-align:center; color:#74777f;">No DLP patterns found.</td></tr>`;
+                html += `<tr><td colspan="6" style="text-align:center; color:#74777f;">No DLP patterns found.</td></tr>`;
             } else {
                 dlpPatternsList.forEach(p => {
                     const statusBadge = p.enabled ? '<span class="badge badge-done">Enabled</span>' : '<span class="badge badge-paused">Disabled</span>';
+                    const replacement = p.replacement_string || '***';
                     html += `
                         <tr>
                             <td style="font-weight:bold;">${escapeHtml(p.name)}</td>
                             <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(p.regex_pattern)}</code></td>
+                            <td><code style="background:#fff8e1; padding:2px 6px; border-radius:4px; font-size:11px; color:#6d4c00;">${escapeHtml(replacement)}</code></td>
                             <td style="font-size:12px; color:#555;">${escapeHtml(p.description)}</td>
                             <td>${statusBadge}</td>
                             <td style="white-space: nowrap;">
@@ -2281,13 +2403,13 @@
                 document.getElementById('dlpRegex').value = p.regex_pattern;
                 document.getElementById('dlpDescription').value = p.description;
                 document.getElementById('dlpEnabled').checked = p.enabled;
-                document.getElementById('dlpReplacementString').value = p.replacement_string || "";
+                document.getElementById('dlpReplacementString').value = p.replacement_string || '***';
             } else {
                 document.getElementById('dlpName').value = "";
                 document.getElementById('dlpRegex').value = "";
                 document.getElementById('dlpDescription').value = "";
                 document.getElementById('dlpEnabled').checked = true;
-                document.getElementById('dlpReplacementString').value = "";
+                document.getElementById('dlpReplacementString').value = '***';
             }
             modal.style.display = 'flex';
         }
@@ -2450,22 +2572,124 @@
             alert("Global Settings Applied.");
         }
 
+        let auditLogsData = [];
+        let auditSortCol = 0, auditSortAsc = true;
+
         async function renderAuditLogs(container) {
             container.innerHTML = `<h3>Audit Logs</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading logs...</div>`;
             try {
                 const res = await fetch('/api/audit');
-                const logs = await res.json();
-                let html = `<h3>Audit Logs</h3><table><thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Details</th></tr></thead><tbody>`;
-                logs.forEach(l => {
-                    html += `<tr><td>${new Date(l.timestamp).toLocaleString()}</td><td><b>${escapeHtml(l.username)}</b></td><td><span class="badge badge-queued">${escapeHtml(l.action)}</span></td><td><span style="font-size:12px;">${escapeHtml(l.details || '')}</span></td></tr>`;
-                });
-                container.innerHTML = html + `</tbody></table>`;
+                auditLogsData = await res.json();
+                renderAuditTable(container, auditLogsData);
             } catch(e) {
                 container.innerHTML = `<h3>Audit Logs</h3><div class="badge badge-error">Failed to load logs.</div>`;
             }
         }
 
+        function renderAuditTable(container, logs) {
+            const headers = ['Timestamp','User','Action','Details'];
+            const sortArrow = (i) => auditSortCol === i ? (auditSortAsc ? ' ▲' : ' ▼') : '';
+            let html = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+                    <h3 style="margin:0;">Audit Logs</h3>
+                    <div style="display:flex; gap:8px; align-items:center;">
+                        <input type="text" class="text-input" id="auditSearch" placeholder="Search logs..." oninput="filterAuditLogs()" style="width:200px;">
+                        <button class="btn-sm" style="background:#eef1f6;" onclick="exportAuditCsv()"><span class="material-symbols-outlined" style="font-size:13px;vertical-align:middle;">download</span> Export CSV</button>
+                        <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="clearAuditLogs()"><span class="material-symbols-outlined" style="font-size:13px;vertical-align:middle;">delete</span> Clear</button>
+                    </div>
+                </div>
+                <div style="overflow-x:auto;">
+                <table id="auditTable">
+                    <thead><tr>${headers.map((h,i) => `<th style="cursor:pointer; user-select:none;" onclick="sortAuditLogs(${i})">${h}${sortArrow(i)}</th>`).join('')}</tr></thead>
+                    <tbody>`;
+            if (logs.length === 0) {
+                html += `<tr><td colspan="4" style="text-align:center;color:#74777f;">No logs available.</td></tr>`;
+            } else {
+                logs.forEach(l => {
+                    html += `<tr><td>${new Date(l.timestamp).toLocaleString()}</td><td><b>${escapeHtml(l.username)}</b></td><td><span class="badge badge-queued">${escapeHtml(l.action)}</span></td><td><span style="font-size:12px;">${escapeHtml(l.details || '')}</span></td></tr>`;
+                });
+            }
+            html += `</tbody></table></div>`;
+            container.innerHTML = html;
+        }
 
+        function filterAuditLogs() {
+            const query = document.getElementById('auditSearch').value.toLowerCase();
+            const filtered = auditLogsData.filter(l =>
+                (l.username || '').toLowerCase().includes(query) ||
+                (l.action || '').toLowerCase().includes(query) ||
+                (l.details || '').toLowerCase().includes(query)
+            );
+            renderAuditTable(document.getElementById('adminContentArea'), filtered);
+        }
+
+        function sortAuditLogs(colIndex) {
+            const keys = ['timestamp','username','action','details'];
+            if (auditSortCol === colIndex) auditSortAsc = !auditSortAsc;
+            else { auditSortCol = colIndex; auditSortAsc = true; }
+            const sorted = [...auditLogsData].sort((a,b) => {
+                const va = (a[keys[colIndex]] || '').toString().toLowerCase();
+                const vb = (b[keys[colIndex]] || '').toString().toLowerCase();
+                return auditSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+            });
+            renderAuditTable(document.getElementById('adminContentArea'), sorted);
+        }
+
+        function exportAuditCsv() {
+            const rows = [['Timestamp','User','Action','Details']];
+            auditLogsData.forEach(l => rows.push([new Date(l.timestamp).toLocaleString(), l.username, l.action, l.details || '']));
+            const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+            const blob = new Blob([csv], {type:'text/csv'});
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+            a.download = 'audit_logs_' + Date.now() + '.csv'; a.click();
+        }
+
+        async function clearAuditLogs() {
+            if (!confirm('Clear all audit logs? This cannot be undone.')) return;
+            try {
+                const res = await fetch('/api/audit', { method: 'DELETE' });
+                if (res.ok) { auditLogsData = []; renderAuditTable(document.getElementById('adminContentArea'), []); }
+                else alert('Failed to clear logs.');
+            } catch(e) { alert('Network error.'); }
+        }
+
+
+
+        // --- RESIZABLE PANE SPLITTER ---
+        (function() {
+            const splitter = document.getElementById('paneSplitter');
+            const workspace = document.getElementById('mainWorkspace');
+            let dragging = false, startX = 0, startLeftW = 0, startRightW = 0;
+            if (!splitter) return;
+
+            splitter.addEventListener('mousedown', e => {
+                dragging = true;
+                startX = e.clientX;
+                const leftPane = document.getElementById('inputPane');
+                const rightPane = document.getElementById('outputPane');
+                startLeftW = leftPane.getBoundingClientRect().width;
+                startRightW = rightPane.getBoundingClientRect().width;
+                splitter.classList.add('dragging');
+                e.preventDefault();
+            });
+
+            document.addEventListener('mousemove', e => {
+                if (!dragging) return;
+                const dx = e.clientX - startX;
+                const leftPane = document.getElementById('inputPane');
+                const rightPane = document.getElementById('outputPane');
+                const newLeftW = Math.max(120, startLeftW + dx);
+                const newRightW = Math.max(120, startRightW - dx);
+                leftPane.style.flex = 'none';
+                leftPane.style.width = newLeftW + 'px';
+                rightPane.style.flex = 'none';
+                rightPane.style.width = newRightW + 'px';
+            });
+
+            document.addEventListener('mouseup', () => {
+                if (dragging) { dragging = false; splitter.classList.remove('dragging'); }
+            });
+        })();
 
         // --- SINGLE EXECUTION FLOW ---
         window.onload = initApp;

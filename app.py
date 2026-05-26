@@ -537,13 +537,27 @@ def manage_settings():
             db.session.rollback()
             return jsonify({"error": str(e)}), 500
 
-@app.route('/api/audit', methods=['GET'])
+@app.route('/api/audit', methods=['GET', 'DELETE'])
 def get_audit_logs():
-    logs = AuditLog.query.order_by(AuditLog.timestamp.desc()).limit(100).all()
+    if request.method == 'DELETE':
+        is_admin = 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+        if not is_admin:
+            return jsonify({"error": "Unauthorized"}), 403
+        try:
+            AuditLog.query.delete()
+            db.session.commit()
+            log_audit(session.get('username', 'admin'), "Clear Audit Logs", "All audit logs cleared")
+            return jsonify({"status": "success"})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+    logs = AuditLog.query.order_by(AuditLog.timestamp.desc()).limit(500).all()
     return jsonify([{
         "id": l.id, "timestamp": l.timestamp.isoformat(), 
         "username": l.username, "action": l.action, "details": l.details
     } for l in logs])
+
 @app.route('/api/storage', methods=['GET'])
 def get_storage():
     username = request.args.get('username', 'default_user')
