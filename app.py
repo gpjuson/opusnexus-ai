@@ -35,6 +35,13 @@ class FormatConfig(db.Model):
     content_regex = db.Column(db.Text, nullable=True)
     description = db.Column(db.String(255), nullable=True)
 
+class DlpPatternConfig(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    regex_pattern = db.Column(db.String(255), nullable=False)
+    description = db.Column(db.String(255), nullable=True)
+    enabled = db.Column(db.Boolean, default=True)
+
 class UserPrompt(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     key = db.Column(db.String(50), unique=True, nullable=False)
@@ -83,6 +90,11 @@ with app.app_context():
             FormatConfig(name="Review only", enabled=True, usage="target", type="both", filename_regex="", content_regex="", description="Generates a structured review rather than code")
         ]
         db.session.bulk_save_objects(initial_formats)
+        db.session.commit()
+
+    # Populate default DLP patterns if empty
+    if not DlpPatternConfig.query.first():
+        db.session.add(DlpPatternConfig(name="Custom ID", regex_pattern=r"\b[A-Z]{3}-\d{4}\b", description="Example custom ID pattern", enabled=True))
         db.session.commit()
 
 PROJECT_ID = "project-1ed62a57-14ba-42fb-963"
@@ -138,6 +150,18 @@ def scrub_pii(text):
     if not text: return text, []
     info_types = [{"name": "PERSON_NAME"}, {"name": "EMAIL_ADDRESS"}, {"name": "PHONE_NUMBER"}]
     inspect_config = {"info_types": info_types}
+    
+    # Load custom DLP patterns from the database
+    dlp_patterns = DlpPatternConfig.query.filter_by(enabled=True).all()
+    if dlp_patterns:
+        custom_info_types = []
+        for pattern in dlp_patterns:
+            custom_info_types.append({
+                "info_type": {"name": pattern.name},
+                "regex": {"pattern": pattern.regex_pattern}
+            })
+        inspect_config["custom_info_types"] = custom_info_types
+        
     deidentify_config = {
         "info_type_transformations": {"transformations": [{"primitive_transformation": {"replace_config": {"new_value": {"string_value": "[REDACTED_PII]"}}}}] }
     }
@@ -340,6 +364,62 @@ def manage_personas():
             return jsonify({"error": "Persona not found"}), 404
         try:
             db.session.delete(persona)
+            db.session.commit()
+            return jsonify({"status": "success"})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+# --- DLP PATTERNS CRUD ENDPOINTS ---
+@app.route('/api/dlp_patterns', methods=['GET', 'POST', 'DELETE'])
+def manage_dlp_patterns():
+    if request.method == 'GET':
+        patterns = DlpPatternConfig.query.all()
+        return jsonify([
+            {
+                "id": p.id,
+                "name": p.name,
+                "regex_pattern": p.regex_pattern,
+                "description": p.description or '',
+                "enabled": p.enabled
+            } for p in patterns
+        ])
+        
+    if request.method == 'POST':
+        data = request.json or {}
+        pattern_id = data.get('id')
+        if pattern_id:
+            pattern = DlpPatternConfig.query.get(pattern_id)
+            if not pattern:
+                return jsonify({"error": "Pattern not found"}), 404
+        else:
+            pattern = DlpPatternConfig()
+            db.session.add(pattern)
+            
+        pattern.name = data.get('name', pattern.name if pattern_id else '')
+        pattern.regex_pattern = data.get('regex_pattern', pattern.regex_pattern if pattern_id else '')
+        pattern.description = data.get('description', pattern.description if pattern_id else '')
+        pattern.enabled = data.get('enabled', pattern.enabled if pattern_id else True)
+        
+        if not pattern.name or not pattern.regex_pattern:
+            return jsonify({"error": "Name and Regex Pattern are required"}), 400
+            
+        try:
+            db.session.commit()
+            return jsonify({"status": "success", "id": pattern.id})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+            
+    if request.method == 'DELETE':
+        pattern_id = request.args.get('id')
+        if not pattern_id:
+            return jsonify({"error": "ID is required"}), 400
+        pattern = DlpPatternConfig.query.get(pattern_id)
+        if not pattern:
+            return jsonify({"error": "Pattern not found"}), 404
+        try:
+            db.session.delete(pattern)
             db.session.commit()
             return jsonify({"status": "success"})
         except Exception as e:
