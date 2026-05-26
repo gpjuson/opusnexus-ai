@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Admin - OpusNexus AI</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0"
+        rel="stylesheet" />
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .admin-layout {
+            display: flex;
+            gap: 24px;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .admin-sidebar {
+            width: 200px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .admin-tab {
+            padding: 12px 16px;
+            background: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            border: 1px solid #e0e2ec;
+        }
+
+        .admin-tab.active {
+            background: var(--md-sys-color-primary-container);
+            border-color: var(--md-sys-color-primary);
+            color: var(--md-sys-color-primary);
+        }
+
+        .settings-card {
+            border: 1px solid #e0e2ec;
+            padding: 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <nav class="nav-rail">
+        <a href="index.html" class="nav-item">
+            <div class="icon-container"><span class="material-symbols-outlined">code_blocks</span></div>Code & Docs
+        </a>
+        <a href="bulk.html" class="nav-item">
+            <div class="icon-container"><span class="material-symbols-outlined">library_books</span></div>Bulk
+        </a>
+        <a href="explorer.html" class="nav-item">
+            <div class="icon-container"><span class="material-symbols-outlined">folder_open</span></div>Explorer
+        </a>
+        <a href="admin.html" class="nav-item active" style="margin-top: auto; margin-bottom: 24px;">
+            <div class="icon-container"><span class="material-symbols-outlined">admin_panel_settings</span></div>Admin
+        </a>
+    </nav>
+
+    <div class="main-wrapper">
+        <div class="center-content">
+            <h2 style="margin: 0 0 16px 0; color: var(--md-sys-color-primary);">System Administration</h2>
+
+            <div class="admin-layout">
+                <div class="admin-sidebar">
+                    <div class="admin-tab active" onclick="switchAdminView('users', this)">User Management</div>
+                    <div class="admin-tab" onclick="switchAdminView('formats', this)">Input & Target Formats</div>
+                    <div class="admin-tab" onclick="switchAdminView('models', this)">AI Models</div>
+                    <div class="admin-tab" onclick="switchAdminView('personas', this)">Personas</div>
+                    <div class="admin-tab" onclick="switchAdminView('settings', this)">Global Settings</div>
+                    <div class="admin-tab" onclick="switchAdminView('audit', this)">Audit Logs</div>
+                </div>
+
+                <div class="pane" style="flex: 1; padding: 24px; overflow-y: auto;" id="adminContent">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="rbacModal">
+        <div class="modal">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;">Edit User Permissions</h3>
+            <p style="font-size: 13px; font-weight: bold; margin: 0;" id="rbacUserName"></p>
+
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px;">
+                <label><input type="checkbox" id="permCode"> Access to Code Converter</label>
+                <label><input type="checkbox" id="permDoc"> Access to Doc Drafter</label>
+                <label><input type="checkbox" id="permBulk"> Access to Bulk Upload</label>
+                <label><input type="checkbox" id="permExplorer"> Access to File Explorer</label>
+                <label><input type="checkbox" id="permAdmin"> System Administrator (Admin Panel)</label>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+                <button class="btn-secondary"
+                    onclick="document.getElementById('rbacModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="savePermissions()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="formatEditorModal">
+        <div class="modal" style="width: 500px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="formatModalTitle">
+                Add/Edit Format</h3>
+            <input type="hidden" id="editFormatId">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Name</label>
+                    <input type="text" id="formatName" class="text-input" placeholder="e.g. L3 Java">
+                </div>
+
+                <div style="display: flex; gap: 16px;">
+                    <div style="display: flex; flex-direction: column; gap: 4px; flex: 1;">
+                        <label style="font-size: 12px; font-weight: bold;">Usage</label>
+                        <select id="formatUsage" class="dropdown">
+                            <option value="both">Both (Input & Target)</option>
+                            <option value="input">Input Only</option>
+                            <option value="target">Target Only</option>
+                        </select>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 4px; flex: 1;">
+                        <label style="font-size: 12px; font-weight: bold;">Type</label>
+                        <select id="formatType" class="dropdown">
+                            <option value="code">Source Code</option>
+                            <option value="doc">Document</option>
+                            <option value="both">Both</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Filename Regex Pattern</label>
+                    <input type="text" id="formatFilenameRegex" class="text-input" placeholder="e.g. \.java$">
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Content Regex Pattern</label>
+                    <textarea id="formatContentRegex" class="text-input"
+                        placeholder="e.g. \b(public class|import java)\b"
+                        style="resize: vertical; min-height: 50px; font-family: monospace;"></textarea>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Description</label>
+                    <input type="text" id="formatDescription" class="text-input"
+                        placeholder="Short description of the format">
+                </div>
+
+                <label
+                    style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
+                    <input type="checkbox" id="formatEnabled" checked
+                        style="accent-color: var(--md-sys-color-primary);"> Enabled
+                </label>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary"
+                    onclick="document.getElementById('formatEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveFormat()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="genericEditorModal">
+        <div class="modal" style="width: 400px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="genericModalTitle">
+                Add/Edit Item</h3>
+            <input type="hidden" id="editGenericId">
+            <input type="hidden" id="editGenericType"> <!-- 'model' or 'persona' -->
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Name</label>
+                    <input type="text" id="genericName" class="text-input" placeholder="Enter name...">
+                </div>
+                <label
+                    style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
+                    <input type="checkbox" id="genericEnabled" checked
+                        style="accent-color: var(--md-sys-color-primary);"> Enabled
+                </label>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary"
+                    onclick="document.getElementById('genericEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveGeneric()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Mock Data for Admin
+        const users = [
+            { id: 1, name: "Gerardo Juson", email: "gerardo@example.com", sso: "Microsoft", status: "Active", perms: ["Code", "Doc", "Bulk", "Admin", "Explorer"] },
+            { id: 2, name: "John Doe", email: "john@example.com", sso: "None", status: "Disabled", perms: ["Code", "Explorer"] }
+        ];
+
+        let formatsList = [];
+        let modelsList = [];
+        let personasList = [];
+
+        function switchAdminView(view, tabElement) {
+            document.querySelectorAll('.admin-tab').forEach(e => e.classList.remove('active'));
+            tabElement.classList.add('active');
+
+            const content = document.getElementById('adminContent');
+            if (view === 'users') renderUsers(content);
+            if (view === 'formats') loadAndRenderFormats(content);
+            if (view === 'models') loadAndRenderModels(content);
+            if (view === 'personas') loadAndRenderPersonas(content);
+            if (view === 'settings') renderSettings(content);
+            if (view === 'audit') content.innerHTML = `<h3>Audit Logs</h3><p>User tracking and DLP logs will appear here.</p>`;
+        }
+
+        function renderUsers(container) {
+            let html = `
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <h3 style="margin: 0;">User Access & RBAC</h3>
+                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;">+ Add User</button>
+                </div>
+                <table>
+                    <thead><tr><th>User</th><th>Auth</th><th>Status</th><th>Permissions</th><th>Actions</th></tr></thead>
+                    <tbody>
+            `;
+            users.forEach(u => {
+                const badge = u.status === 'Active' ? 'badge-done' : 'badge-error';
+                const actionText = u.status === 'Active' ? 'Disable' : 'Enable';
+                const permTags = u.perms.map(p => `<span class="badge badge-queued">${p}</span>`).join('');
+                html += `
+                    <tr>
+                        <td><b>${u.name}</b><br><span style="font-size:11px; color:#74777f;">${u.email}</span></td>
+                        <td>${u.sso}</td>
+                        <td><span class="badge ${badge}">${u.status}</span></td>
+                        <td>${permTags}</td>
+                        <td>
+                            <button class="btn-sm" style="background:#eef1f6;" onclick="openRbacModal('${u.name}')">Edit Roles</button>
+                            <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;">${actionText}</button>
+                        </td>
+                    </tr>`;
+            });
+            container.innerHTML = html + `</tbody></table>`;
+        }
+
+        async function loadAndRenderFormats(container) {
+            container.innerHTML = `<h3>Formats</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading formats...</div>`;
+            try {
+                const res = await fetch('/api/formats');
+                formatsList = await res.json();
+                renderFormatsTable(container);
+            } catch (e) {
+                container.innerHTML = `<h3>Formats</h3><div class="badge badge-error">Failed to load formats.</div>`;
+            }
+        }
+
+        function renderFormatsTable(container) {
+            let html = `
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <h3 style="margin: 0;">Input & Target Formats</h3>
+                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openFormatModal()">+ Add Format</button>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Type</th>
+                                <th>Usage</th>
+                                <th>Enabled</th>
+                                <th>Filename Regex</th>
+                                <th>Content Regex</th>
+                                <th>Description</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+            if (formatsList.length === 0) {
+                html += `<tr><td colspan="8" style="text-align:center; color:#74777f;">No formats found.</td></tr>`;
+            } else {
+                formatsList.forEach(f => {
+                    const badgeType = f.enabled ? 'badge-done' : 'badge-paused';
+                    const enabledText = f.enabled ? 'Yes' : 'No';
+                    html += `
+                        <tr>
+                            <td><b>${escapeHtml(f.name)}</b></td>
+                            <td><span class="badge badge-queued">${escapeHtml(f.type)}</span></td>
+                            <td><span class="badge badge-queued">${escapeHtml(f.usage)}</span></td>
+                            <td><span class="badge ${badgeType}">${enabledText}</span></td>
+                            <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(f.filename_regex || '-')}</code></td>
+                            <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(f.content_regex || '-')}</code></td>
+                            <td><span style="font-size:12px; color:#555;">${escapeHtml(f.description || '-')}</span></td>
+                            <td style="white-space: nowrap;">
+                                <button class="btn-sm" style="background:#eef1f6;" onclick="openFormatModal(${f.id})">Edit</button>
+                                <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteFormat(${f.id})">Delete</button>
+                            </td>
+                        </tr>`;
+                });
+            }
+            container.innerHTML = html + `</tbody></table></div>`;
+        }
+
+        async function deleteFormat(id) {
+            if (confirm("Are you sure you want to delete this format?")) {
+                try {
+                    const res = await fetch(`/api/formats?id=${id}`, { method: 'DELETE' });
+                    if (res.status === 200) {
+                        formatsList = formatsList.filter(f => f.id !== id);
+                        renderFormatsTable(document.getElementById('adminContent'));
+                    } else {
+                        const data = await res.json();
+                        alert("Error: " + data.error);
+                    }
+                } catch (e) { alert("Network error."); }
+            }
+        }
+
+        function openFormatModal(id = null) {
+            const modal = document.getElementById('formatEditorModal');
+            document.getElementById('formatModalTitle').innerText = id ? "Edit Format" : "Add Format";
+            document.getElementById('editFormatId').value = id || "";
+
+            if (id) {
+                const f = formatsList.find(x => x.id === id);
+                document.getElementById('formatName').value = f.name;
+                document.getElementById('formatUsage').value = f.usage;
+                document.getElementById('formatType').value = f.type;
+                document.getElementById('formatFilenameRegex').value = f.filename_regex;
+                document.getElementById('formatContentRegex').value = f.content_regex;
+                document.getElementById('formatDescription').value = f.description;
+                document.getElementById('formatEnabled').checked = f.enabled;
+            } else {
+                document.getElementById('formatName').value = "";
+                document.getElementById('formatUsage').value = "both";
+                document.getElementById('formatType').value = "code";
+                document.getElementById('formatFilenameRegex').value = "";
+                document.getElementById('formatContentRegex').value = "";
+                document.getElementById('formatDescription').value = "";
+                document.getElementById('formatEnabled').checked = true;
+            }
+            modal.style.display = 'flex';
+        }
+
+        async function saveFormat() {
+            const id = document.getElementById('editFormatId').value;
+            const payload = {
+                name: document.getElementById('formatName').value.trim(),
+                usage: document.getElementById('formatUsage').value,
+                type: document.getElementById('formatType').value,
+                filename_regex: document.getElementById('formatFilenameRegex').value.trim(),
+                content_regex: document.getElementById('formatContentRegex').value.trim(),
+                description: document.getElementById('formatDescription').value.trim(),
+                enabled: document.getElementById('formatEnabled').checked
+            };
+            if (id) payload.id = parseInt(id);
+
+            if (!payload.name) return alert("Name is required.");
+
+            try {
+                const res = await fetch('/api/formats', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await res.json();
+                if (res.status === 200) {
+                    document.getElementById('formatEditorModal').style.display = 'none';
+                    loadAndRenderFormats(document.getElementById('adminContent'));
+                } else {
+                    alert("Error: " + result.error);
+                }
+            } catch (e) { alert("Network error."); }
+        }
+
+        async function loadAndRenderModels(container) {
+            container.innerHTML = `<h3>AI Models</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading models...</div>`;
+            try {
+                const res = await fetch('/api/models');
+                modelsList = await res.json();
+                renderGenericTable(container, 'model', modelsList);
+            } catch (e) {
+                container.innerHTML = `<h3>AI Models</h3><div class="badge badge-error">Failed to load models.</div>`;
+            }
+        }
+
+        async function loadAndRenderPersonas(container) {
+            container.innerHTML = `<h3>Personas</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading personas...</div>`;
+            try {
+                const res = await fetch('/api/personas');
+                personasList = await res.json();
+                renderGenericTable(container, 'persona', personasList);
+            } catch (e) {
+                container.innerHTML = `<h3>Personas</h3><div class="badge badge-error">Failed to load personas.</div>`;
+            }
+        }
+
+        function renderGenericTable(container, type, list) {
+            const title = type === 'model' ? 'AI Models' : 'Personas';
+            const btnText = type === 'model' ? '+ Add AI Model' : '+ Add Persona';
+
+            let html = `
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <h3 style="margin: 0;">${title}</h3>
+                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openGenericModal('${type}')">${btnText}</button>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Enabled</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            if (list.length === 0) {
+                html += `<tr><td colspan="4" style="text-align:center; color:#74777f;">No ${title.toLowerCase()} found.</td></tr>`;
+            } else {
+                list.forEach(item => {
+                    const badgeType = item.enabled ? 'badge-done' : 'badge-paused';
+                    const enabledText = item.enabled ? 'Yes' : 'No';
+                    html += `
+                        <tr>
+                            <td>${item.id}</td>
+                            <td><b>${escapeHtml(item.name)}</b></td>
+                            <td><span class="badge ${badgeType}">${enabledText}</span></td>
+                            <td>
+                                <button class="btn-sm" style="background:#eef1f6;" onclick="openGenericModal('${type}', ${item.id})">Edit</button>
+                                <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteGeneric('${type}', ${item.id})">Delete</button>
+                            </td>
+                        </tr>`;
+                });
+            }
+            container.innerHTML = html + `</tbody></table>`;
+        }
+
+        function openGenericModal(type, id = null) {
+            const modal = document.getElementById('genericEditorModal');
+            const titleStr = type === 'model' ? 'AI Model' : 'Persona';
+            document.getElementById('genericModalTitle').innerText = id ? `Edit ${titleStr}` : `Add ${titleStr}`;
+            document.getElementById('editGenericId').value = id || "";
+            document.getElementById('editGenericType').value = type;
+
+            const list = type === 'model' ? modelsList : personasList;
+            if (id) {
+                const item = list.find(x => x.id === id);
+                document.getElementById('genericName').value = item.name;
+                document.getElementById('genericEnabled').checked = item.enabled;
+            } else {
+                document.getElementById('genericName').value = "";
+                document.getElementById('genericEnabled').checked = true;
+            }
+            modal.style.display = 'flex';
+        }
+
+        async function saveGeneric() {
+            const id = document.getElementById('editGenericId').value;
+            const type = document.getElementById('editGenericType').value;
+            const payload = {
+                name: document.getElementById('genericName').value.trim(),
+                enabled: document.getElementById('genericEnabled').checked
+            };
+            if (id) payload.id = parseInt(id);
+
+            if (!payload.name) return alert("Name is required.");
+
+            const endpoint = type === 'model' ? '/api/models' : '/api/personas';
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await res.json();
+                if (res.status === 200) {
+                    document.getElementById('genericEditorModal').style.display = 'none';
+                    const container = document.getElementById('adminContent');
+                    if (type === 'model') loadAndRenderModels(container);
+                    else loadAndRenderPersonas(container);
+                } else {
+                    alert("Error: " + result.error);
+                }
+            } catch (e) { alert("Network error."); }
+        }
+
+        async function deleteGeneric(type, id) {
+            const titleStr = type === 'model' ? 'AI model' : 'persona';
+            if (confirm(`Are you sure you want to delete this ${titleStr}?`)) {
+                const endpoint = type === 'model' ? `/api/models?id=${id}` : `/api/personas?id=${id}`;
+                try {
+                    const res = await fetch(endpoint, { method: 'DELETE' });
+                    if (res.status === 200) {
+                        const container = document.getElementById('adminContent');
+                        if (type === 'model') {
+                            modelsList = modelsList.filter(x => x.id !== id);
+                            renderGenericTable(container, 'model', modelsList);
+                        } else {
+                            personasList = personasList.filter(x => x.id !== id);
+                            renderGenericTable(container, 'persona', personasList);
+                        }
+                    } else {
+                        const data = await res.json();
+                        alert("Error: " + data.error);
+                    }
+                } catch (e) { alert("Network error."); }
+            }
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, function (m) { return map[m]; });
+        }
+
+        function renderSettings(container) {
+            container.innerHTML = `
+                <h3 style="margin: 0 0 16px 0;">App-Level Global Settings</h3>
+                
+                <div class="settings-card">
+                    <h4 style="margin: 0 0 8px 0;">File System & Quotas</h4>
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 12px;">
+                        <input type="checkbox" checked> Allow user access to Server Folders (Input/Output/Bulk)
+                    </label>
+                    <div style="display: flex; flex-direction: column; gap: 4px; max-width: 250px;">
+                        <label style="font-size: 12px; font-weight: bold;">User Disk Storage Limit (GB)</label>
+                        <input type="number" class="text-input" value="5">
+                    </div>
+                </div>
+
+                <div class="settings-card">
+                    <h4 style="margin: 0 0 8px 0;">Security Policies</h4>
+                    <div style="display: flex; flex-direction: column; gap: 4px; max-width: 250px;">
+                        <label style="font-size: 12px; font-weight: bold;">Max Failed Login Attempts</label>
+                        <input type="number" class="text-input" value="3">
+                    </div>
+                </div>
+                
+                <button class="btn-primary" onclick="alert('Global Settings Applied.')">Save Settings</button>
+            `;
+        }
+
+        function openRbacModal(name) {
+            document.getElementById('rbacUserName').innerText = name;
+            document.getElementById('rbacModal').style.display = 'flex';
+        }
+        function savePermissions() {
+            alert("Permissions updated!");
+            document.getElementById('rbacModal').style.display = 'none';
+        }
+
+        // Initialize default view
+        switchAdminView('users', document.querySelector('.admin-tab.active'));
+    </script>
+</body>
+
+</html>

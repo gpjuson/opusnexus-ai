@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>OpusNexus AI - Bulk Processor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .bulk-dropzone { border: 2px dashed var(--md-sys-color-outline); border-radius: 12px; padding: 30px; text-align: center; color: var(--md-sys-color-outline); cursor: pointer; background: #fafbfc; transition: 0.2s;}
+        .bulk-dropzone:hover { background: #f3f4f9; border-color: var(--md-sys-color-primary); color: var(--md-sys-color-primary); }
+        .badge-paused { background: #cbe6ff; color: #004d73; }
+        .badge-issues { background: #fff3cd; color: #856404; }
+    </style>
+</head>
+<body>
+    <nav class="nav-rail">
+        <a href="index.html" class="nav-item"><div class="icon-container"><span class="material-symbols-outlined">code_blocks</span></div>Code & Docs</a>
+        <a href="bulk.html" class="nav-item active"><div class="icon-container"><span class="material-symbols-outlined">library_books</span></div>Bulk</a>
+        <a href="explorer.html" class="nav-item"><div class="icon-container"><span class="material-symbols-outlined">folder_open</span></div>Explorer</a>
+        <a href="admin.html" class="nav-item" style="margin-top: auto; margin-bottom: 24px;"><div class="icon-container"><span class="material-symbols-outlined">admin_panel_settings</span></div>Admin</a>
+    </nav>
+
+    <div class="main-wrapper">
+        <div class="center-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <h2 style="margin: 0;">Bulk Processor</h2>
+                <div class="badge badge-queued" id="storageIndicator" style="font-size: 12px; padding: 6px 12px; border-radius: 20px; display: flex; align-items: center; gap: 6px;">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">cloud</span> Disk Space: Loading...
+                </div>
+            </div>
+
+            <div class="action-header">
+                <span style="font-size: 13px; font-weight: bold;">Prompt:</span>
+                <select class="dropdown" id="bulkPromptSelect" style="width: 150px;"></select>
+                
+                <span style="width: 1px; height: 24px; background: #e0e2ec; margin: 0 8px;"></span>
+                <span style="font-size: 13px; font-weight: bold;">Target Format:</span>
+                <select class="dropdown" id="bulkTarget" style="flex: 1;"></select>
+                
+                <span style="width: 1px; height: 24px; background: #e0e2ec; margin: 0 8px;"></span>
+                <span style="font-size: 13px; font-weight: bold;">Delivery:</span>
+                <select class="dropdown" id="bulkDeliveryType" onchange="document.getElementById('bulkServerFolder').style.display = this.value === 'server' ? 'block' : 'none'">
+                    <option value="zip">Local Zipped Download</option>
+                    <option value="server">Save to Server Folder</option>
+                </select>
+                <input type="text" id="bulkServerFolder" class="text-input" placeholder="Server folder path..." style="display:none; width: 150px;">
+            </div>
+            
+            <div class="pane" style="flex: 1; display: flex; flex-direction: column;">
+                <div style="padding: 12px 16px; font-weight: bold; background: #f3f4f9; border-bottom: 1px solid #e0e2ec; font-size: 14px;">Queue Files (<span id="bulkCount">0</span>)</div>
+                <div style="padding: 16px; display: flex; flex-direction: column; gap: 16px; flex: 1;">
+                    
+                    <div style="display: flex; gap: 16px; flex-wrap: wrap; align-items: center;">
+                        <div class="bulk-dropzone" style="flex: 2;" onclick="document.getElementById('bulkFileUploader').click()">
+                            <span class="material-symbols-outlined" style="font-size: 32px;">cloud_upload</span><br>
+                            Click to browse local files (Multi-select)
+                        </div>
+                        <input type="file" id="bulkFileUploader" style="display: none;" multiple onchange="Array.from(event.target.files).forEach(f => addToQueue(f.name, 'Local')); event.target.value='';">
+                        
+                        <div style="flex: 1; display: flex; flex-direction: column; gap: 10px;">
+                            <button class="btn-secondary" onclick="let p=prompt('Server Path:'); if(p)addToQueue(p,'Server');"><span class="material-symbols-outlined" style="font-size:18px;">folder</span> Add from Server</button>
+                            <button class="btn-secondary" onclick="let u=prompt('URL:'); if(u)addToQueue(u,'URL');"><span class="material-symbols-outlined" style="font-size:18px;">link</span> Add from URL</button>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; gap: 10px;">
+                        <input type="text" id="bulkSearch" class="text-input" placeholder="Search queue..." style="width: 200px;" onkeyup="renderBulkTable()">
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn-sm" id="btnBulkClear" style="background: #e0e2ec;" onclick="bulkQueue = bulkQueue.filter(f => f.status === 'Queued' || f.status === 'Processing'); renderBulkTable();" disabled>Clear Finished/On-Hold</button>
+                            <button class="btn-sm" id="btnBulkPause" style="background: #ffe3e3; color: #c92a2a;" onclick="bulkQueue.forEach(f => { if(f.status === 'Processing' || f.status === 'Queued') f.status = 'Paused'; }); renderBulkTable();" disabled>Pause/Cancel In Progress</button>
+                        </div>
+                    </div>
+                    
+                    <div style="flex: 1; overflow-y: auto; border: 1px solid #e0e2ec; border-radius: 8px;">
+                        <table style="margin-top: 0; min-width: 800px;" id="bulkTable">
+                            <thead>
+                                <tr><th>Ref ID</th><th>Filename</th><th>Prompt</th><th>Upload Time</th><th>Status</th><th>Completed Time</th><th>Elapsed</th><th>Action</th></tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 12px; margin-top: auto; padding-top: 10px;">
+                <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()"><span class="material-symbols-outlined">layers</span> Start Batch Job</button>
+                <button class="btn-secondary" id="bulkPauseBtn" onclick="isBulkPaused = !isBulkPaused" style="display:none;"><span class="material-symbols-outlined">pause</span> Pause Job</button>
+                <button class="btn-primary" id="bulkStopBtn" onclick="isBulkRunning = false; renderBulkTable();" style="display:none; background-color: #ba1a1a;"><span class="material-symbols-outlined">stop</span> Stop Job</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const USERNAME = "user_demo"; 
+        let bulkQueue = [];
+        let isBulkRunning = false;
+        let isBulkPaused = false;
+        
+        const appData = {
+            formats: [],
+            prompts: [ { id: 1, key: "Strict Java R24", desc: "Ensure variables follow camelCase and add Javadoc." } ]
+        };
+
+        async function updateDiskSpace() {
+            try {
+                const res = await fetch(`/api/storage?username=${USERNAME}`);
+                const data = await res.json();
+                document.getElementById('storageIndicator').innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px;">cloud</span> Disk Space: ${(data.used / (1024**3)).toFixed(2)} GB / ${(data.max / (1024**3)).toFixed(2)} GB`;
+            } catch (e) {}
+        }
+        setInterval(updateDiskSpace, 30000); updateDiskSpace();
+
+        async function loadConfig() {
+            try {
+                const res = await fetch('/api/config');
+                const data = await res.json();
+                appData.formats = data.formats;
+                
+                // Populate Dropdowns dynamically
+                document.getElementById('bulkTarget').innerHTML = appData.formats.filter(f => f.enabled && f.usage!=='input').map(i => `<option value="${i.name}">${i.name}</option>`).join('');
+                document.getElementById('bulkPromptSelect').innerHTML = `<option value="">-- Select Prompt --</option>` + appData.prompts.map(p => `<option value="${p.desc}">${p.key}</option>`).join('');
+            } catch (e) {
+                console.error("Failed to load config in bulk processor:", e);
+            }
+        }
+        loadConfig();
+
+        function addToQueue(name, type) {
+            const promptName = document.getElementById('bulkPromptSelect').options[document.getElementById('bulkPromptSelect').selectedIndex].text || "None";
+            bulkQueue.push({
+                id: "REF" + Math.floor(Math.random()*100000), name: name, type: type, prompt: promptName, status: 'Queued',
+                uploadTime: new Date().toLocaleTimeString(), compTime: '-', elapsed: '-'
+            });
+            renderBulkTable();
+        }
+
+        function renderBulkTable() {
+            const filter = document.getElementById('bulkSearch').value.toLowerCase();
+            document.getElementById('bulkCount').innerText = bulkQueue.length;
+            document.querySelector('#bulkTable tbody').innerHTML = bulkQueue.filter(f => f.name.toLowerCase().includes(filter) || f.id.toLowerCase().includes(filter)).map(f => {
+                let badge = "badge-queued";
+                if(f.status === 'Done') badge = "badge-done";
+                if(f.status === 'Error') badge = "badge-error";
+                if(f.status === 'Issues' || f.status === 'Processing') badge = "badge-issues"; 
+                if(f.status === 'Paused') badge = "badge-paused";
+
+                return `<tr>
+                    <td>${f.id}</td><td>${f.name}</td><td>${f.prompt}</td><td>${f.uploadTime}</td>
+                    <td><span class="badge ${badge}">${f.status}</span></td><td>${f.compTime}</td><td>${f.elapsed}</td>
+                    <td><span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="bulkQueue=bulkQueue.filter(x=>x.id!=='${f.id}');renderBulkTable();">delete</span></td>
+                </tr>`;
+            }).join('');
+            
+            const hasCompleted = bulkQueue.some(f => ['Done', 'Error', 'Issues', 'Paused'].includes(f.status));
+            const hasInProgress = bulkQueue.some(f => f.status === 'Processing' || f.status === 'Queued');
+            document.getElementById('btnBulkClear').disabled = !hasCompleted && bulkQueue.length === 0;
+            document.getElementById('btnBulkPause').disabled = !hasInProgress;
+        }
+
+        async function startBulkProcess() {
+            if(bulkQueue.length === 0) return;
+            isBulkRunning = true; isBulkPaused = false;
+            document.getElementById('bulkStartBtn').style.display = 'none';
+            document.getElementById('bulkPauseBtn').style.display = 'flex';
+            document.getElementById('bulkStopBtn').style.display = 'flex';
+
+            for (let i = 0; i < bulkQueue.length; i++) {
+                if(!isBulkRunning) break;
+                if(isBulkPaused) { await new Promise(r => setTimeout(r, 1000)); i--; continue; }
+                
+                let task = bulkQueue[i];
+                if(task.status !== 'Queued') continue;
+
+                task.status = 'Processing';
+                const startTime = Date.now();
+                renderBulkTable();
+                
+                await new Promise(r => setTimeout(r, 1500)); 
+                task.compTime = new Date().toLocaleTimeString();
+                task.elapsed = ((Date.now() - startTime)/1000).toFixed(1) + "s";
+                task.status = Math.random() > 0.8 ? 'Issues' : 'Done';
+                renderBulkTable();
+            }
+            
+            document.getElementById('bulkStartBtn').style.display = 'flex';
+            document.getElementById('bulkPauseBtn').style.display = 'none';
+            document.getElementById('bulkStopBtn').style.display = 'none';
+            isBulkRunning = false;
+            updateDiskSpace();
+        }
+    </script>
+</body>
+</html>

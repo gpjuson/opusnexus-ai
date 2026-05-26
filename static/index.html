@@ -151,12 +151,7 @@
                             </div>
                         </div>
                         <input type="file" id="fileUploader" style="display: none;" onchange="handleFileUpload(event, 'mainInput')">
-                        <select class="dropdown" id="inputSourceType" onchange="toggleInputSourceUI()" style="margin: 8px; width: calc(100% - 16px);">
-                            <option value="local">Text / Local Upload</option>
-                            <option value="server">Server File Path</option>
-                        </select>
-                        <input type="text" id="serverInputPath" class="text-input" placeholder="Server Path (e.g. docs/input.txt)" style="display: none; margin: 0 8px 8px 8px; width: calc(100% - 16px); box-sizing: border-box;">
-                        <textarea id="mainInput" class="code-area" placeholder="Paste code or document here..."></textarea>
+                        <textarea id="mainInput" class="code-area" placeholder="Paste code or document here..." oninput="detectAndSetInputFormat()"></textarea>
                     </div>
                     
                     <div class="pane">
@@ -174,12 +169,7 @@
 
                 <div class="instructions-panel">
                     <div class="instructions-header">
-                        <span>AI Instructions & Prompts</span>
-                        <div class="prompts-controls">
-                            <button class="btn-sm" style="background:#eef1f6;" onclick="savePrompt()">Save Current Prompt</button>
-                            <button class="btn-sm" style="background:#eef1f6;" onclick="openPromptModal('load')">Load Prompt...</button>
-                            <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="openPromptModal('delete')">Delete Prompt</button>
-                        </div>
+                        <span>AI Instructions</span>
                     </div>
                     <textarea class="instruction-area" id="aiInstructions" placeholder="Add custom instructions, formatting rules, or review guidelines for the AI here..."></textarea>
                     <div class="fab-group" style="padding-top: 0;">
@@ -319,6 +309,18 @@
 
             <div class="config-group">
                 <label style="display: flex; justify-content: space-between; align-items: center;">
+                    References 
+                    <div class="icon-action-group">
+                        <span class="material-symbols-outlined" title="Upload Local File" style="font-size:18px;" onclick="document.getElementById('refUploader').click()">upload_file</span>
+                        <span class="material-symbols-outlined" title="Fetch from URL/GitHub" style="font-size:18px;" onclick="addReferenceUrl()">link</span>
+                    </div>
+                </label>
+                <input type="file" id="refUploader" style="display: none;" onchange="handleRefUpload(event)" multiple>
+                <ul class="ref-list" id="refList" style="margin: 4px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;"></ul>
+            </div>
+
+            <div class="config-group">
+                <label style="display: flex; justify-content: space-between; align-items: center;">
                     Output Template 
                     <div class="icon-action-group">
                         <span class="material-symbols-outlined" title="Upload Local File" style="font-size:18px;" onclick="document.getElementById('tplUploader').click()">upload_file</span>
@@ -326,12 +328,7 @@
                     </div>
                 </label>
                 <input type="file" id="tplUploader" style="display: none;" onchange="handleTplUpload(event)">
-                <select class="dropdown" id="outputTemplateType" onchange="document.getElementById('serverTplPath').style.display = this.value === 'server' ? 'block' : 'none'" style="margin-bottom:4px;">
-                    <option value="none">No Template</option>
-                    <option value="local">Local Template File</option>
-                    <option value="server">Server Template File</option>
-                </select>
-                <input type="text" id="serverTplPath" class="text-input" placeholder="Server path..." style="display:none; margin-top: 4px;">
+                <input type="text" class="dropdown" id="outputTemplatePath" placeholder="No template selected..." readonly style="background: #f3f4f9;">
             </div>
 
             <div class="config-group">
@@ -341,6 +338,23 @@
                     <option value="server">Save to Server File</option>
                 </select>
                 <input type="text" id="serverOutPath" class="text-input" placeholder="Server Output Path (e.g. docs/out.txt)" style="display:none; margin-top: 4px;">
+            </div>
+
+            <hr style="width: 100%; border: 0.5px solid #e0e2ec; margin: 16px 0;">
+            <h4 style="margin:0; font-size: 14px; margin-bottom: 8px;">Settings Profiles</h4>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+                <button class="dropdown" style="background:#eef1f6; cursor:pointer; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;" onclick="openPromptModal('save')">
+                    <span>Save Current Settings</span>
+                    <span class="material-symbols-outlined" style="font-size:16px;">save</span>
+                </button>
+                <button class="dropdown" style="background:#eef1f6; cursor:pointer; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;" onclick="openPromptModal('load')">
+                    <span>Load Settings...</span>
+                    <span class="material-symbols-outlined" style="font-size:16px;">folder_open</span>
+                </button>
+                <button class="dropdown" style="background:#fff0f0; color: #ba1a1a; cursor:pointer; border-color: #ffdad6; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;" onclick="openPromptModal('delete')">
+                    <span>Delete Settings</span>
+                    <span class="material-symbols-outlined" style="font-size:16px; color:#ba1a1a;">delete</span>
+                </button>
             </div>
         </div>
     </div>
@@ -361,39 +375,114 @@
     <div class="modal-overlay" id="promptModalOverlay">
         <div class="modal" style="width: 400px;">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 12px;">
-                <h3 style="margin: 0;" id="promptModalTitle">Prompts</h3>
+                <h3 style="margin: 0; font-size:16px;" id="promptModalTitle">Settings Profiles</h3>
                 <span class="material-symbols-outlined" style="cursor:pointer;" onclick="closePromptModal()">close</span>
             </div>
-            <ul class="prompt-list" id="promptList"></ul>
+            <ul class="prompt-list" id="promptList" style="margin: 14px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto;"></ul>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="formatEditorModal">
+        <div class="modal" style="width: 500px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="formatModalTitle">Add/Edit Format</h3>
+            <input type="hidden" id="editFormatId">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Name</label>
+                    <input type="text" id="formatName" class="text-input" placeholder="e.g. L3 Java">
+                </div>
+                
+                <div style="display: flex; gap: 16px;">
+                    <div style="display: flex; flex-direction: column; gap: 4px; flex: 1;">
+                        <label style="font-size: 12px; font-weight: bold;">Usage</label>
+                        <select id="formatUsage" class="dropdown">
+                            <option value="both">Both (Input & Target)</option>
+                            <option value="input">Input Only</option>
+                            <option value="target">Target Only</option>
+                        </select>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 4px; flex: 1;">
+                        <label style="font-size: 12px; font-weight: bold;">Type</label>
+                        <select id="formatType" class="dropdown">
+                            <option value="code">Source Code</option>
+                            <option value="doc">Document</option>
+                            <option value="both">Both</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Filename Regex Pattern</label>
+                    <input type="text" id="formatFilenameRegex" class="text-input" placeholder="e.g. \.java$">
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Content Regex Pattern</label>
+                    <textarea id="formatContentRegex" class="text-input" placeholder="e.g. \b(public class|import java)\b" style="resize: vertical; min-height: 50px; font-family: monospace;"></textarea>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Description</label>
+                    <input type="text" id="formatDescription" class="text-input" placeholder="Short description of the format">
+                </div>
+
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
+                    <input type="checkbox" id="formatEnabled" checked style="accent-color: var(--md-sys-color-primary);"> Enabled
+                </label>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" onclick="document.getElementById('formatEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveFormat()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="genericEditorModal">
+        <div class="modal" style="width: 400px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="genericModalTitle">Add/Edit Item</h3>
+            <input type="hidden" id="editGenericId">
+            <input type="hidden" id="editGenericType"> <!-- 'model' or 'persona' -->
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Name</label>
+                    <input type="text" id="genericName" class="text-input" placeholder="Enter name...">
+                </div>
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
+                    <input type="checkbox" id="genericEnabled" checked style="accent-color: var(--md-sys-color-primary);"> Enabled
+                </label>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" onclick="document.getElementById('genericEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveGeneric()">Save</button>
+            </div>
         </div>
     </div>
 
     <script>
         const appData = {
-            formats: [
-                { id: 1, name: "InfoBasic", enabled: true, usage: "both", type: "code" },
-                { id: 2, name: "L3 Java", enabled: true, usage: "both", type: "code" },
-                { id: 3, name: "L3 Python", enabled: true, usage: "both", type: "code" },
-                { id: 10, name: "sh shell script", enabled: true, usage: "both", type: "code" },
-                { id: 11, name: "k-shell script", enabled: true, usage: "both", type: "code" },
-                { id: 12, name: "bash shell script", enabled: true, usage: "both", type: "code" },
-                { id: 4, name: "BRD", enabled: true, usage: "both", type: "doc" },
-                { id: 5, name: "FSD", enabled: true, usage: "both", type: "doc" },
-                { id: 9, name: "Review only", enabled: true, usage: "target", type: "both" }
-            ],
-            personas: [
-                { id: 1, name: "Temenos Technical Engineer", enabled: true },
-                { id: 2, name: "Temenos Business Engineer", enabled: true }
-            ],
-            models: [
-                { id: 1, name: "gemini-2.5-flash", enabled: true },
-                { id: 2, name: "gemini-1.5-pro", enabled: true }
-            ],
+            formats: [],
+            personas: [],
+            models: [],
             prompts: [
                 { id: 1, key: "Strict Java R24", desc: "Ensure variables follow camelCase and add Javadoc." },
                 { id: 2, key: "Detailed FSD", desc: "Extract business rules clearly." }
-            ]
+            ],
+            settings: []
         };
+
+        async function loadConfig() {
+            try {
+                const res = await fetch('/api/config');
+                const data = await res.json();
+                appData.formats = data.formats;
+                appData.personas = data.personas;
+                appData.models = data.models;
+                switchModule(currentModule);
+            } catch (e) {
+                console.error("Failed to load config from server:", e);
+                switchModule(currentModule);
+            }
+        }
 
         const USERNAME = "user_demo"; 
         let currentModule = 'converter';
@@ -442,11 +531,7 @@
         }
 
         function toggleRightColumn() { document.getElementById('rightCol').classList.toggle('hidden'); }
-        function toggleInputSourceUI() {
-            const type = document.getElementById('inputSourceType').value;
-            document.getElementById('serverInputPath').style.display = type === 'server' ? 'block' : 'none';
-            document.getElementById('mainInput').style.display = type === 'server' ? 'none' : 'block';
-        }
+
 
         function openAiNotesModal() {
             document.getElementById('aiNotesContent').innerText = aiNotesData || "No notes available.";
@@ -459,31 +544,65 @@
             const file = event.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = function(e) { document.getElementById(targetId).value = e.target.result; };
+            reader.onload = function(e) { 
+                document.getElementById(targetId).value = e.target.result; 
+                if (targetId === 'mainInput') {
+                    detectAndSetInputFormat(file.name);
+                }
+            };
             reader.readAsText(file);
             event.target.value = '';
-            document.getElementById('inputSourceType').value = 'local';
-            toggleInputSourceUI();
         }
         function fetchFromUrl(targetId) {
             const url = prompt("Enter URL or GitHub Link:");
             if(url) {
                 document.getElementById(targetId).value = `/* Fetched content from: ${url} */\n`;
-                document.getElementById('inputSourceType').value = 'local';
-                toggleInputSourceUI();
+                if (targetId === 'mainInput') {
+                    detectAndSetInputFormat();
+                }
             }
         }
         function handleTplUpload(event) {
             if(event.target.files[0]) {
-                document.getElementById('outputTemplateType').value = 'local';
-                document.getElementById('serverTplPath').style.display = 'none';
-                alert("Local template selected: " + event.target.files[0].name);
+                document.getElementById('outputTemplatePath').value = event.target.files[0].name;
             }
             event.target.value = '';
         }
         function setTemplateUrl() {
-            const url = prompt("Enter Template URL:");
-            if(url) alert("Template URL set.");
+            const url = prompt("Enter Output Template URL:");
+            if(url) document.getElementById('outputTemplatePath').value = url;
+        }
+        function handleRefUpload(event) {
+            const ul = document.getElementById('refList');
+            for(let i = 0; i < event.target.files.length; i++) {
+                const li = document.createElement('li');
+                li.style.display = "flex";
+                li.style.alignItems = "center";
+                li.style.justifyContent = "space-between";
+                li.style.background = "#eef1f6";
+                li.style.padding = "4px 8px";
+                li.style.borderRadius = "4px";
+                li.style.fontSize = "12px";
+                li.innerHTML = `<span>${event.target.files[i].name}</span> <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a; font-size: 16px;" onclick="this.parentElement.remove()" title="Remove">cancel</span>`;
+                ul.appendChild(li);
+            }
+            event.target.value = '';
+        }
+        function addReferenceUrl() {
+            const url = prompt("Enter Reference URL:");
+            if(url) {
+                const ul = document.getElementById('refList');
+                const li = document.createElement('li');
+                li.style.display = "flex";
+                li.style.alignItems = "center";
+                li.style.justifyContent = "space-between";
+                li.style.background = "#eef1f6";
+                li.style.padding = "4px 8px";
+                li.style.borderRadius = "4px";
+                li.style.fontSize = "12px";
+                li.innerHTML = `<span>${url}</span> <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a; font-size: 16px;" onclick="this.parentElement.remove()" title="Remove">cancel</span>`;
+                ul.appendChild(li);
+            }
         }
 
         // --- DATA BINDING ---
@@ -492,17 +611,18 @@
             const targetSelect = document.getElementById('globalTarget');
             const bulkPromptSelect = document.getElementById('bulkPromptSelect');
             
-            const createOptions = (arr) => arr.filter(i => i.enabled).map(i => `<option value="${i.name}">${i.name}</option>`).join('');
+            const isEnabled = (x) => x && (x.enabled === true || String(x.enabled) === 'true' || x.enabled === 1 || String(x.enabled) === '1');
+            const createOptions = (arr) => arr.filter(isEnabled).map(i => `<option value="${i.name}">${i.name}</option>`).join('');
 
             if(inputSelect) {
-                let validInputs = appData.formats.filter(f => f.enabled && (f.usage==='input' || f.usage==='both') && (f.type===filterType || f.type==='both' || filterType==='all'));
+                let validInputs = appData.formats.filter(f => isEnabled(f) && (f.usage==='input' || f.usage==='both') && (f.type===filterType || f.type==='both' || filterType==='all'));
                 inputSelect.innerHTML = validInputs.map(i => `<option value="${i.name}">Input: ${i.name}</option>`).join('');
             }
             if(targetSelect) {
-                let validTargets = appData.formats.filter(f => f.enabled && (f.usage==='target' || f.usage==='both') && (f.type===filterType || f.type==='both' || filterType==='all'));
+                let validTargets = appData.formats.filter(f => isEnabled(f) && (f.usage==='target' || f.usage==='both') && (f.type===filterType || f.type==='both' || filterType==='all'));
                 targetSelect.innerHTML = validTargets.map(i => `<option value="${i.name}">Target: ${i.name}</option>`).join('');
             }
-            if(document.getElementById('bulkTarget')) document.getElementById('bulkTarget').innerHTML = createOptions(appData.formats.filter(f => f.enabled && f.usage!=='input'));
+            if(document.getElementById('bulkTarget')) document.getElementById('bulkTarget').innerHTML = createOptions(appData.formats.filter(f => isEnabled(f) && f.usage!=='input'));
             
             document.getElementById('globalModel').innerHTML = createOptions(appData.models);
             document.getElementById('globalPersona').innerHTML = createOptions(appData.personas);
@@ -522,21 +642,90 @@
             }
         }
 
-        // --- PROMPTS MODAL ---
+        function detectAndSetInputFormat(filename = '') {
+            const content = document.getElementById('mainInput').value;
+            let detectedFormat = null;
+            
+            // 1. Detect by file extension first (very high confidence, using DB regex patterns)
+            if (filename) {
+                for (let fmt of appData.formats) {
+                    if (fmt.enabled && fmt.filename_regex) {
+                        try {
+                            const regex = new RegExp(fmt.filename_regex, 'i');
+                            if (regex.test(filename)) {
+                                detectedFormat = fmt.name;
+                                break;
+                            }
+                        } catch (e) {
+                            console.error("Invalid regex pattern in format filename_regex:", fmt.filename_regex, e);
+                        }
+                    }
+                }
+            }
+            
+            // 2. Fall back to content-based detection using content regex patterns from DB
+            if (!detectedFormat && content.trim()) {
+                for (let fmt of appData.formats) {
+                    if (fmt.enabled && fmt.content_regex) {
+                        try {
+                            const regex = new RegExp(fmt.content_regex, 'mi');
+                            if (regex.test(content)) {
+                                detectedFormat = fmt.name;
+                                break;
+                            }
+                        } catch (e) {
+                            console.error("Invalid regex pattern in format content_regex:", fmt.content_regex, e);
+                        }
+                    }
+                }
+            }
+            
+            if (detectedFormat) {
+                const inputSelect = document.getElementById('globalInput');
+                let optionExists = false;
+                for (let i = 0; i < inputSelect.options.length; i++) {
+                    if (inputSelect.options[i].value === detectedFormat) {
+                        optionExists = true;
+                        break;
+                    }
+                }
+                
+                if (optionExists) {
+                    inputSelect.value = detectedFormat;
+                    handleMatrixChange();
+                } else {
+                    const formatObj = appData.formats.find(f => f.name === detectedFormat);
+                    if (formatObj) {
+                        const targetMode = formatObj.type === 'doc' ? 'drafter' : 'converter';
+                        if (currentModule !== targetMode) {
+                            switchModule(targetMode);
+                            inputSelect.value = detectedFormat;
+                            handleMatrixChange();
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- SETTINGS PROFILES (PRESETS) ---
         function savePrompt() {
-            const key = prompt("Enter a Name for this Prompt:");
+            const key = prompt("Enter a Name for this Settings Profile:");
             if(!key) return;
             const desc = document.getElementById('aiInstructions').value;
             if(!desc) return alert("Instructions area is empty!");
             appData.prompts.push({id: Date.now(), key: key, desc: desc});
-            alert(`Prompt '${key}' saved.`);
+            alert(`Settings Profile '${key}' saved successfully.`);
             populateDropdowns('all');
         }
 
         function openPromptModal(mode) {
+            if (mode === 'save') {
+                savePrompt();
+                return;
+            }
             currentModalMode = mode; 
             document.getElementById('promptModalOverlay').style.display = 'flex';
-            document.getElementById('promptModalTitle').innerText = mode === 'delete' ? 'Delete Prompt' : 'Load Prompt';
+            document.getElementById('promptModalTitle').innerText = mode === 'delete' ? 'Delete Settings Profile' : 'Load Settings Profile';
             renderPrompts();
         }
 
@@ -545,17 +734,26 @@
         function renderPrompts() {
             const list = document.getElementById('promptList');
             list.innerHTML = ''; 
-            if(appData.prompts.length === 0) { list.innerHTML = `<li style="justify-content: center; color: #74777f;">No prompts found.</li>`; return; }
+            if(appData.prompts.length === 0) { list.innerHTML = `<li style="justify-content: center; color: #74777f;">No settings profiles found.</li>`; return; }
 
             appData.prompts.forEach(p => {
                 const li = document.createElement('li');
+                li.style.display = "flex";
+                li.style.alignItems = "center";
+                li.style.justifyContent = "space-between";
+                li.style.background = "#f3f4f9";
+                li.style.padding = "8px 12px";
+                li.style.borderRadius = "6px";
+                li.style.border = "1px solid #e0e2ec";
+                li.style.gap = "12px";
+                
                 let btnHtml = currentModalMode === 'delete' ? 
-                    `<button class="btn-sm btn-del" onclick="deletePrompt(${p.id})">Delete</button>` : 
-                    `<button class="btn-sm btn-select" onclick="selectPrompt(${p.id}, '${p.desc.replace(/'/g, "\\'")}')">Select</button>`;
+                    `<button class="btn-sm btn-del" style="background:#fff0f0; color:#ba1a1a; cursor:pointer;" onclick="deletePrompt(${p.id})">Delete</button>` : 
+                    `<button class="btn-sm btn-select" style="background:#eef1f6; cursor:pointer;" onclick="selectPrompt(${p.id}, '${p.desc.replace(/'/g, "\\'")}')">Select</button>`;
                 li.innerHTML = `
-                    <div style="display:flex; flex-direction:column; gap:2px;">
-                        <span style="font-weight:bold;">${p.key}</span>
-                        <span style="font-size:11px; color:#444;">${p.desc}</span>
+                    <div style="display:flex; flex-direction:column; gap:2px; flex: 1;">
+                        <span style="font-weight:bold; font-size:13px; color:#1a1b1f;">${p.key}</span>
+                        <span style="font-size:11px; color:#555; max-height: 40px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">${p.desc}</span>
                     </div>
                     ${btnHtml}
                 `;
@@ -568,7 +766,7 @@
             closePromptModal();
         }
         function deletePrompt(id) {
-            if(confirm("Delete this prompt?")) {
+            if(confirm("Delete this settings profile?")) {
                 appData.prompts = appData.prompts.filter(p => p.id !== id);
                 renderPrompts();
                 populateDropdowns('all');
@@ -583,14 +781,15 @@
 
             const payload = {
                 username: USERNAME,
-                input_file_path: document.getElementById('inputSourceType').value === 'server' ? document.getElementById('serverInputPath').value : '',
-                code: document.getElementById('inputSourceType').value === 'local' ? document.getElementById('mainInput').value : '',
+                code: document.getElementById('mainInput').value,
                 output_file_path: delivery === 'server' ? document.getElementById('serverOutPath').value : '',
                 action: target,
                 instructions: document.getElementById('aiInstructions').value,
                 model: document.getElementById('globalModel').value,
                 persona: document.getElementById('globalPersona').value,
-                enableDlp: document.getElementById('dlpCheckbox').checked
+                enableDlp: document.getElementById('dlpCheckbox').checked,
+                template_content: document.getElementById('outputTemplatePath') ? document.getElementById('outputTemplatePath').value : '',
+                source_references: Array.from(document.querySelectorAll('#refList li span')).map(span => span.innerText)
             };
 
             btn.disabled = true; btn.innerText = "Processing...";
@@ -790,8 +989,11 @@
 
         // --- ADMIN PANEL CRUD LOGIC ---
         let currentAdminContext = 'formats';
+        let formatsList = [];
+        let modelsList = [];
+        let personasList = [];
 
-        function loadAdminTab(context, element) {
+        async function loadAdminTab(context, element) {
             currentAdminContext = context;
             
             document.querySelectorAll('.admin-tab').forEach(e => {
@@ -810,45 +1012,289 @@
             if(context === 'audit') { return renderAuditLogs(container); }
             if(context === 'settings') { return renderSettings(container); }
 
-            const data = appData[context];
-            let headerHtml = `<tr><th>Value Name</th><th>Description</th>`;
-            if(context === 'formats') headerHtml += `<th>Usage</th><th>Type</th>`;
-            headerHtml += `<th>Status</th><th>Actions</th></tr>`;
+            container.innerHTML = `<div style="color: #666; font-size: 13px; padding: 16px;">Loading data...</div>`;
 
+            try {
+                if (context === 'formats') {
+                    const res = await fetch('/api/formats');
+                    formatsList = await res.json();
+                    renderFormatsAdminTable(container);
+                } else if (context === 'models') {
+                    const res = await fetch('/api/models');
+                    modelsList = await res.json();
+                    renderGenericAdminTable(container, 'model', modelsList);
+                } else if (context === 'personas') {
+                    const res = await fetch('/api/personas');
+                    personasList = await res.json();
+                    renderGenericAdminTable(container, 'persona', personasList);
+                }
+            } catch(e) {
+                container.innerHTML = `<span class="badge badge-error">Failed to load administrative records.</span>`;
+            }
+        }
+
+        function renderFormatsAdminTable(container) {
             let html = `
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px;">
-                    <h3 style="margin:0; text-transform:capitalize;">Manage ${context}</h3>
-                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="addNewRecord('${context}')">+ Add New</button>
+                    <h3 style="margin:0;">Manage Input & Target Formats</h3>
+                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openFormatModal()">+ Add New Format</button>
                 </div>
-                <table><thead>${headerHtml}</thead><tbody>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Type</th>
+                                <th>Usage</th>
+                                <th>Filename Regex</th>
+                                <th>Content Regex</th>
+                                <th>Description</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
             `;
+            if (formatsList.length === 0) {
+                html += `<tr><td colspan="8" style="text-align:center; color:#74777f;">No formats configured.</td></tr>`;
+            } else {
+                formatsList.forEach(f => {
+                    const statusBadge = f.enabled ? '<span class="badge badge-done">Enabled</span>' : '<span class="badge badge-paused">Disabled</span>';
+                    html += `
+                        <tr>
+                            <td style="font-weight:bold;">${escapeHtml(f.name)}</td>
+                            <td><span class="badge badge-queued">${escapeHtml(f.type)}</span></td>
+                            <td><span class="badge badge-queued">${escapeHtml(f.usage)}</span></td>
+                            <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(f.filename_regex || '-')}</code></td>
+                            <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(f.content_regex || '-')}</code></td>
+                            <td style="font-size:12px; color:#555;">${escapeHtml(f.description || '-')}</td>
+                            <td>${statusBadge}</td>
+                            <td style="white-space: nowrap;">
+                                <button class="btn-sm" style="background:#eef1f6;" onclick="openFormatModal(${f.id})">Edit</button>
+                                <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteFormat(${f.id})">Delete</button>
+                            </td>
+                        </tr>`;
+                });
+            }
+            container.innerHTML = html + `</tbody></table></div>`;
+        }
 
-            data.forEach((row, index) => {
-                const statusBadge = row.enabled ? '<span class="badge badge-done">Enabled</span>' : '<span class="badge badge-error">Disabled</span>';
-                const toggleAction = row.enabled ? 'Disable' : 'Enable';
-                
-                let rowHtml = `<td style="font-weight:bold;">${row.name}</td><td style="color:#444;">${row.desc || ''}</td>`;
-                if(context === 'formats') rowHtml += `<td><span class="badge badge-queued">${row.usage}</span></td><td><span class="badge badge-queued">${row.type}</span></td>`;
-                
-                html += `<tr>${rowHtml}<td>${statusBadge}</td>
-                        <td>
-                            <button class="btn-sm" style="background:#eef1f6;" onclick="toggleStatus('${context}', ${index})">${toggleAction}</button>
-                        </td>
-                    </tr>`;
-            });
+        async function deleteFormat(id) {
+            if (confirm("Are you sure you want to delete this format?")) {
+                try {
+                    const res = await fetch(`/api/formats?id=${id}`, { method: 'DELETE' });
+                    if (res.status === 200) {
+                        formatsList = formatsList.filter(f => f.id !== id);
+                        loadConfig();
+                        renderFormatsAdminTable(document.getElementById('adminContentArea'));
+                    } else {
+                        const data = await res.json();
+                        alert("Error: " + data.error);
+                    }
+                } catch(e) { alert("Network error."); }
+            }
+        }
 
-            html += `</tbody></table>`;
-            container.innerHTML = html;
+        function openFormatModal(id = null) {
+            const modal = document.getElementById('formatEditorModal');
+            document.getElementById('formatModalTitle').innerText = id ? "Edit Format" : "Add Format";
+            document.getElementById('editFormatId').value = id || "";
+            
+            if (id) {
+                const f = formatsList.find(x => x.id === id);
+                document.getElementById('formatName').value = f.name;
+                document.getElementById('formatUsage').value = f.usage;
+                document.getElementById('formatType').value = f.type;
+                document.getElementById('formatFilenameRegex').value = f.filename_regex;
+                document.getElementById('formatContentRegex').value = f.content_regex;
+                document.getElementById('formatDescription').value = f.description;
+                document.getElementById('formatEnabled').checked = f.enabled;
+            } else {
+                document.getElementById('formatName').value = "";
+                document.getElementById('formatUsage').value = "both";
+                document.getElementById('formatType').value = "code";
+                document.getElementById('formatFilenameRegex').value = "";
+                document.getElementById('formatContentRegex').value = "";
+                document.getElementById('formatDescription').value = "";
+                document.getElementById('formatEnabled').checked = true;
+            }
+            modal.style.display = 'flex';
+        }
+
+        async function saveFormat() {
+            const id = document.getElementById('editFormatId').value;
+            const payload = {
+                name: document.getElementById('formatName').value.trim(),
+                usage: document.getElementById('formatUsage').value,
+                type: document.getElementById('formatType').value,
+                filename_regex: document.getElementById('formatFilenameRegex').value.trim(),
+                content_regex: document.getElementById('formatContentRegex').value.trim(),
+                description: document.getElementById('formatDescription').value.trim(),
+                enabled: document.getElementById('formatEnabled').checked
+            };
+            if (id) payload.id = parseInt(id);
+
+            if (!payload.name) return alert("Name is required.");
+
+            try {
+                const res = await fetch('/api/formats', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await res.json();
+                if (res.status === 200) {
+                    document.getElementById('formatEditorModal').style.display = 'none';
+                    loadConfig();
+                    loadAdminTab('formats', document.querySelector('.admin-tab.active'));
+                } else {
+                    alert("Error: " + result.error);
+                }
+            } catch(e) { alert("Network error."); }
+        }
+
+        function renderGenericAdminTable(container, type, list) {
+            const title = type === 'model' ? 'AI Models' : 'Personas';
+            const btnText = type === 'model' ? '+ Add AI Model' : '+ Add Persona';
+            
+            let html = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px;">
+                    <h3 style="margin:0;">Manage ${title}</h3>
+                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openGenericModal('${type}')">${btnText}</button>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            if (list.length === 0) {
+                html += `<tr><td colspan="4" style="text-align:center; color:#74777f;">No records found.</td></tr>`;
+            } else {
+                list.forEach(item => {
+                    const statusBadge = item.enabled ? '<span class="badge badge-done">Enabled</span>' : '<span class="badge badge-paused">Disabled</span>';
+                    html += `
+                        <tr>
+                            <td>${item.id}</td>
+                            <td style="font-weight:bold;">${escapeHtml(item.name)}</td>
+                            <td>${statusBadge}</td>
+                            <td>
+                                <button class="btn-sm" style="background:#eef1f6;" onclick="openGenericModal('${type}', ${item.id})">Edit</button>
+                                <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteGeneric('${type}', ${item.id})">Delete</button>
+                            </td>
+                        </tr>`;
+                });
+            }
+            container.innerHTML = html + `</tbody></table>`;
+        }
+
+        function openGenericModal(type, id = null) {
+            const modal = document.getElementById('genericEditorModal');
+            const titleStr = type === 'model' ? 'AI Model' : 'Persona';
+            document.getElementById('genericModalTitle').innerText = id ? `Edit ${titleStr}` : `Add ${titleStr}`;
+            document.getElementById('editGenericId').value = id || "";
+            document.getElementById('editGenericType').value = type;
+            
+            const list = type === 'model' ? modelsList : personasList;
+            if (id) {
+                const item = list.find(x => x.id === id);
+                document.getElementById('genericName').value = item.name;
+                document.getElementById('genericEnabled').checked = item.enabled;
+            } else {
+                document.getElementById('genericName').value = "";
+                document.getElementById('genericEnabled').checked = true;
+            }
+            modal.style.display = 'flex';
+        }
+
+        async function saveGeneric() {
+            const id = document.getElementById('editGenericId').value;
+            const type = document.getElementById('editGenericType').value;
+            const payload = {
+                name: document.getElementById('genericName').value.trim(),
+                enabled: document.getElementById('genericEnabled').checked
+            };
+            if (id) payload.id = parseInt(id);
+
+            if (!payload.name) return alert("Name is required.");
+            
+            const endpoint = type === 'model' ? '/api/models' : '/api/personas';
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await res.json();
+                if (res.status === 200) {
+                    document.getElementById('genericEditorModal').style.display = 'none';
+                    loadConfig();
+                    loadAdminTab(type === 'model' ? 'models' : 'personas', document.querySelector('.admin-tab.active'));
+                } else {
+                    alert("Error: " + result.error);
+                }
+            } catch(e) { alert("Network error."); }
+        }
+
+        async function deleteGeneric(type, id) {
+            const titleStr = type === 'model' ? 'AI model' : 'persona';
+            if (confirm(`Are you sure you want to delete this ${titleStr}?`)) {
+                const endpoint = type === 'model' ? `/api/models?id=${id}` : `/api/personas?id=${id}`;
+                try {
+                    const res = await fetch(endpoint, { method: 'DELETE' });
+                    if (res.status === 200) {
+                        loadConfig();
+                        loadAdminTab(type === 'model' ? 'models' : 'personas', document.querySelector('.admin-tab.active'));
+                    } else {
+                        const data = await res.json();
+                        alert("Error: " + data.error);
+                    }
+                } catch(e) { alert("Network error."); }
+            }
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
         }
 
         function renderSettings(container) {
             container.innerHTML = `
-                <h3 style="margin:0;">System Settings</h3>
-                <div class="config-group" style="margin-top:20px; max-width: 300px;">
-                    <label>Bulk Processor - Parallel Threads</label>
-                    <input type="number" class="text-input" id="threadSetting" value="2" min="1" max="10">
-                    <button class="btn-primary" style="margin-top:8px;" onclick="alert('Settings saved.')">Save Settings</button>
+                <h3 style="margin:0; margin-bottom: 16px;">System Settings</h3>
+                
+                <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; border: 1px solid #e0e2ec; margin-bottom: 16px; max-width: 400px;">
+                    <h4 style="margin: 0 0 12px 0; font-size:14px;">File System & Quotas</h4>
+                    <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px;">
+                        <label style="font-size: 12px; font-weight: bold;">User Disk Storage Limit (GB)</label>
+                        <input type="number" class="text-input" id="diskLimitSetting" value="5" min="1">
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 4px;">
+                        <label style="font-size: 12px; font-weight: bold;">Bulk Processor - Parallel Threads</label>
+                        <input type="number" class="text-input" id="threadSetting" value="2" min="1" max="10">
+                    </div>
                 </div>
+
+                <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; border: 1px solid #e0e2ec; margin-bottom: 16px; max-width: 400px;">
+                    <h4 style="margin: 0 0 12px 0; font-size:14px;">Security Policies</h4>
+                    <div style="display: flex; flex-direction: column; gap: 4px;">
+                        <label style="font-size: 12px; font-weight: bold;">Max Failed Login Attempts</label>
+                        <input type="number" class="text-input" id="maxLoginAttempts" value="3" min="1">
+                    </div>
+                </div>
+
+                <button class="btn-primary" style="width: auto; max-width: 160px; flex: none;" onclick="alert('Settings saved successfully.')">Save Settings</button>
             `;
         }
 
@@ -865,37 +1311,14 @@
             container.innerHTML = html;
         }
 
-        function addNewRecord(context) {
-            const name = prompt("Enter Name:");
-            if(!name) return;
-            const desc = prompt("Enter Description:");
-            
-            let newRecord = { id: Date.now(), name: name, desc: desc || "", enabled: true };
-            
-            if(context === 'formats') {
-                newRecord.usage = prompt("Enter Usage (input, target, both):", "both") || "both";
-                newRecord.type = prompt("Enter Type (code, doc, both):", "code") || "code";
-            }
-            
-            appData[context].push(newRecord);
-            loadAdminTab(context, document.querySelector('.admin-tab.active'));
-            populateDropdowns('all'); 
-        }
-
-        function toggleStatus(context, index) {
-            appData[context][index].enabled = !appData[context][index].enabled;
-            loadAdminTab(context, document.querySelector('.admin-tab.active'));
-            populateDropdowns('all'); 
-        }
-
         function clearAuditLogs() {
             if(confirm('Purge all audit logs? Cannot be undone.')) {
-                loadAdminTab('audit', document.querySelector('.admin-tab.active'));
+                renderAuditLogs(document.getElementById('adminContentArea'));
             }
         }
 
-        // Init App State
-        switchModule('converter');
+        // --- SINGLE EXECUTION FLOW ---
+        loadConfig();
     </script>
 </body>
 </html>
