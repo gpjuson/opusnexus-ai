@@ -17,4 +17,16 @@ with app.app_context():
         db.session.execute(text('ALTER TABLE global_settings ADD COLUMN max_failed_login_attempts INTEGER DEFAULT 3'))
     except Exception as e:
         print(e)
+    try:
+        db.session.execute(text('ALTER TABLE "user" ADD COLUMN email VARCHAR(255) DEFAULT \'\''))
+    except Exception as e:
+        print(e)
+    try:
+        db.session.execute(text('ALTER TABLE "user" ADD COLUMN fullname VARCHAR(255) DEFAULT \'\''))
+    except Exception as e:
+        print(e)
+    try:
+        db.session.execute(text('ALTER TABLE "user" ADD COLUMN control_panel_position VARCHAR(10) DEFAULT \'right\''))
+    except Exception as e:
+        print(e)
     db.session.commit()

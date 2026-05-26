@@ -13,8 +13,8 @@ import re
 app = Flask(__name__, static_folder='static', static_url_path='')
 app.secret_key = os.environ.get('SECRET_KEY', 'super_secret_key_change_in_prod')
 
-# --- POSTGRESQL DATABASE SETUP ---
-app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'postgresql://postgres:password@localhost/opusnexus')
+# --- DATABASE SETUP ---
+app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///opusnexus.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
 
@@ -38,6 +38,9 @@ class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(100), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
+    email = db.Column(db.String(255), nullable=False, default='')
+    fullname = db.Column(db.String(255), nullable=False, default='')
+    control_panel_position = db.Column(db.String(10), nullable=False, default='right')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_login_at = db.Column(db.DateTime, nullable=True)
     password_changed_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -104,6 +107,9 @@ with app.app_context():
         db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
         db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN last_login_at TIMESTAMP"))
         db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN password_changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN email VARCHAR(255) DEFAULT ''"))
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN fullname VARCHAR(255) DEFAULT ''"))
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN control_panel_position VARCHAR(10) DEFAULT 'right'"))
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -178,6 +184,28 @@ with app.app_context():
         db.session.add_all([f_code, f_doc, f_bulk, f_explorer, f_admin])
         db.session.commit()
 
+    # Dynamic seeding to ensure all refined granular features exist
+    features_to_seed = [
+        ('Code Converter', 'Access to Code Converter'),
+        ('Doc Drafter', 'Access to Document Drafter'),
+        ('Bulk Upload', 'Access to Bulk Operations'),
+        ('File Explorer', 'Access to File Explorer'),
+        ('Admin Panel', 'System Administrator Access'),
+        ('User Management', 'Access to User Management'),
+        ('Role Management', 'Access to Role Management'),
+        ('Artefact Types', 'Access to Input & Target Formats'),
+        ('Personas', 'Access to Personas'),
+        ('AI Models', 'Access to AI Models'),
+        ('DLP Patterns', 'Access to DLP Patterns'),
+        ('Settings', 'Access to Global Settings'),
+        ('Audit Logs', 'Access to Audit Logs')
+    ]
+    for fname, fdesc in features_to_seed:
+        feat = Feature.query.filter_by(name=fname).first()
+        if not feat:
+            db.session.add(Feature(name=fname, description=fdesc))
+    db.session.commit()
+
     # Populate default roles and admin user
     if not Role.query.first():
         developer_role = Role(name='Developer')
@@ -190,25 +218,52 @@ with app.app_context():
         f_doc = Feature.query.filter_by(name='Doc Drafter').first()
         f_bulk = Feature.query.filter_by(name='Bulk Upload').first()
         f_explorer = Feature.query.filter_by(name='File Explorer').first()
-        f_admin = Feature.query.filter_by(name='Admin Panel').first()
 
         developer_role.features = [f_code, f_explorer]
         analyst_role.features = [f_doc, f_explorer]
-        admin_role.features = [f_code, f_doc, f_bulk, f_explorer, f_admin]
+        
+        # Admin gets all features
+        all_feats = Feature.query.all()
+        admin_role.features = all_feats
         db.session.commit()
 
         # Create default admin user
         from werkzeug.security import generate_password_hash
-        admin_user = User(username='admin', password_hash=generate_password_hash('admin'))
+        admin_user = User(username='admin', password_hash=generate_password_hash('admin'), email='admin@opusnexus.ai', fullname='System Administrator')
         admin_user.roles = [developer_role, analyst_role, admin_role]
         db.session.add(admin_user)
         db.session.commit()
+    else:
+        # If Admin role already exists, ensure it is assigned all granular features
+        admin_role = Role.query.filter_by(name='Admin').first()
+        if admin_role:
+            all_feats = Feature.query.all()
+            admin_role.features = all_feats
+            db.session.commit()
+
+        # Ensure the default 'admin' user has fullname and email set
+        admin_user = User.query.filter_by(username='admin').first()
+        if admin_user:
+            if not admin_user.fullname:
+                admin_user.fullname = 'System Administrator'
+            if not admin_user.email:
+                admin_user.email = 'admin@opusnexus.ai'
+            db.session.commit()
 
 PROJECT_ID = "project-1ed62a57-14ba-42fb-963"
 REGION = "asia-southeast1" 
-vertexai.init(project=PROJECT_ID, location=REGION)
 
-dlp_client = google.cloud.dlp_v2.DlpServiceClient()
+try:
+    vertexai.init(project=PROJECT_ID, location=REGION)
+except Exception as e:
+    print(f"Vertex AI initialization skipped: {e}. Running in local mock mode.")
+
+try:
+    dlp_client = google.cloud.dlp_v2.DlpServiceClient()
+except Exception as e:
+    print(f"Google Cloud DLP Service Client initialization skipped: {e}. DLP client is disabled.")
+    dlp_client = None
+
 dlp_parent = f"projects/{PROJECT_ID}/locations/global"
 
 # --- SERVER FILE SYSTEM & QUOTA (5GB) ---
@@ -295,6 +350,10 @@ def scrub_pii(text):
     deidentify_config = {
         "info_type_transformations": {"transformations": [{"primitive_transformation": {"replace_config": {"new_value": {"string_value": "[REDACTED_PII]"}}}}] }
     }
+    if dlp_client is None:
+        audit_logs.append("[DLP INFO] Running locally without GCP DLP credentials. Applied mock regex pattern replacements.")
+        return text, audit_logs
+
     try:
         inspect_response = dlp_client.inspect_content(request={"parent": dlp_parent, "inspect_config": inspect_config, "item": {"value": text}})
         for f in inspect_response.result.findings:
@@ -332,6 +391,8 @@ def login():
         db.session.commit()
 
         session['username'] = username
+        session['fullname'] = user.fullname or ''
+        session['control_panel_position'] = user.control_panel_position or 'right'
         session['roles'] = [role.name for role in user.roles]
         features = set()
         for role in user.roles:
@@ -340,7 +401,13 @@ def login():
         session['features'] = list(features)
 
         log_audit(username, "Login Successful")
-        return jsonify({"status": "success", "roles": session['roles'], "features": session['features']})
+        return jsonify({
+            "status": "success", 
+            "roles": session['roles'], 
+            "features": session['features'],
+            "fullname": session['fullname'],
+            "control_panel_position": session['control_panel_position']
+        })
     
     if user:
         log_audit(username, "Login Failed", "Invalid password")
@@ -356,7 +423,19 @@ def logout():
 @app.route('/api/check_auth', methods=['GET'])
 def check_auth():
     if 'username' in session:
-        return jsonify({"authenticated": True, "username": session['username'], "roles": session.get('roles', []), "features": session.get('features', [])})
+        user = User.query.filter_by(username=session['username']).first()
+        fullname = user.fullname if user else session.get('fullname', '')
+        control_panel_position = user.control_panel_position if user else session.get('control_panel_position', 'right')
+        email = user.email if user else ''
+        return jsonify({
+            "authenticated": True, 
+            "username": session['username'], 
+            "fullname": fullname,
+            "email": email,
+            "control_panel_position": control_panel_position,
+            "roles": session.get('roles', []), 
+            "features": session.get('features', [])
+        })
     return jsonify({"authenticated": False}), 401
 
 def check_password_complexity(password):
@@ -368,13 +447,14 @@ def check_password_complexity(password):
 
 @app.route('/api/users', methods=['GET', 'POST', 'PUT', 'DELETE'])
 def manage_users():
-    is_admin = 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+    is_admin = 'User Management' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
     if not is_admin: return jsonify({"error": "Unauthorized"}), 403
 
     if request.method == 'GET':
         users = User.query.all()
         return jsonify([{
             "id": u.id, "username": u.username, 
+            "email": u.email or '', "fullname": u.fullname or '',
             "created_at": u.created_at.isoformat() if u.created_at else None,
             "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
             "password_changed_at": u.password_changed_at.isoformat() if u.password_changed_at else None,
@@ -385,16 +465,20 @@ def manage_users():
         data = request.json
         username = data.get('username')
         password = data.get('password')
+        email = data.get('email', '').strip()
+        fullname = data.get('fullname', '').strip()
         role_ids = data.get('roles', [])
 
         if not username or not password:
             return jsonify({"error": "Username and password are required"}), 400
+        if not email or not fullname:
+            return jsonify({"error": "Full Name and Email Address are mandatory"}), 400
         
         is_valid, msg = check_password_complexity(password)
         if not is_valid: return jsonify({"error": msg}), 400
 
         from werkzeug.security import generate_password_hash
-        user = User(username=username, password_hash=generate_password_hash(password))
+        user = User(username=username, password_hash=generate_password_hash(password), email=email, fullname=fullname)
         for rid in role_ids:
             role = Role.query.get(rid)
             if role: user.roles.append(role)
@@ -402,7 +486,7 @@ def manage_users():
         db.session.add(user)
         try:
             db.session.commit()
-            log_audit(session.get('username'), "Create User", f"Created user {username}")
+            log_audit(session.get('username'), "Create User", f"Created user {username} ({fullname})")
             return jsonify({"status": "success", "id": user.id})
         except Exception as e:
             db.session.rollback()
@@ -416,9 +500,22 @@ def manage_users():
 
         username = data.get('username')
         password = data.get('password')
+        email = data.get('email')
+        fullname = data.get('fullname')
         role_ids = data.get('roles')
 
         if username: user.username = username
+        if email is not None:
+            email = email.strip()
+            if not email:
+                return jsonify({"error": "Email Address is mandatory"}), 400
+            user.email = email
+        if fullname is not None:
+            fullname = fullname.strip()
+            if not fullname:
+                return jsonify({"error": "Full Name is mandatory"}), 400
+            user.fullname = fullname
+
         if password:
             is_valid, msg = check_password_complexity(password)
             if not is_valid: return jsonify({"error": msg}), 400
@@ -452,6 +549,96 @@ def manage_users():
             db.session.commit()
             log_audit(session.get('username'), "Delete User", f"Deleted user {username}")
             return jsonify({"status": "success"})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+@app.route('/api/forgot-password', methods=['POST'])
+def forgot_password():
+    data = request.json or {}
+    email = data.get('email', '').strip()
+    if not email:
+        return jsonify({"error": "Email address is required."}), 400
+    
+    # Secure lookup: standard response to prevent user enumeration
+    user = User.query.filter_by(email=email).first()
+    if user:
+        # Generate mock password reset link
+        reset_token = "mock_token_" + re.sub(r'[^a-zA-Z0-9]', '', user.username)
+        reset_link = f"http://{request.host}/login.html?reset={reset_token}"
+        
+        # Log to stdout console
+        print(f"\n==================================================")
+        print(f"[MOCK EMAIL SERVICE] Password reset requested for {user.username}")
+        print(f"To: {email}")
+        print(f"Link: {reset_link}")
+        print(f"==================================================\n")
+        
+        # Log to Audit Log
+        log_audit(user.username, "Password Reset Requested", f"Reset link sent to {email}")
+    else:
+        print(f"\n==================================================")
+        print(f"[MOCK EMAIL SERVICE] Password reset requested for unregistered email: {email}")
+        print(f"==================================================\n")
+        
+    return jsonify({"status": "success", "message": "If your email is registered in our system, a password reset link has been sent."})
+
+@app.route('/api/user/preferences', methods=['GET', 'POST'])
+def user_preferences():
+    if 'username' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    
+    user = User.query.filter_by(username=session['username']).first()
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+
+    if request.method == 'GET':
+        return jsonify({
+            "fullname": user.fullname or '',
+            "email": user.email or '',
+            "control_panel_position": user.control_panel_position or 'right'
+        })
+    
+    if request.method == 'POST':
+        data = request.json or {}
+        fullname = data.get('fullname', '').strip()
+        email = data.get('email', '').strip()
+        position = data.get('control_panel_position', 'right')
+        
+        current_password = data.get('current_password')
+        new_password = data.get('new_password')
+        
+        # Validate mandatory fields
+        if not fullname or not email:
+            return jsonify({"error": "Full Name and Email Address are mandatory."}), 400
+        
+        # Save regular fields
+        user.fullname = fullname
+        user.email = email
+        if position in ['left', 'right']:
+            user.control_panel_position = position
+        
+        # Save password if requested
+        if new_password:
+            if not current_password:
+                return jsonify({"error": "Current password is required to change password."}), 400
+            if not check_password_hash(user.password_hash, current_password):
+                return jsonify({"error": "Incorrect current password."}), 400
+            
+            is_valid, msg = check_password_complexity(new_password)
+            if not is_valid:
+                return jsonify({"error": msg}), 400
+                
+            from werkzeug.security import generate_password_hash
+            user.password_hash = generate_password_hash(new_password)
+            user.password_changed_at = datetime.utcnow()
+            
+        try:
+            db.session.commit()
+            session['fullname'] = user.fullname
+            session['control_panel_position'] = user.control_panel_position
+            log_audit(user.username, "Update Preferences", "Successfully updated user preferences and/or password")
+            return jsonify({"status": "success", "message": "Preferences updated successfully."})
         except Exception as e:
             db.session.rollback()
             return jsonify({"error": str(e)}), 500
@@ -516,6 +703,9 @@ def list_features():
 
 @app.route('/api/settings', methods=['GET', 'POST'])
 def manage_settings():
+    is_auth = 'Settings' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+
     settings = GlobalSettings.query.first()
     if not settings:
         settings = GlobalSettings(password_expiration_months=6)
@@ -539,10 +729,10 @@ def manage_settings():
 
 @app.route('/api/audit', methods=['GET', 'DELETE'])
 def get_audit_logs():
+    is_auth = 'Audit Logs' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+
     if request.method == 'DELETE':
-        is_admin = 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
-        if not is_admin:
-            return jsonify({"error": "Unauthorized"}), 403
         try:
             AuditLog.query.delete()
             db.session.commit()
@@ -599,6 +789,9 @@ def get_config():
 # --- FORMATS CRUD ENDPOINTS ---
 @app.route('/api/formats', methods=['GET', 'POST', 'DELETE'])
 def manage_formats():
+    is_auth = 'Artefact Types' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+
     if request.method == 'GET':
         formats = FormatConfig.query.all()
         return jsonify([
@@ -617,6 +810,7 @@ def manage_formats():
     if request.method == 'POST':
         data = request.json or {}
         format_id = data.get('id')
+        is_create = format_id is None
         if format_id:
             fmt = FormatConfig.query.get(format_id)
             if not fmt:
@@ -638,6 +832,8 @@ def manage_formats():
             
         try:
             db.session.commit()
+            action_str = "Create Format" if is_create else "Update Format"
+            log_audit(session.get('username'), action_str, f"{action_str}ted input/target format '{fmt.name}'")
             return jsonify({"status": "success", "id": fmt.id})
         except Exception as e:
             db.session.rollback()
@@ -650,9 +846,11 @@ def manage_formats():
         fmt = FormatConfig.query.get(format_id)
         if not fmt:
             return jsonify({"error": "Format not found"}), 404
+        fmt_name = fmt.name
         try:
             db.session.delete(fmt)
             db.session.commit()
+            log_audit(session.get('username'), "Delete Format", f"Deleted input/target format '{fmt_name}'")
             return jsonify({"status": "success"})
         except Exception as e:
             db.session.rollback()
@@ -661,6 +859,9 @@ def manage_formats():
 # --- MODELS CRUD ENDPOINTS ---
 @app.route('/api/models', methods=['GET', 'POST', 'DELETE'])
 def manage_models():
+    is_auth = 'AI Models' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+
     if request.method == 'GET':
         models = ModelConfig.query.all()
         return jsonify([
@@ -670,6 +871,7 @@ def manage_models():
     if request.method == 'POST':
         data = request.json or {}
         model_id = data.get('id')
+        is_create = model_id is None
         if model_id:
             model = ModelConfig.query.get(model_id)
             if not model:
@@ -686,6 +888,8 @@ def manage_models():
             
         try:
             db.session.commit()
+            action_str = "Create Model" if is_create else "Update Model"
+            log_audit(session.get('username'), action_str, f"{action_str}ted AI model config '{model.name}'")
             return jsonify({"status": "success", "id": model.id})
         except Exception as e:
             db.session.rollback()
@@ -698,9 +902,11 @@ def manage_models():
         model = ModelConfig.query.get(model_id)
         if not model:
             return jsonify({"error": "Model not found"}), 404
+        model_name = model.name
         try:
             db.session.delete(model)
             db.session.commit()
+            log_audit(session.get('username'), "Delete Model", f"Deleted AI model config '{model_name}'")
             return jsonify({"status": "success"})
         except Exception as e:
             db.session.rollback()
@@ -709,6 +915,9 @@ def manage_models():
 # --- PERSONAS CRUD ENDPOINTS ---
 @app.route('/api/personas', methods=['GET', 'POST', 'DELETE'])
 def manage_personas():
+    is_auth = 'Personas' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+
     if request.method == 'GET':
         personas = PersonaConfig.query.all()
         return jsonify([
@@ -718,6 +927,7 @@ def manage_personas():
     if request.method == 'POST':
         data = request.json or {}
         persona_id = data.get('id')
+        is_create = persona_id is None
         if persona_id:
             persona = PersonaConfig.query.get(persona_id)
             if not persona:
@@ -735,6 +945,8 @@ def manage_personas():
             
         try:
             db.session.commit()
+            action_str = "Create Persona" if is_create else "Update Persona"
+            log_audit(session.get('username'), action_str, f"{action_str}ted persona '{persona.name}'")
             return jsonify({"status": "success", "id": persona.id})
         except Exception as e:
             db.session.rollback()
@@ -747,9 +959,11 @@ def manage_personas():
         persona = PersonaConfig.query.get(persona_id)
         if not persona:
             return jsonify({"error": "Persona not found"}), 404
+        persona_name = persona.name
         try:
             db.session.delete(persona)
             db.session.commit()
+            log_audit(session.get('username'), "Delete Persona", f"Deleted persona '{persona_name}'")
             return jsonify({"status": "success"})
         except Exception as e:
             db.session.rollback()
@@ -758,6 +972,9 @@ def manage_personas():
 # --- DLP PATTERNS CRUD ENDPOINTS ---
 @app.route('/api/dlp_patterns', methods=['GET', 'POST', 'DELETE'])
 def manage_dlp_patterns():
+    is_auth = 'DLP Patterns' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+
     if request.method == 'GET':
         patterns = DlpPatternConfig.query.all()
         return jsonify([
@@ -774,6 +991,7 @@ def manage_dlp_patterns():
     if request.method == 'POST':
         data = request.json or {}
         pattern_id = data.get('id')
+        is_create = pattern_id is None
         if pattern_id:
             pattern = DlpPatternConfig.query.get(pattern_id)
             if not pattern:
@@ -793,6 +1011,8 @@ def manage_dlp_patterns():
             
         try:
             db.session.commit()
+            action_str = "Create DLP Pattern" if is_create else "Update DLP Pattern"
+            log_audit(session.get('username'), action_str, f"{action_str}ted DLP Regex pattern '{pattern.name}'")
             return jsonify({"status": "success", "id": pattern.id})
         except Exception as e:
             db.session.rollback()
@@ -805,9 +1025,11 @@ def manage_dlp_patterns():
         pattern = DlpPatternConfig.query.get(pattern_id)
         if not pattern:
             return jsonify({"error": "Pattern not found"}), 404
+        pattern_name = pattern.name
         try:
             db.session.delete(pattern)
             db.session.commit()
+            log_audit(session.get('username'), "Delete DLP Pattern", f"Deleted DLP Regex pattern '{pattern_name}'")
             return jsonify({"status": "success"})
         except Exception as e:
             db.session.rollback()
@@ -933,7 +1155,6 @@ def convert_code():
         scrubbed_code = legacy_code
         audit_trail.append("[SYSTEM] DLP Disabled.")
 
-    model = GenerativeModel(model_choice)
     prompt = f"""
     SYSTEM GUARDRAIL: {system_instructions}
     Act as a {persona}. {'Review the following code/document.' if action == 'Review only' else f'Convert the following input to {action}.'}
@@ -959,8 +1180,14 @@ def convert_code():
     """
     
     try:
+        model = GenerativeModel(model_choice)
         response = model.generate_content(prompt)
         output = response.text
+    except Exception as e:
+        if "credentials" in str(e).lower() or "DefaultCredentialsError" in str(e):
+            output = f"// MOCK CONVERSION OUT (LOCAL RUN)\n// Input length: {len(scrubbed_code)} characters\n// Model selected: {model_choice}\n===AI_NOTES_SPLIT===\nLocal mock run details:\n- GCP/Vertex AI credentials not configured in local environment.\n- Prompt successfully constructed."
+        else:
+            return jsonify({"error": str(e)}), 500
         notes = ""
         if '===AI_NOTES_SPLIT===' in output:
             parts = output.split('===AI_NOTES_SPLIT===')

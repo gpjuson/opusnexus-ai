@@ -230,6 +230,8 @@
             background: #1e2128;
             color: #c9d1e0;
             font-family: 'Courier New', Courier, monospace;
+            white-space: pre-wrap;
+            word-break: break-all;
         }
 
         .pane-splitter {
@@ -380,6 +382,10 @@
             font-size: 13px;
         }
 
+        .btn-primary:hover {
+            opacity: 0.95;
+        }
+
         .btn-secondary {
             background-color: #e0e2ec;
             color: #1a1c1e;
@@ -393,6 +399,11 @@
             gap: 8px;
             justify-content: center;
             font-size: 13px;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+
+        .btn-secondary:hover {
+            background-color: #d1d4df;
         }
 
         .btn-danger {
@@ -406,6 +417,30 @@
             display: flex;
             align-items: center;
             gap: 8px;
+        }
+
+        .btn-info {
+            background-color: #0b6623;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 100px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            justify-content: center;
+            font-size: 13px;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+
+        .btn-info:hover {
+            background-color: #084c1a;
+        }
+
+        .btn-info:active {
+            transform: scale(0.98);
         }
 
         .btn-sm {
@@ -625,6 +660,7 @@
             }
         }
     </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 </head>
 
 <body>
@@ -683,6 +719,10 @@
                         <span class="material-symbols-outlined" style="font-size: 16px;">cloud</span>
                         Disk Space: Loading...
                     </div>
+                    <div id="userDisplay" style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: #444; background: #eef1f6; padding: 6px 12px; border-radius: 100px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">person</span>
+                        <span id="userFullnameText">Loading...</span>
+                    </div>
                     <button class="btn-secondary btn-sm" onclick="logout()"><span class="material-symbols-outlined"
                             style="font-size:16px;">logout</span> Sign Out</button>
                     <span class="material-symbols-outlined" id="panelToggleBtn" style="cursor: pointer; color: #444;"
@@ -703,7 +743,10 @@
                 </div>
 
                 <div class="workspace" id="mainWorkspace">
-                    <div class="pane" id="inputPane">
+                    <div class="pane" id="inputPane"
+                        ondragover="event.preventDefault(); event.stopPropagation(); this.style.borderColor='var(--md-sys-color-primary)'; this.style.background='#f0f8ff';"
+                        ondragleave="this.style.borderColor=''; this.style.background='';"
+                        ondrop="event.preventDefault(); event.stopPropagation(); this.style.borderColor=''; this.style.background=''; handleDrafterDrop(event);">
                         <div class="pane-header">
                             <span>Input Source</span>
                             <div class="icon-action-group" id="inputIconGroup">
@@ -730,12 +773,8 @@
                         <div class="pane-header">
                             <span>Generated Output</span>
                             <div class="icon-action-group">
-                                <button class="btn-sm" style="background: var(--md-sys-color-primary); color: white;"
-                                    onclick="openAiNotesModal()"><span class="material-symbols-outlined"
-                                        style="font-size:14px; vertical-align:middle;">speaker_notes</span> AI
-                                    Notes</button>
-                                <span class="material-symbols-outlined" title="Download AI Notes"
-                                    onclick="downloadOutput()" style="color:#a0aabb; cursor:pointer;">save_alt</span>
+                                <span class="material-symbols-outlined" title="Download Generated Output"
+                                    onclick="downloadGeneratedOutput()" style="color:#a0aabb; cursor:pointer;">download</span>
                             </div>
                         </div>
                         <pre id="codeOutput">Awaiting processing...</pre>
@@ -766,8 +805,8 @@
                     <div class="pane"
                         style="flex: 1; min-width: 300px; padding: 16px; display: flex; flex-direction: column; gap: 16px;">
                         <div class="config-group">
-                            <label>Saved Settings (Prompt)</label>
-                            <select class="dropdown" id="bulkPromptSelect"></select>
+                            <label>Saved Settings</label>
+                            <select class="dropdown" id="bulkPromptSelect" onchange="handleBulkSettingsChange(this.value)"></select>
                         </div>
                         <div class="config-group">
                             <label>Target Format</label>
@@ -777,6 +816,7 @@
                             <label>Delivery</label>
                             <select class="dropdown" id="bulkDeliveryType"
                                 onchange="document.getElementById('bulkServerFolder').style.display = this.value === 'server' ? 'block' : 'none'">
+                                <option value="">-- Select Delivery Type --</option>
                                 <option value="zip">Local Zipped Download</option>
                                 <option value="server">Save to Server Folder</option>
                             </select>
@@ -793,30 +833,31 @@
                     <div class="pane"
                         style="flex: 1; min-width: 300px; padding: 16px; display: flex; flex-direction: column; gap: 16px;">
                         <div class="bulk-dropzone"
-                            style="flex: 1; display: flex; flex-direction: column; justify-content: center;"
-                            onclick="document.getElementById('bulkFileUploader').click()">
+                            style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;"
+                            id="bulkDropzone"
+                            onclick="document.getElementById('bulkFileUploader').click()"
+                            ondragover="event.preventDefault(); event.stopPropagation(); this.style.borderColor='var(--md-sys-color-primary)'; this.style.background='#f0f8ff';"
+                            ondragleave="this.style.borderColor=''; this.style.background='';"
+                            ondrop="event.preventDefault(); event.stopPropagation(); this.style.borderColor=''; this.style.background=''; handleBulkDrop(event);">
                             <span class="material-symbols-outlined" style="font-size: 32px;">cloud_upload</span><br>
-                            Click or Drag to add local files
+                            Click or Drag &amp; Drop files here
                         </div>
                         <input type="file" id="bulkFileUploader" style="display: none;" multiple
                             onchange="handleBulkUploadLocal(event)">
 
-                        <div style="display: flex; gap: 10px;">
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                             <button class="btn-secondary" style="flex: 1;" onclick="addBulkFromServer()"><span
                                     class="material-symbols-outlined" style="font-size:18px;">folder</span> Server
                                 Files</button>
                             <button class="btn-secondary" style="flex: 1;" onclick="addBulkFromUrl()"><span
                                     class="material-symbols-outlined" style="font-size:18px;">link</span> URL /
                                 Git</button>
+                            <button class="btn-info" style="flex: 1;" onclick="showSupportedTypes()" title="View supported file types"><span
+                                    class="material-symbols-outlined" style="font-size:18px;">info</span> File Types</button>
                         </div>
 
                         <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()"><span
                                 class="material-symbols-outlined">layers</span> Start Batch Job</button>
-                        <button class="btn-secondary" id="bulkPauseBtn" onclick="pauseBulkProcess()"
-                            style="display:none;"><span class="material-symbols-outlined">pause</span> Pause
-                            Job</button>
-                        <button class="btn-danger" id="bulkStopBtn" onclick="stopBulkProcess()"
-                            style="display:none;"><span class="material-symbols-outlined">stop</span> Stop Job</button>
                     </div>
                 </div>
 
@@ -838,6 +879,7 @@
                                     <th>Ref ID</th>
                                     <th>Filename</th>
                                     <th>Settings</th>
+                                    <th>Target Format</th>
                                     <th>Status</th>
                                     <th>Elapsed</th>
                                     <th>Action</th>
@@ -883,31 +925,8 @@
 
             <div id="view-admin" class="module-view">
                 <div style="display: flex; gap: 24px; flex: 1; overflow: hidden;">
-                    <div style="width: 200px; display: flex; flex-direction: column; gap: 8px;">
-                        <div class="nav-item admin-tab active" onclick="loadAdminTab('users', this)"
-                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
-                            User Management</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('roles', this)"
-                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
-                            Role Management</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('formats', this)"
-                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
-                            Artefact Types</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('personas', this)"
-                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
-                            Personas</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('models', this)"
-                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
-                            AI Models</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('dlp_patterns', this)"
-                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
-                            DLP Patterns</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('settings', this)"
-                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
-                            Settings</div>
-                        <div class="nav-item admin-tab" onclick="loadAdminTab('audit', this)"
-                            style="align-items: flex-start; padding: 12px 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec; width: 100%; box-sizing: border-box;">
-                            Audit Logs</div>
+                    <div style="width: 200px; display: flex; flex-direction: column; gap: 8px;" id="adminSidebar">
+                        <!-- Dynamic Tabs will be populated here -->
                     </div>
 
                     <div class="pane" id="adminContentArea" style="flex: 1; padding: 24px; overflow-y: auto;">
@@ -1014,16 +1033,24 @@
             <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="userModalTitle">Add/Edit User</h3>
             <input type="hidden" id="editUserId">
             <div style="margin-bottom: 12px;">
-                <label>Username</label>
+                <label style="font-weight: bold; font-size: 12px;">Username</label>
                 <input type="text" id="editUsername" class="text-input" style="width: 100%;">
             </div>
             <div style="margin-bottom: 12px;">
-                <label>Password (leave blank to keep current)</label>
+                <label style="font-weight: bold; font-size: 12px;">Full Name <span style="color:red;">*</span></label>
+                <input type="text" id="editUserFullname" class="text-input" style="width: 100%;" placeholder="Enter full name...">
+            </div>
+            <div style="margin-bottom: 12px;">
+                <label style="font-weight: bold; font-size: 12px;">Email Address <span style="color:red;">*</span></label>
+                <input type="email" id="editUserEmail" class="text-input" style="width: 100%;" placeholder="Enter email address...">
+            </div>
+            <div style="margin-bottom: 12px;">
+                <label style="font-weight: bold; font-size: 12px;">Password (leave blank to keep current)</label>
                 <input type="password" id="editPassword" class="text-input" style="width: 100%;">
             </div>
             <div style="margin-bottom: 12px; display:flex; align-items:center; gap:8px;">
                 <input type="checkbox" id="editUserEnabled" checked>
-                <label for="editUserEnabled">Account Enabled</label>
+                <label for="editUserEnabled" style="font-weight: bold; font-size: 12px;">Account Enabled</label>
             </div>
             <div style="margin-bottom: 12px;">
                 <label style="font-size: 12px; font-weight: bold;">Roles</label>
@@ -1065,8 +1092,28 @@
                     onclick="closeAiNotesModal()">close</span>
             </div>
             <div class="modal-body" id="aiNotesContent"><i>No notes generated yet. Run a process.</i></div>
-            <div style="display: flex; justify-content: flex-end; padding-top: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 12px;">
+                <button class="btn-sm" style="background:#eef1f6; display:flex; align-items:center; gap:4px;"
+                    onclick="downloadOutput()" title="Download AI Notes">
+                    <span class="material-symbols-outlined" style="font-size:15px;">save_alt</span> Download AI Notes
+                </button>
                 <button class="btn-primary" style="width: auto;" onclick="closeAiNotesModal()">Close Window</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="errorDetailsModal" style="display:none;">
+        <div class="modal" style="width: 500px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 12px;">
+                <h3 style="margin: 0; color: #ba1a1a;">Job Error Details</h3>
+                <span class="material-symbols-outlined" style="cursor:pointer;" onclick="document.getElementById('errorDetailsModal').style.display='none'">close</span>
+            </div>
+            <div class="modal-body" id="errorDetailsContent" style="margin-top: 14px; font-family: monospace; white-space: pre-wrap; background: #fff0f0; color: #ba1a1a; padding: 12px; border-radius: 4px; border: 1px solid #ffdad6; max-height: 250px; overflow-y: auto;"></div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" style="display: flex; align-items: center; gap: 4px;" onclick="copyErrorToClipboard()">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">content_copy</span> Copy to Clipboard
+                </button>
+                <button class="btn-primary" onclick="document.getElementById('errorDetailsModal').style.display='none'">Close</button>
             </div>
         </div>
     </div>
@@ -1229,6 +1276,7 @@
 
         let currentUsername = '';
         let currentUserRoles = [];
+        let authDataFeatures = [];
 
         async function initApp() {
             try {
@@ -1240,6 +1288,22 @@
                 const authData = await authRes.json();
                 currentUsername = authData.username;
                 currentUserRoles = authData.roles || [];
+                authDataFeatures = authData.features || [];
+
+                // Set header fullname
+                document.getElementById('userFullnameText').innerText = authData.fullname || authData.username;
+
+                // Set control panel layout position
+                const rightCol = document.getElementById('rightCol');
+                if (authData.control_panel_position === 'left') {
+                    rightCol.style.order = '-1';
+                    rightCol.style.borderLeft = 'none';
+                    rightCol.style.borderRight = '1px solid #e0e2ec';
+                } else {
+                    rightCol.style.order = '0';
+                    rightCol.style.borderLeft = '1px solid #e0e2ec';
+                    rightCol.style.borderRight = 'none';
+                }
 
                 await loadConfig();
                 await loadRolesConfig();
@@ -1262,7 +1326,6 @@
 
             const isDeveloper = currentUserRoles.includes('Developer') || currentUserRoles.includes('Admin');
             const isAnalyst = currentUserRoles.includes('Analyst') || currentUserRoles.includes('Admin');
-            const isAdmin = currentUserRoles.includes('Admin');
 
             if (isDeveloper) {
                 grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('converter')"><span class="material-symbols-outlined">code_blocks</span><h3>Code Converter</h3></div>`;
@@ -1272,12 +1335,11 @@
             }
             if (isDeveloper || isAnalyst) {
                 grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('bulk')"><span class="material-symbols-outlined">library_books</span><h3>Bulk Processor</h3></div>`;
-                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('explorer')"><span class="material-symbols-outlined">folder_open</span><h3>Server Explorer</h3></div>`;
-
+                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('explorer')"><span class="material-symbols-outlined">folder_open</span><h3>File Explorer</h3></div>`;
             }
-            if (isAdmin) {
-                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('admin')"><span class="material-symbols-outlined">admin_panel_settings</span><h3>Administration</h3></div>`;
-            }
+            
+            // Administration & Preferences card is visible to everyone
+            grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('admin')"><span class="material-symbols-outlined">admin_panel_settings</span><h3>Administration & Preferences</h3></div>`;
         }
 
         async function loadConfig() {
@@ -1344,8 +1406,19 @@
                 const fetchUrlBtn = document.getElementById('fetchUrlBtn');
                 if (mod === 'drafter') {
                     mainInput.style.display = 'none';
+                    mainInput.value = '';
                     drafterDisplay.style.display = 'flex';
+                    // Reset drafter filename display
+                    const fileChip = document.getElementById('drafterFileName');
+                    if (fileChip) { fileChip.innerText = ''; fileChip.style.display = 'none'; }
+                    const hint = drafterDisplay.querySelector('div');
+                    if (hint) hint.style.display = 'block';
                     if (fetchUrlBtn) fetchUrlBtn.style.display = 'none';
+                    // Reset output panel
+                    document.getElementById('codeOutput').innerText = 'Awaiting processing...';
+                    document.getElementById('htmlOutput').innerHTML = '';
+                    document.getElementById('aiInstructions').value = '';
+                    aiNotesData = '';
                 } else {
                     mainInput.style.display = 'block';
                     drafterDisplay.style.display = 'none';
@@ -1356,9 +1429,12 @@
                 panelToggleBtn.style.display = 'none';
                 document.getElementById(`view-${mod}`).classList.add('active');
                 if (mod === 'bulk') { title.innerText = "Bulk Processor"; populateDropdowns('all'); }
-                if (mod === 'explorer') { title.innerText = "Server Explorer"; loadExplorer('/'); }
+                if (mod === 'explorer') { title.innerText = "File Explorer"; loadExplorer('/'); }
 
-                if (mod === 'admin') { title.innerText = "System Administration"; loadAdminTab('users', document.querySelector('.admin-tab')); }
+                if (mod === 'admin') { 
+                    title.innerText = "System Administration"; 
+                    renderAdminSidebar(); 
+                }
             }
         }
 
@@ -1371,6 +1447,60 @@
         }
         function closeAiNotesModal() { document.getElementById('aiNotesModal').style.display = 'none'; }
 
+        function readDocxFile(file, callback) {
+            const reader = new FileReader();
+            reader.onload = function(loadEvent) {
+                const arrayBuffer = loadEvent.target.result;
+                mammoth.extractRawText({arrayBuffer: arrayBuffer})
+                    .then(function(result) {
+                        callback(result.value);
+                    })
+                    .catch(function(err) {
+                        console.error("Error reading docx with mammoth:", err);
+                        const textReader = new FileReader();
+                        textReader.onload = function(e) { callback(e.target.result); };
+                        textReader.readAsText(file);
+                    });
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function handleDrafterDrop(event) {
+            const files = event.dataTransfer.files;
+            if (!files || files.length === 0) return;
+            const file = files[0];
+            
+            if (currentModule === 'drafter') {
+                document.getElementById('drafterFileName').innerText = file.name;
+                document.getElementById('drafterFileName').style.display = 'block';
+                document.getElementById('drafterFileDisplay').querySelector('div').style.display = 'none';
+                
+                if (file.name.endsWith('.docx')) {
+                    readDocxFile(file, function(text) {
+                        document.getElementById('mainInput').value = text;
+                    });
+                } else {
+                    const reader = new FileReader();
+                    reader.onload = function(e) { document.getElementById('mainInput').value = e.target.result; };
+                    reader.readAsText(file);
+                }
+            } else {
+                if (file.name.endsWith('.docx')) {
+                    readDocxFile(file, function(text) {
+                        document.getElementById('mainInput').value = text;
+                        detectAndSetInputFormat(file.name);
+                    });
+                } else {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        document.getElementById('mainInput').value = e.target.result;
+                        detectAndSetInputFormat(file.name);
+                    };
+                    reader.readAsText(file);
+                }
+            }
+        }
+
         // Fetch / Upload handlers for Input Source & Templates
         function handleFileUpload(event, targetId) {
             const file = event.target.files[0];
@@ -1381,22 +1511,38 @@
                 document.getElementById('drafterFileName').innerText = file.name;
                 document.getElementById('drafterFileName').style.display = 'block';
                 document.getElementById('drafterFileDisplay').querySelector('div').style.display = 'none';
-                // Read content and store in mainInput (hidden) for backend
-                const reader = new FileReader();
-                reader.onload = function(e) { document.getElementById('mainInput').value = e.target.result; };
-                reader.readAsText(file);
+                
+                if (file.name.endsWith('.docx')) {
+                    readDocxFile(file, function(text) {
+                        document.getElementById('mainInput').value = text;
+                    });
+                } else {
+                    // Read content and store in mainInput (hidden) for backend
+                    const reader = new FileReader();
+                    reader.onload = function(e) { document.getElementById('mainInput').value = e.target.result; };
+                    reader.readAsText(file);
+                }
                 event.target.value = '';
                 return;
             }
 
-            const reader = new FileReader();
-            reader.onload = function (e) {
-                document.getElementById(targetId).value = e.target.result;
-                if (targetId === 'mainInput') {
-                    detectAndSetInputFormat(file.name);
-                }
-            };
-            reader.readAsText(file);
+            if (file.name.endsWith('.docx')) {
+                readDocxFile(file, function(text) {
+                    document.getElementById(targetId).value = text;
+                    if (targetId === 'mainInput') {
+                        detectAndSetInputFormat(file.name);
+                    }
+                });
+            } else {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    document.getElementById(targetId).value = e.target.result;
+                    if (targetId === 'mainInput') {
+                        detectAndSetInputFormat(file.name);
+                    }
+                };
+                reader.readAsText(file);
+            }
             event.target.value = '';
         }
         function fetchFromUrl(targetId) {
@@ -1474,12 +1620,14 @@
                 let validTargets = appData.formats.filter(f => isEnabled(f) && (f.usage === 'target' || f.usage === 'both') && (f.type === filterType || f.type === 'both' || filterType === 'all'));
                 targetSelect.innerHTML = validTargets.map(i => `<option value="${i.name}">Target: ${i.name}</option>`).join('');
             }
-            if (document.getElementById('bulkTarget')) document.getElementById('bulkTarget').innerHTML = createOptions(appData.formats.filter(f => isEnabled(f) && f.usage !== 'input'));
+            if (document.getElementById('bulkTarget')) {
+                document.getElementById('bulkTarget').innerHTML = `<option value="">-- Select Target Format --</option>` + createOptions(appData.formats.filter(f => isEnabled(f) && f.usage !== 'input'));
+            }
 
             document.getElementById('globalModel').innerHTML = createOptions(appData.models);
             document.getElementById('globalPersona').innerHTML = createOptions(appData.personas);
 
-            if (bulkPromptSelect) bulkPromptSelect.innerHTML = `<option value="">-- Select Prompt --</option>` + appData.prompts.map(p => `<option value="${p.desc}">${p.key}</option>`).join('');
+            if (bulkPromptSelect) bulkPromptSelect.innerHTML = `<option value="">-- Select Settings Profile --</option>` + appData.prompts.map(p => `<option value="${p.id}">${p.key}</option>`).join('');
             handleMatrixChange();
         }
 
@@ -1564,7 +1712,6 @@
             const key = prompt("Enter a Name for this Settings Profile:");
             if (!key) return;
             const desc = document.getElementById('aiInstructions').value;
-            if (!desc) return alert("Instructions area is empty!");
 
             const fullSettings = {
                 aiInstructions: desc,
@@ -1578,7 +1725,7 @@
                     const spans = li.querySelectorAll('span');
                     return spans.length > 0 ? spans[0].innerText : '';
                 }).filter(t => t),
-                globalInput: document.getElementById('globalInput').value,
+                globalInput: document.getElementById('globalInput') ? document.getElementById('globalInput').value : '',
                 globalTarget: document.getElementById('globalTarget').value
             };
 
@@ -1708,13 +1855,12 @@
                 if (res.status !== 200) {
                     alert("Error: " + result.error);
                 } else {
-                    if (target === 'Review only') document.getElementById('htmlOutput').innerHTML = result.output_text;
-                    else document.getElementById('codeOutput').innerText = result.output_text;
                     aiNotesData = result.ai_notes || "No notes generated.";
+                    if (target === 'Review only') document.getElementById('htmlOutput').innerHTML = aiNotesData;
+                    else document.getElementById('codeOutput').innerText = aiNotesData;
 
                     if (delivery === 'local') {
-                        // Auto-trigger download
-                        const content = document.getElementById('codeOutput').innerText;
+                        const content = result.output_text || '';
                         const blob = new Blob([content], { type: 'text/plain' });
                         const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
                         a.download = 'Output_' + Date.now() + '.txt'; a.click();
@@ -1728,24 +1874,42 @@
         }
 
         function downloadOutput() {
-            const delivery = document.getElementById('outputDelivery').value;
-            if (delivery === 'server') return alert("Change delivery to \"Display only\" or \"Local Browser Download\" to download.");
-            const content = document.getElementById('globalTarget').value === 'Review only' ? document.getElementById('htmlOutput').innerHTML : document.getElementById('codeOutput').innerText;
+            // Download the AI Notes content
+            const content = aiNotesData || 'No notes generated.';
             const blob = new Blob([content], { type: 'text/plain' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = "Output_" + Date.now() + ".txt";
+            a.download = 'AI_Notes_' + Date.now() + '.txt';
+            a.click();
+        }
+
+        function downloadGeneratedOutput() {
+            const isReview = document.getElementById('globalTarget').value === 'Review only';
+            const content = isReview
+                ? document.getElementById('htmlOutput').innerText
+                : document.getElementById('codeOutput').innerText;
+            if (!content || content === 'Awaiting processing...') return alert('No output to download yet.');
+            const blob = new Blob([content], { type: 'text/plain' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'Generated_Output_' + Date.now() + '.txt';
             a.click();
         }
 
         // --- BULK PROCESSOR ---
         let bulkQueue = [];
+        let bulkFileMap = {}; // stores actual File objects by queue id
         let isBulkRunning = false;
         let isBulkPaused = false;
+        loadBulkQueue();
 
         function handleBulkUploadLocal(event) {
-            Array.from(event.target.files).forEach(f => addToQueue(f.name, "Local"));
+            Array.from(event.target.files).forEach(f => addToQueue(f.name, "Local", f));
             event.target.value = '';
+        }
+        function handleBulkDrop(event) {
+            const files = event.dataTransfer.files;
+            if (files.length) Array.from(files).forEach(f => addToQueue(f.name, "Local", f));
         }
         function addBulkFromServer() {
             const path = prompt("Enter Server Path:");
@@ -1755,14 +1919,28 @@
             const url = prompt("Enter URL:");
             if (url) addToQueue(url, "URL");
         }
-        function addToQueue(name, type) {
-            const promptName = document.getElementById('bulkPromptSelect').options[document.getElementById('bulkPromptSelect').selectedIndex].text || "None";
-            bulkQueue.push({
+        function addToQueue(name, type, file = null) {
+            const promptName = document.getElementById('bulkPromptSelect').options[document.getElementById('bulkPromptSelect').selectedIndex]?.text || "None";
+            const targetFormat = document.getElementById('bulkTarget').value || "None";
+            const entry = {
                 id: "REF" + Math.floor(Math.random() * 100000),
-                name: name, type: type, prompt: promptName, status: 'Queued',
+                name: name, type: type, prompt: promptName, targetFormat: targetFormat, status: 'Queued',
                 uploadTime: new Date().toLocaleTimeString(), compTime: '-', elapsed: '-'
-            });
+            };
+            if (file) bulkFileMap[entry.id] = file;
+            bulkQueue.push(entry);
+            saveBulkQueue();
             renderBulkTable();
+        }
+
+        function saveBulkQueue() {
+            try { sessionStorage.setItem('bulkQueue', JSON.stringify(bulkQueue)); } catch(e) {}
+        }
+        function loadBulkQueue() {
+            try {
+                const saved = sessionStorage.getItem('bulkQueue');
+                if (saved) bulkQueue = JSON.parse(saved);
+            } catch(e) {}
         }
 
         function renderBulkTable() {
@@ -1777,17 +1955,26 @@
                 if (f.status === 'Processing') badge = "badge-issues";
                 if (f.status === 'Paused') badge = "badge-paused";
 
-                let actionsHtml = `<span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="bulkQueue=bulkQueue.filter(x=>x.id!=='${f.id}');renderBulkTable();">delete</span>`;
+                let actionsHtml = "";
                 if (f.status === 'Queued' || f.status === 'Processing') {
                     actionsHtml = `
                         <span class="material-symbols-outlined" style="cursor:pointer; color:#fbbc04;" onclick="pauseTask('${f.id}')" title="Pause">pause</span>
                         <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="cancelTask('${f.id}')" title="Cancel">cancel</span>
-                        ${actionsHtml}
+                    `;
+                } else if (f.status === 'Paused') {
+                    actionsHtml = `
+                        <span class="material-symbols-outlined" style="cursor:pointer; color:#34a853;" onclick="resumeTask('${f.id}')" title="Resume">play_arrow</span>
+                        <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="cancelTask('${f.id}')" title="Cancel">cancel</span>
+                    `;
+                } else if (f.status === 'Error') {
+                    actionsHtml = `
+                        <span class="material-symbols-outlined" style="cursor:pointer; color:#ea4335;" onclick="showErrorDetails('${f.id}')" title="Error Details">info</span>
                     `;
                 }
 
                 return `<tr>
                     <td>${f.id}</td><td>${f.name}</td><td>${f.prompt}</td>
+                    <td>${escapeHtml(f.targetFormat || '-')}</td>
                     <td><span class="badge ${badge}">${f.status}</span></td>
                     <td>${f.elapsed}</td>
                     <td><div style="display:flex; gap:8px;">${actionsHtml}</div></td>
@@ -1799,7 +1986,88 @@
             const hasInProgress = bulkQueue.some(f => f.status === 'Processing' || f.status === 'Queued');
 
             document.getElementById('btnBulkClear').disabled = !hasCompleted && bulkQueue.length === 0;
-            document.getElementById('btnBulkPause').disabled = !hasInProgress;
+            const btnBulkPause = document.getElementById('btnBulkPause');
+            if (btnBulkPause) btnBulkPause.disabled = !hasInProgress;
+        }
+
+        let currentErrorMsg = "";
+        function showErrorDetails(id) {
+            const task = bulkQueue.find(f => f.id === id);
+            if (task) {
+                currentErrorMsg = task.errorMsg || "Unknown error occurred.";
+                document.getElementById('errorDetailsContent').innerText = currentErrorMsg;
+                document.getElementById('errorDetailsModal').style.display = 'flex';
+            }
+        }
+        function copyErrorToClipboard() {
+            navigator.clipboard.writeText(currentErrorMsg)
+                .then(() => alert("Error message copied to clipboard!"))
+                .catch(err => alert("Failed to copy: " + err));
+        }
+
+        function resumeTask(id) {
+            const task = bulkQueue.find(f => f.id === id);
+            if (task && task.status === 'Paused') {
+                task.status = 'Queued';
+                saveBulkQueue();
+                renderBulkTable();
+                if (!isBulkRunning) {
+                    startBulkProcess();
+                }
+            }
+        }
+
+        function handleBulkSettingsChange(id) {
+            const bulkTargetSelect = document.getElementById('bulkTarget');
+            const bulkDeliverySelect = document.getElementById('bulkDeliveryType');
+            const bulkServerFolderInput = document.getElementById('bulkServerFolder');
+            
+            // Both fields remain fully editable by the user
+            bulkTargetSelect.disabled = false;
+            bulkDeliverySelect.disabled = false;
+            
+            if (!id) {
+                // If Saved Settings is not specified, clear fields to require explicit selection
+                bulkTargetSelect.value = '';
+                bulkDeliverySelect.value = '';
+                bulkServerFolderInput.style.display = 'none';
+                bulkServerFolderInput.value = '';
+                return;
+            }
+            
+            const p = appData.prompts.find(x => String(x.id) === String(id));
+            if (!p || !p.settings) {
+                bulkTargetSelect.value = '';
+                bulkDeliverySelect.value = '';
+                bulkServerFolderInput.style.display = 'none';
+                bulkServerFolderInput.value = '';
+                return;
+            }
+            
+            // Default Target Format to Saved Settings value if present
+            if (p.settings.globalTarget) {
+                bulkTargetSelect.value = p.settings.globalTarget;
+            } else {
+                // If the selected Saved Settings do not specify a target format, it becomes mandatory (blanked to force selection)
+                bulkTargetSelect.value = '';
+            }
+            
+            // Default Delivery to Saved Settings value if present, else default to 'zip' (Local Zipped Download)
+            if (p.settings.outputDelivery) {
+                const delivery = p.settings.outputDelivery === 'server' ? 'server' : 'zip';
+                bulkDeliverySelect.value = delivery;
+                bulkServerFolderInput.style.display = delivery === 'server' ? 'block' : 'none';
+                if (p.settings.serverOutPath) {
+                    bulkServerFolderInput.value = p.settings.serverOutPath;
+                } else {
+                    bulkServerFolderInput.value = '';
+                }
+            } else {
+                // If the Saved Settings do not contain a value, Delivery is defaulted to Local Zipped Download
+                bulkDeliverySelect.value = 'zip';
+                bulkServerFolderInput.style.display = 'none';
+                bulkServerFolderInput.value = '';
+            }
         }
 
         function clearBulk(type) {
@@ -1827,17 +2095,58 @@
         }
 
         async function startBulkProcess() {
-            if (bulkQueue.length === 0) return;
+            if (bulkQueue.length === 0) return alert('No files in queue.');
+            const pendingItems = bulkQueue.filter(f => f.status === 'Queued');
+            if (pendingItems.length === 0) return alert('No queued items to process.');
+
+            const promptSelect = document.getElementById('bulkPromptSelect');
+            const targetFormat = document.getElementById('bulkTarget').value;
+            const deliveryType = document.getElementById('bulkDeliveryType').value;
+            const serverFolder = document.getElementById('bulkServerFolder').value;
+
+            // VALIDATION: enforce dynamic rules based on whether Saved Settings is specified or not
+            const savedSettingsId = promptSelect.value;
+            if (!savedSettingsId) {
+                // If Saved Settings is not specified, then Target Format and Delivery fields are mandatory
+                if (!targetFormat) {
+                    return alert('Target Format is a mandatory field when Saved Settings is not specified.');
+                }
+                if (!deliveryType) {
+                    return alert('Delivery is a mandatory field when Saved Settings is not specified.');
+                }
+            } else {
+                // If a Saved Settings is selected, check if it had empty values.
+                const p = appData.prompts.find(x => String(x.id) === String(savedSettingsId));
+                const hasSavedTarget = p && p.settings && p.settings.globalTarget;
+                const hasSavedDelivery = p && p.settings && p.settings.outputDelivery;
+
+                if (!hasSavedTarget || !hasSavedDelivery) {
+                    // Target Format becomes mandatory, Delivery was defaulted to zip but cannot be empty
+                    if (!targetFormat) {
+                        return alert('Target Format is a mandatory field because the selected Saved Settings profile does not specify a target format.');
+                    }
+                }
+                if (!deliveryType) {
+                    return alert('Delivery is a mandatory field.');
+                }
+            }
+
             isBulkRunning = true; isBulkPaused = false;
             document.getElementById('bulkStartBtn').style.display = 'none';
             document.getElementById('bulkPauseBtn').style.display = 'flex';
             document.getElementById('bulkStopBtn').style.display = 'flex';
 
-            const targetFormat = document.getElementById('bulkTarget').value;
+            const model = document.getElementById('globalModel').value;
+            const persona = document.getElementById('globalPersona').value;
+            const enableDlp = document.getElementById('dlpCheckbox').checked;
+
+            // Get AI instructions from the selected saved prompt
+            const selectedPrompt = appData.prompts.find(p => String(p.id) === String(promptSelect.value));
+            const instructions = selectedPrompt ? selectedPrompt.desc : '';
 
             for (let i = 0; i < bulkQueue.length; i++) {
                 if (!isBulkRunning) break;
-                if (isBulkPaused) { await new Promise(r => setTimeout(r, 1000)); i--; continue; }
+                while (isBulkPaused) { await new Promise(r => setTimeout(r, 500)); }
 
                 let task = bulkQueue[i];
                 if (task.status !== 'Queued') continue;
@@ -1846,24 +2155,116 @@
                 const startTime = Date.now();
                 renderBulkTable();
 
-                let hasError = task.name.endsWith('.docx') && targetFormat.includes('Java');
-                await new Promise(r => setTimeout(r, 1500)); // Simulate work
+                try {
+                    let code = '';
+                    // If we have the actual File object, read it
+                    const fileObj = bulkFileMap[task.id];
+                    if (fileObj) {
+                        code = await new Promise((resolve, reject) => {
+                            const reader = new FileReader();
+                            reader.onload = e => resolve(e.target.result);
+                            reader.onerror = reject;
+                            reader.readAsText(fileObj);
+                        });
+                    } else if (task.type === 'Server') {
+                        // For server files, send path to backend and let it read
+                        code = `[SERVER_FILE:${task.name}]`;
+                    } else {
+                        code = task.name; // URL or fallback
+                    }
 
-                task.compTime = new Date().toLocaleTimeString();
-                task.elapsed = ((Date.now() - startTime) / 1000).toFixed(1) + "s";
-                task.status = hasError ? 'Error' : (Math.random() > 0.8 ? 'Issues' : 'Done');
+                    const outputPath = deliveryType === 'server' && serverFolder
+                        ? serverFolder.replace(/\/$/, '') + '/' + task.name + '_output.txt'
+                        : '';
+
+                    const payload = {
+                        username: currentUsername,
+                        code: code,
+                        action: task.targetFormat || targetFormat,
+                        instructions: instructions,
+                        model: model,
+                        persona: persona,
+                        enableDlp: enableDlp,
+                        output_file_path: outputPath,
+                        template_content: '',
+                        source_references: []
+                    };
+
+                    const res = await fetch('/api/convert', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const result = await res.json();
+
+                    task.compTime = new Date().toLocaleTimeString();
+                    task.elapsed = ((Date.now() - startTime) / 1000).toFixed(1) + 's';
+
+                    if (!res.ok || result.error) {
+                        task.status = 'Error';
+                        task.errorMsg = result.error || 'API error';
+                    } else {
+                        task.status = 'Done';
+                        // Auto-download if local delivery
+                        if (deliveryType === 'zip' && result.output_text) {
+                            const blob = new Blob([result.output_text], { type: 'text/plain' });
+                            const a = document.createElement('a');
+                            a.href = URL.createObjectURL(blob);
+                            a.download = task.name + '_output.txt';
+                            a.click();
+                        }
+                    }
+                } catch(e) {
+                    task.status = 'Error';
+                    task.compTime = new Date().toLocaleTimeString();
+                    task.elapsed = ((Date.now() - startTime) / 1000).toFixed(1) + 's';
+                    task.errorMsg = e.toString();
+                }
+
+                saveBulkQueue();
                 renderBulkTable();
             }
 
             document.getElementById('bulkStartBtn').style.display = 'flex';
-            document.getElementById('bulkPauseBtn').style.display = 'none';
-            document.getElementById('bulkStopBtn').style.display = 'none';
             isBulkRunning = false;
             updateDiskSpace();
         }
 
         function pauseBulkProcess() { isBulkPaused = !isBulkPaused; }
-        function stopBulkProcess() { isBulkRunning = false; renderBulkTable(); }
+        function stopBulkProcess() { isBulkRunning = false; bulkQueue.forEach(f => { if (f.status === 'Processing') f.status = 'Queued'; }); saveBulkQueue(); renderBulkTable(); }
+
+        function showSupportedTypes() {
+            const types = appData.formats
+                .filter(f => f.enabled && (f.usage === 'input' || f.usage === 'both'))
+                .map(f => {
+                    const ext = f.filename_regex ? f.filename_regex : '';
+                    return `<tr><td style="font-weight:bold;">${escapeHtml(f.name)}</td><td style="font-size:12px; color:#444;">${escapeHtml(ext)}</td><td style="font-size:12px; color:#74777f;">${escapeHtml(f.description || '')}</td></tr>`;
+                }).join('');
+            const html = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                    <h3 style="margin:0;">Supported File Types</h3>
+                    <span class="material-symbols-outlined" style="cursor:pointer;" onclick="document.getElementById('fileTypesModal').style.display='none'">close</span>
+                </div>
+                <p style="font-size:12px; color:#555; margin:0 0 12px 0;">These are the input artefact types configured in the system:</p>
+                <div style="overflow-y:auto; max-height:340px;">
+                <table><thead><tr><th>Type Name</th><th>File Pattern</th><th>Description</th></tr></thead><tbody>
+                ${types || '<tr><td colspan="3" style="text-align:center; color:#74777f;">No input types configured.</td></tr>'}
+                </tbody></table></div>
+                <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+                    <button class="btn-primary" style="width:auto;" onclick="document.getElementById('fileTypesModal').style.display='none'">Close</button>
+                </div>`;
+            let modal = document.getElementById('fileTypesModal');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'fileTypesModal';
+                modal.className = 'modal-overlay';
+                modal.innerHTML = `<div class="modal" style="width:560px;">${html}</div>`;
+                document.body.appendChild(modal);
+            } else {
+                modal.querySelector('.modal').innerHTML = html;
+            }
+            modal.style.display = 'flex';
+        }
 
         // --- SERVER EXPLORER ---
         async function loadExplorer(path) {
@@ -1954,14 +2355,47 @@
                 const res = await fetch('/api/users');
                 const users = await res.json();
                 
+                // Apply sorting
+                const sort = activeSorts.users;
+                if (sort.col) {
+                    users.sort((a, b) => {
+                        let valA = sort.col === 'is_enabled' ? (a.is_enabled !== false) : (a[sort.col] || '');
+                        let valB = sort.col === 'is_enabled' ? (b.is_enabled !== false) : (b[sort.col] || '');
+                        
+                        if (typeof valA === 'string') {
+                            return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                        } else {
+                            return sort.dir === 'asc' ? valA - valB : valB - valA;
+                        }
+                    });
+                }
+
                 let html = `
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
                         <h3 style="margin: 0;">User Access & RBAC</h3>
-                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openUserModal()">+ Add User</button>
+                        <div style="display: flex; gap: 10px; align-items: center;">
+                            <input type="text" id="searchUsersInput" placeholder="Search users..." class="text-input" 
+                                   style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                                   oninput="filterTableRows('searchUsersInput', 'usersTableBody')" />
+                            <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openUserModal()">+ Add User</button>
+                        </div>
                     </div>
-                    <table style="width: 100%; text-align: left;">
-                        <thead><tr><th>Username</th><th>Enabled</th><th>Created</th><th>Last Login</th><th>Password Changed</th><th>Roles</th><th>Actions</th></tr></thead>
-                        <tbody>
+                    <div style="overflow-x: auto;">
+                        <table style="width: 100%; text-align: left;">
+                            <thead>
+                                <tr>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'username')">Username${renderSortArrow('users', 'username')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'fullname')">Full Name${renderSortArrow('users', 'fullname')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'email')">Email${renderSortArrow('users', 'email')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'is_enabled')">Enabled${renderSortArrow('users', 'is_enabled')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'created_at')">Created${renderSortArrow('users', 'created_at')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'last_login_at')">Last Login${renderSortArrow('users', 'last_login_at')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'password_changed_at')">Password Changed${renderSortArrow('users', 'password_changed_at')}</th>
+                                    <th>Roles</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="usersTableBody">
                 `;
                 
                 users.forEach(u => {
@@ -1973,33 +2407,60 @@
                     html += `
                         <tr>
                             <td><b>${escapeHtml(u.username)}</b></td>
-                            <td>${u.is_enabled !== false ? '<span style="color:green;">Yes</span>' : '<span style="color:red;">No</span>'}</td>
+                            <td>${escapeHtml(u.fullname || '-')}</td>
+                            <td>${escapeHtml(u.email || '-')}</td>
+                            <td>${u.is_enabled !== false ? '<span style="color:green; font-weight:bold;">Yes</span>' : '<span style="color:red; font-weight:bold;">No</span>'}</td>
                             <td>${new Date(u.created_at).toLocaleString()}</td>
                             <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'}</td>
                             <td>${new Date(u.password_changed_at).toLocaleString()}</td>
                             <td>${roleNames}</td>
-                            <td>
+                            <td style="white-space: nowrap;">
                                 <button class="btn-sm" style="background:#eef1f6;" onclick='openUserModal(${JSON.stringify(u)})'>Edit</button>
                                 ${u.username !== 'admin' ? `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteUser(${u.id})">Delete</button>` : ''}
                             </td>
                         </tr>
                     `;
                 });
-                container.innerHTML = html + `</tbody></table>`;
+                container.innerHTML = html + `</tbody></table></div>`;
             } catch (e) {
                 container.innerHTML = `<h3>User Management</h3><div class="badge badge-error">Failed to load users.</div>`;
             }
         }
 
         function renderRoles(container) {
+            // Apply sorting
+            const sort = activeSorts.roles;
+            if (sort.col) {
+                rolesList.sort((a, b) => {
+                    let valA = a[sort.col] || '';
+                    let valB = b[sort.col] || '';
+                    if (typeof valA === 'string') {
+                        return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    } else {
+                        return sort.dir === 'asc' ? valA - valB : valB - valA;
+                    }
+                });
+            }
+
             let html = `
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
                     <h3 style="margin: 0;">Role Management</h3>
-                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openRoleModal()">+ Add Role</button>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="text" id="searchRolesInput" placeholder="Search roles..." class="text-input" 
+                               style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                               oninput="filterTableRows('searchRolesInput', 'rolesTableBody')" />
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openRoleModal()">+ Add Role</button>
+                    </div>
                 </div>
                 <table>
-                    <thead><tr><th>Role Name</th><th>Features</th><th>Actions</th></tr></thead>
-                    <tbody>
+                    <thead>
+                        <tr>
+                            <th style="cursor:pointer;" onclick="toggleSort('roles', 'name')">Role Name${renderSortArrow('roles', 'name')}</th>
+                            <th>Features</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rolesTableBody">
             `;
             
             rolesList.forEach(r => {
@@ -2012,7 +2473,7 @@
                     <tr>
                         <td><b>${escapeHtml(r.name)}</b></td>
                         <td>${featNames}</td>
-                        <td>
+                        <td style="white-space: nowrap;">
                             <button class="btn-sm" style="background:#eef1f6;" onclick='openRoleModal(${JSON.stringify(r)})'>Edit</button>
                             ${['Admin','Developer','Analyst'].includes(r.name) ? '' : `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteRole(${r.id})">Delete</button>`}
                         </td>
@@ -2025,6 +2486,8 @@
             document.getElementById('userModalTitle').innerText = user ? "Edit User" : "Add User";
             document.getElementById('editUserId').value = user ? user.id : '';
             document.getElementById('editUsername').value = user ? user.username : '';
+            document.getElementById('editUserFullname').value = user ? (user.fullname || '') : '';
+            document.getElementById('editUserEmail').value = user ? (user.email || '') : '';
             document.getElementById('editPassword').value = '';
             document.getElementById('editUserEnabled').checked = user ? user.is_enabled !== false : true;
             document.getElementById('editUsername').disabled = !!user; // cannot change username easily
@@ -2040,8 +2503,18 @@
 
         async function saveUser() {
             const id = document.getElementById('editUserId').value;
+            const fullname = document.getElementById('editUserFullname').value.trim();
+            const email = document.getElementById('editUserEmail').value.trim();
+            
+            if (!fullname || !email) {
+                alert("Full Name and Email Address are mandatory.");
+                return;
+            }
+
             const payload = {
                 username: document.getElementById('editUsername').value.trim(),
+                fullname: fullname,
+                email: email,
                 password: document.getElementById('editPassword').value,
                 is_enabled: document.getElementById('editUserEnabled').checked,
                 roles: Array.from(document.querySelectorAll('#editRolesCheckboxes input:checked')).map(el => parseInt(el.value))
@@ -2118,22 +2591,278 @@
             }
         }
 
+        let activeFilters = {
+            users: '',
+            roles: '',
+            formats: '',
+            models: '',
+            personas: '',
+            dlp_patterns: ''
+        };
+
+        let activeSorts = {
+            users: { col: '', dir: '' },
+            roles: { col: '', dir: '' },
+            formats: { col: '', dir: '' },
+            models: { col: '', dir: '' },
+            personas: { col: '', dir: '' },
+            dlp_patterns: { col: '', dir: '' }
+        };
+        
+        function renderSortArrow(context, colKey) {
+            const sort = activeSorts[context];
+            if (sort.col === colKey) {
+                return sort.dir === 'asc' ? ' ▲' : ' ▼';
+            }
+            return ' ↕';
+        }
+        
+        function toggleSort(context, colKey) {
+            const sort = activeSorts[context];
+            if (sort.col === colKey) {
+                sort.dir = sort.dir === 'asc' ? 'desc' : 'asc';
+            } else {
+                sort.col = colKey;
+                sort.dir = 'asc';
+            }
+            const container = document.getElementById('adminContentArea');
+            if (context === 'users') loadAndRenderUsers(container);
+            else if (context === 'roles') renderRoles(container);
+            else if (context === 'formats') renderFormatsAdminTable(container);
+            else if (context === 'models') renderGenericAdminTable(container, 'model', modelsList);
+            else if (context === 'personas') renderGenericAdminTable(container, 'persona', personasList);
+            else if (context === 'dlp_patterns') renderDlpAdminTable(container);
+        }
+
+        function filterTableRows(inputId, tableBodyId) {
+            const query = document.getElementById(inputId).value.toLowerCase();
+            const rows = document.querySelectorAll(`#${tableBodyId} tr`);
+            rows.forEach(row => {
+                const text = row.innerText.toLowerCase();
+                row.style.display = text.includes(query) ? '' : 'none';
+            });
+        }
+
+        function renderAdminSidebar() {
+            const sidebar = document.getElementById('adminSidebar');
+            if (!sidebar) return;
+            sidebar.innerHTML = '';
+            
+            const features = authDataFeatures || [];
+            const isAdmin = currentUserRoles.includes('Admin');
+            
+            const tabs = [
+                ['users', 'User Management', 'User Management'],
+                ['roles', 'Role Management', 'Role Management'],
+                ['formats', 'Artefact Types', 'Artefact Types'],
+                ['personas', 'Personas', 'Personas'],
+                ['models', 'AI Models', 'AI Models'],
+                ['dlp_patterns', 'DLP Patterns', 'DLP Patterns'],
+                ['settings', 'Settings', 'Settings'],
+                ['audit', 'Audit Logs', 'Audit Logs'],
+                ['preferences', 'My Preferences', null]
+            ];
+            
+            let firstTab = null;
+            let currentTabStillExists = false;
+            
+            tabs.forEach(tab => {
+                const [context, label, reqFeature] = tab;
+                const hasAccess = !reqFeature || features.includes(reqFeature) || isAdmin;
+                if (hasAccess) {
+                    const activeClass = currentAdminContext === context ? 'active' : '';
+                    const styleBg = currentAdminContext === context ? 'background:var(--md-sys-color-primary-container); border-color:var(--md-sys-color-primary);' : 'background:white; border-color:#e0e2ec;';
+                    sidebar.innerHTML += `
+                        <div class="nav-item admin-tab ${activeClass}" onclick="loadAdminTab('${context}', this)"
+                            style="align-items: flex-start; padding: 12px 16px; border-radius: 8px; border: 1px solid; width: 100%; box-sizing: border-box; cursor: pointer; ${styleBg}">
+                            ${label}
+                        </div>
+                    `;
+                    if (!firstTab) firstTab = context;
+                    if (currentAdminContext === context) currentTabStillExists = true;
+                }
+            });
+            
+            if (!currentTabStillExists && firstTab) {
+                loadAdminTab(firstTab, null);
+            }
+        }
+
+        function togglePasswordVisibility(inputId, show) {
+            const input = document.getElementById(inputId);
+            if (input) {
+                input.type = show ? 'text' : 'password';
+            }
+        }
+
+        async function renderUserPreferences(container) {
+            container.innerHTML = `<h3>My Preferences</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading preferences...</div>`;
+            try {
+                const res = await fetch('/api/user/preferences');
+                const prefs = await res.json();
+                
+                const selectLeft = prefs.control_panel_position === 'left' ? 'selected' : '';
+                const selectRight = prefs.control_panel_position === 'right' ? 'selected' : '';
+                
+                container.innerHTML = `
+                    <h3 style="margin: 0 0 16px 0;">My Preferences</h3>
+                    <div class="settings-card" style="display:flex; flex-direction:column; gap:16px;">
+                        <h4 style="margin:0; color:var(--md-sys-color-primary);">Profile Settings</h4>
+                        
+                        <div style="display:flex; flex-direction:column; gap:6px; max-width:400px;">
+                            <label style="font-size:12px; font-weight:bold;">Full Name <span style="color:red;">*</span></label>
+                            <input type="text" id="prefFullname" class="text-input" value="${escapeHtml(prefs.fullname)}" placeholder="Enter your full name...">
+                        </div>
+                        
+                        <div style="display:flex; flex-direction:column; gap:6px; max-width:400px;">
+                            <label style="font-size:12px; font-weight:bold;">Email Address <span style="color:red;">*</span></label>
+                            <input type="email" id="prefEmail" class="text-input" value="${escapeHtml(prefs.email)}" placeholder="Enter your email address...">
+                        </div>
+                        
+                        <div style="display:flex; flex-direction:column; gap:6px; max-width:400px;">
+                            <label style="font-size:12px; font-weight:bold;">Control Panel Side</label>
+                            <select id="prefControlPanelSide" class="dropdown">
+                                <option value="right" ${selectRight}>Right Side (Default)</option>
+                                <option value="left" ${selectLeft}>Left Side</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="settings-card" style="display:flex; flex-direction:column; gap:16px;">
+                        <h4 style="margin:0; color:var(--md-sys-color-primary);">Security & Password Change</h4>
+                        <p style="margin:0; font-size:12px; color:#555;">Fill these fields only if you want to change your password.</p>
+                        
+                        <div style="display:flex; flex-direction:column; gap:6px; max-width:400px;">
+                            <label style="font-size:12px; font-weight:bold;">Current Password</label>
+                            <div style="position:relative; display:flex; align-items:center;">
+                                <input type="password" id="prefCurrentPassword" class="text-input" style="width:100%; padding-right:40px;" placeholder="Enter current password...">
+                                <span class="material-symbols-outlined eye-toggle" 
+                                      style="position:absolute; right:10px; cursor:pointer; color:#74777f; user-select:none;"
+                                      onmousedown="togglePasswordVisibility('prefCurrentPassword', true)"
+                                      onmouseup="togglePasswordVisibility('prefCurrentPassword', false)"
+                                      onmouseleave="togglePasswordVisibility('prefCurrentPassword', false)"
+                                      ontouchstart="togglePasswordVisibility('prefCurrentPassword', true)"
+                                      ontouchend="togglePasswordVisibility('prefCurrentPassword', false)">visibility</span>
+                            </div>
+                        </div>
+                        
+                        <div style="display:flex; flex-direction:column; gap:6px; max-width:400px;">
+                            <label style="font-size:12px; font-weight:bold;">New Password</label>
+                            <div style="position:relative; display:flex; align-items:center;">
+                                <input type="password" id="prefNewPassword" class="text-input" style="width:100%; padding-right:40px;" placeholder="Leave blank to keep current (min 8 chars, 1 upper, 1 lower, 1 symbol)">
+                                <span class="material-symbols-outlined eye-toggle" 
+                                      style="position:absolute; right:10px; cursor:pointer; color:#74777f; user-select:none;"
+                                      onmousedown="togglePasswordVisibility('prefNewPassword', true)"
+                                      onmouseup="togglePasswordVisibility('prefNewPassword', false)"
+                                      onmouseleave="togglePasswordVisibility('prefNewPassword', false)"
+                                      ontouchstart="togglePasswordVisibility('prefNewPassword', true)"
+                                      ontouchend="togglePasswordVisibility('prefNewPassword', false)">visibility</span>
+                            </div>
+                        </div>
+                        
+                        <div style="display:flex; flex-direction:column; gap:6px; max-width:400px;">
+                            <label style="font-size:12px; font-weight:bold;">Confirm New Password</label>
+                            <div style="position:relative; display:flex; align-items:center;">
+                                <input type="password" id="prefConfirmPassword" class="text-input" style="width:100%; padding-right:40px;" placeholder="Confirm new password...">
+                                <span class="material-symbols-outlined eye-toggle" 
+                                      style="position:absolute; right:10px; cursor:pointer; color:#74777f; user-select:none;"
+                                      onmousedown="togglePasswordVisibility('prefConfirmPassword', true)"
+                                      onmouseup="togglePasswordVisibility('prefConfirmPassword', false)"
+                                      onmouseleave="togglePasswordVisibility('prefConfirmPassword', false)"
+                                      ontouchstart="togglePasswordVisibility('prefConfirmPassword', true)"
+                                      ontouchend="togglePasswordVisibility('prefConfirmPassword', false)">visibility</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button class="btn-primary" style="max-width:200px; margin-top: 10px;" onclick="saveUserPreferences()">Save Preferences</button>
+                `;
+            } catch (e) {
+                container.innerHTML = `<span class="badge badge-error">Failed to load preferences form.</span>`;
+            }
+        }
+
+        async function saveUserPreferences() {
+            const fullname = document.getElementById('prefFullname').value.trim();
+            const email = document.getElementById('prefEmail').value.trim();
+            const position = document.getElementById('prefControlPanelSide').value;
+            
+            const currentPassword = document.getElementById('prefCurrentPassword').value;
+            const newPassword = document.getElementById('prefNewPassword').value;
+            const confirmPassword = document.getElementById('prefConfirmPassword').value;
+            
+            if (!fullname || !email) {
+                alert("Full Name and Email Address are mandatory.");
+                return;
+            }
+            
+            const payload = {
+                fullname,
+                email,
+                control_panel_position: position
+            };
+            
+            if (newPassword) {
+                if (!currentPassword) {
+                    alert("Please enter your Current Password to update your password.");
+                    return;
+                }
+                if (newPassword !== confirmPassword) {
+                    alert("New Password and Confirm New Password do not match.");
+                    return;
+                }
+                payload.current_password = currentPassword;
+                payload.new_password = newPassword;
+            }
+            
+            try {
+                const res = await fetch('/api/user/preferences', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    alert(data.message || "Preferences updated successfully!");
+                    
+                    const authRes = await fetch('/api/check_auth');
+                    if (authRes.ok) {
+                        const authData = await authRes.json();
+                        currentUsername = authData.username;
+                        currentUserRoles = authData.roles || [];
+                        authDataFeatures = authData.features || [];
+                        
+                        document.getElementById('userFullnameText').innerText = authData.fullname || authData.username;
+                        
+                        const rightCol = document.getElementById('rightCol');
+                        if (authData.control_panel_position === 'left') {
+                            rightCol.style.order = '-1';
+                            rightCol.style.borderLeft = 'none';
+                            rightCol.style.borderRight = '1px solid #e0e2ec';
+                        } else {
+                            rightCol.style.order = '0';
+                            rightCol.style.borderLeft = '1px solid #e0e2ec';
+                            rightCol.style.borderRight = 'none';
+                        }
+                    }
+                    renderUserPreferences(document.getElementById('adminContentArea'));
+                } else {
+                    alert("Error: " + data.error);
+                }
+            } catch(e) {
+                alert("Network error.");
+            }
+        }
+
         async function loadAdminTab(context, element) {
             currentAdminContext = context;
 
-            document.querySelectorAll('.admin-tab').forEach(e => {
-                e.classList.remove('active');
-                e.style.background = 'white';
-                e.style.borderColor = '#e0e2ec';
-            });
-            if (element) {
-                element.classList.add('active');
-                element.style.background = 'var(--md-sys-color-primary-container)';
-                element.style.borderColor = 'var(--md-sys-color-primary)';
-            }
+            // Re-render admin sidebar dynamically so the clicked tab styling updates
+            renderAdminSidebar();
 
             const container = document.getElementById('adminContentArea');
 
+            if (context === 'preferences') { return renderUserPreferences(container); }
             if (context === 'audit') { return renderAuditLogs(container); }
             if (context === 'settings') { return renderSettings(container); }
             if (context === 'users') { return loadAndRenderUsers(container); }
@@ -2165,29 +2894,47 @@
         }
 
         function renderFormatsAdminTable(container) {
+            // Apply sorting
+            const sort = activeSorts.formats;
+            if (sort.col) {
+                formatsList.sort((a, b) => {
+                    let valA = sort.col === 'enabled' ? (a.enabled !== false) : (a[sort.col] || '');
+                    let valB = sort.col === 'enabled' ? (b.enabled !== false) : (b[sort.col] || '');
+                    if (typeof valA === 'string') {
+                        return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    } else {
+                        return sort.dir === 'asc' ? valA - valB : valB - valA;
+                    }
+                });
+            }
+
             let html = `
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px; flex-wrap:wrap; gap:12px;">
                     <h3 style="margin:0;">Manage Artefact Types</h3>
-                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openFormatModal()">+ Add New Format</button>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="text" id="searchFormatsInput" placeholder="Search formats..." class="text-input" 
+                               style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                               oninput="filterTableRows('searchFormatsInput', 'formatsTableBody')" />
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openFormatModal()">+ Add New Format</button>
+                    </div>
                 </div>
                 <div style="overflow-x: auto;">
                     <table>
                         <thead>
                             <tr>
-                                <th>Name</th>
-                                <th>Type</th>
-                                <th>Usage</th>
-                                <th>Filename Regex</th>
-                                <th>Content Regex</th>
-                                <th>Description</th>
-                                <th>Status</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'name')">Name${renderSortArrow('formats', 'name')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'type')">Type${renderSortArrow('formats', 'type')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'filename_regex')">Filename Regex${renderSortArrow('formats', 'filename_regex')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'content_regex')">Content Regex${renderSortArrow('formats', 'content_regex')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'description')">Description${renderSortArrow('formats', 'description')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'enabled')">Status${renderSortArrow('formats', 'enabled')}</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="formatsTableBody">
             `;
             if (formatsList.length === 0) {
-                html += `<tr><td colspan="8" style="text-align:center; color:#74777f;">No formats configured.</td></tr>`;
+                html += `<tr><td colspan="7" style="text-align:center; color:#74777f;">No formats configured.</td></tr>`;
             } else {
                 formatsList.forEach(f => {
                     const statusBadge = f.enabled ? '<span class="badge badge-done">Enabled</span>' : '<span class="badge badge-paused">Disabled</span>';
@@ -2195,7 +2942,6 @@
                         <tr>
                             <td style="font-weight:bold;">${escapeHtml(f.name)}</td>
                             <td><span class="badge badge-queued">${escapeHtml(f.type)}</span></td>
-                            <td><span class="badge badge-queued">${escapeHtml(f.usage)}</span></td>
                             <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(f.filename_regex || '-')}</code></td>
                             <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(f.content_regex || '-')}</code></td>
                             <td style="font-size:12px; color:#555;">${escapeHtml(f.description || '-')}</td>
@@ -2287,22 +3033,44 @@
         function renderGenericAdminTable(container, type, list) {
             const title = type === 'model' ? 'AI Models' : 'Personas';
             const btnText = type === 'model' ? '+ Add AI Model' : '+ Add Persona';
+            const contextKey = type === 'model' ? 'models' : 'personas';
+            const inputId = type === 'model' ? 'searchModelsInput' : 'searchPersonasInput';
+            const bodyId = type === 'model' ? 'modelsTableBody' : 'personasTableBody';
+
+            // Apply sorting
+            const sort = activeSorts[contextKey];
+            if (sort.col) {
+                list.sort((a, b) => {
+                    let valA = sort.col === 'enabled' ? (a.enabled !== false) : (a[sort.col] || '');
+                    let valB = sort.col === 'enabled' ? (b.enabled !== false) : (b[sort.col] || '');
+                    if (typeof valA === 'string') {
+                        return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    } else {
+                        return sort.dir === 'asc' ? valA - valB : valB - valA;
+                    }
+                });
+            }
 
             let html = `
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px; flex-wrap:wrap; gap:12px;">
                     <h3 style="margin:0;">Manage ${title}</h3>
-                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openGenericModal('${type}')">${btnText}</button>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="text" id="${inputId}" placeholder="Search..." class="text-input" 
+                               style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                               oninput="filterTableRows('${inputId}', '${bodyId}')" />
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openGenericModal('${type}')">${btnText}</button>
+                    </div>
                 </div>
                 <table>
                     <thead>
                         <tr>
-                            <th>ID</th>
-                            <th>Name</th>
-                            <th>Status</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${contextKey}', 'id')">ID${renderSortArrow(contextKey, 'id')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${contextKey}', 'name')">Name${renderSortArrow(contextKey, 'name')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${contextKey}', 'enabled')">Status${renderSortArrow(contextKey, 'enabled')}</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="${bodyId}">
             `;
             if (list.length === 0) {
                 html += `<tr><td colspan="4" style="text-align:center; color:#74777f;">No records found.</td></tr>`;
@@ -2314,7 +3082,7 @@
                             <td>${item.id}</td>
                             <td style="font-weight:bold;">${escapeHtml(item.name)}</td>
                             <td>${statusBadge}</td>
-                            <td>
+                            <td style="white-space: nowrap;">
                                 <button class="btn-sm" style="background:#eef1f6;" onclick="openGenericModal('${type}', ${item.id})">Edit</button>
                                 <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteGeneric('${type}', ${item.id})">Delete</button>
                             </td>
@@ -2350,24 +3118,43 @@
         }
 
         function renderDlpAdminTable(container) {
+            // Apply sorting
+            const sort = activeSorts.dlp_patterns;
+            if (sort.col) {
+                dlpPatternsList.sort((a, b) => {
+                    let valA = sort.col === 'enabled' ? (a.enabled !== false) : (a[sort.col] || '');
+                    let valB = sort.col === 'enabled' ? (b.enabled !== false) : (b[sort.col] || '');
+                    if (typeof valA === 'string') {
+                        return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    } else {
+                        return sort.dir === 'asc' ? valA - valB : valB - valA;
+                    }
+                });
+            }
+
             let html = `
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px; flex-wrap:wrap; gap:12px;">
                     <h3 style="margin:0;">Manage DLP Regex Patterns</h3>
-                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openDlpModal()">+ Add Pattern</button>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="text" id="searchDlpInput" placeholder="Search patterns..." class="text-input" 
+                               style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                               oninput="filterTableRows('searchDlpInput', 'dlpTableBody')" />
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openDlpModal()">+ Add Pattern</button>
+                    </div>
                 </div>
                 <div style="overflow-x: auto;">
                     <table>
                         <thead>
                             <tr>
-                                <th>Name</th>
-                                <th>Regex Pattern</th>
-                                <th>Replacement Text</th>
-                                <th>Description</th>
-                                <th>Status</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('dlp_patterns', 'name')">Name${renderSortArrow('dlp_patterns', 'name')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('dlp_patterns', 'regex_pattern')">Regex Pattern${renderSortArrow('dlp_patterns', 'regex_pattern')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('dlp_patterns', 'replacement_string')">Replacement Text${renderSortArrow('dlp_patterns', 'replacement_string')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('dlp_patterns', 'description')">Description${renderSortArrow('dlp_patterns', 'description')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('dlp_patterns', 'enabled')">Status${renderSortArrow('dlp_patterns', 'enabled')}</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="dlpTableBody">
             `;
             if (dlpPatternsList.length === 0) {
                 html += `<tr><td colspan="6" style="text-align:center; color:#74777f;">No DLP patterns found.</td></tr>`;
@@ -2614,13 +3401,19 @@
         }
 
         function filterAuditLogs() {
-            const query = document.getElementById('auditSearch').value.toLowerCase();
+            // Save query BEFORE re-rendering (innerHTML wipe destroys the input element)
+            const input = document.getElementById('auditSearch');
+            const query = input ? input.value.toLowerCase() : '';
             const filtered = auditLogsData.filter(l =>
                 (l.username || '').toLowerCase().includes(query) ||
                 (l.action || '').toLowerCase().includes(query) ||
                 (l.details || '').toLowerCase().includes(query)
             );
-            renderAuditTable(document.getElementById('adminContentArea'), filtered);
+            const container = document.getElementById('adminContentArea');
+            renderAuditTable(container, filtered);
+            // Restore focus and value to the recreated search input
+            const newInput = document.getElementById('auditSearch');
+            if (newInput) { newInput.value = query; newInput.focus(); }
         }
 
         function sortAuditLogs(colIndex) {

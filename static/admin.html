@@ -97,6 +97,14 @@
                     <input type="text" id="userUsername" class="text-input" placeholder="Enter username...">
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Full Name <span style="color:red;">*</span></label>
+                    <input type="text" id="userFullname" class="text-input" placeholder="Enter full name...">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Email Address <span style="color:red;">*</span></label>
+                    <input type="email" id="userEmail" class="text-input" placeholder="Enter email address...">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Password</label>
                     <input type="password" id="userPassword" class="text-input" placeholder="Leave blank to keep current (min 8 chars, 1 upper, 1 lower, 1 symbol)">
                 </div>
@@ -227,6 +235,49 @@
         let rolesList = [];
         let featuresList = [];
 
+        let activeSorts = {
+            users: { col: '', dir: '' },
+            roles: { col: '', dir: '' },
+            formats: { col: '', dir: '' },
+            models: { col: '', dir: '' },
+            personas: { col: '', dir: '' },
+            audit: { col: '', dir: '' }
+        };
+
+        function renderSortArrow(context, colKey) {
+            const sort = activeSorts[context];
+            if (sort.col === colKey) {
+                return sort.dir === 'asc' ? ' ▲' : ' ▼';
+            }
+            return ' ↕';
+        }
+
+        function toggleSort(context, colKey) {
+            const sort = activeSorts[context];
+            if (sort.col === colKey) {
+                sort.dir = sort.dir === 'asc' ? 'desc' : 'asc';
+            } else {
+                sort.col = colKey;
+                sort.dir = 'asc';
+            }
+            const container = document.getElementById('adminContent');
+            if (context === 'users') loadAndRenderUsers(container);
+            else if (context === 'roles') renderRoles(container);
+            else if (context === 'formats') renderFormatsTable(container);
+            else if (context === 'models') renderGenericTable(container, 'model', modelsList);
+            else if (context === 'personas') renderGenericTable(container, 'persona', personasList);
+            else if (context === 'audit') loadAndRenderAudit(container);
+        }
+
+        function filterTableRows(inputId, tableBodyId) {
+            const query = document.getElementById(inputId).value.toLowerCase();
+            const rows = document.querySelectorAll(`#${tableBodyId} tr`);
+            rows.forEach(row => {
+                const text = row.innerText.toLowerCase();
+                row.style.display = text.includes(query) ? '' : 'none';
+            });
+        }
+
         async function initAdmin() {
             try {
                 const [rolesRes, featuresRes] = await Promise.all([
@@ -261,14 +312,47 @@
                 const res = await fetch('/api/users');
                 const users = await res.json();
                 
+                // Apply sorting
+                const sort = activeSorts.users;
+                if (sort.col) {
+                    users.sort((a, b) => {
+                        let valA = sort.col === 'is_enabled' ? (a.is_enabled !== false) : (a[sort.col] || '');
+                        let valB = sort.col === 'is_enabled' ? (b.is_enabled !== false) : (b[sort.col] || '');
+                        
+                        if (typeof valA === 'string') {
+                            return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                        } else {
+                            return sort.dir === 'asc' ? valA - valB : valB - valA;
+                        }
+                    });
+                }
+                
                 let html = `
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
                         <h3 style="margin: 0;">User Access & RBAC</h3>
-                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openUserModal()">+ Add User</button>
+                        <div style="display: flex; gap: 10px; align-items: center;">
+                            <input type="text" id="searchUsersInput" placeholder="Search users..." class="text-input" 
+                                   style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                                   oninput="filterTableRows('searchUsersInput', 'usersTableBody')" />
+                            <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openUserModal()">+ Add User</button>
+                        </div>
                     </div>
-                    <table style="width: 100%; text-align: left;">
-                        <thead><tr><th>Username</th><th>Created</th><th>Last Login</th><th>Password Changed</th><th>Roles</th><th>Actions</th></tr></thead>
-                        <tbody>
+                    <div style="overflow-x: auto;">
+                        <table style="width: 100%; text-align: left;">
+                            <thead>
+                                <tr>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'username')">Username${renderSortArrow('users', 'username')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'fullname')">Full Name${renderSortArrow('users', 'fullname')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'email')">Email${renderSortArrow('users', 'email')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'is_enabled')">Enabled${renderSortArrow('users', 'is_enabled')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'created_at')">Created${renderSortArrow('users', 'created_at')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'last_login_at')">Last Login${renderSortArrow('users', 'last_login_at')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'password_changed_at')">Password Changed${renderSortArrow('users', 'password_changed_at')}</th>
+                                    <th>Roles</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="usersTableBody">
                 `;
                 
                 users.forEach(u => {
@@ -280,31 +364,59 @@
                     html += `
                         <tr>
                             <td><b>${escapeHtml(u.username)}</b></td>
+                            <td>${escapeHtml(u.fullname || '-')}</td>
+                            <td>${escapeHtml(u.email || '-')}</td>
+                            <td>${u.is_enabled !== false ? '<span style="color:green; font-weight:bold;">Yes</span>' : '<span style="color:red; font-weight:bold;">No</span>'}</td>
                             <td>${new Date(u.created_at).toLocaleString()}</td>
                             <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'}</td>
                             <td>${new Date(u.password_changed_at).toLocaleString()}</td>
                             <td>${roleNames}</td>
-                            <td>
+                            <td style="white-space: nowrap;">
                                 <button class="btn-sm" style="background:#eef1f6;" onclick='openUserModal(${JSON.stringify(u)})'>Edit</button>
                                 ${u.username !== 'admin' ? `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteUser(${u.id})">Delete</button>` : ''}
                             </td>
                         </tr>`;
                 });
-                container.innerHTML = html + `</tbody></table>`;
+                container.innerHTML = html + `</tbody></table></div>`;
             } catch (e) {
                 container.innerHTML = `<h3>User Management</h3><div class="badge badge-error">Failed to load users.</div>`;
             }
         }
 
         function renderRoles(container) {
+            // Apply sorting
+            const sort = activeSorts.roles;
+            if (sort.col) {
+                rolesList.sort((a, b) => {
+                    let valA = a[sort.col] || '';
+                    let valB = b[sort.col] || '';
+                    if (typeof valA === 'string') {
+                        return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    } else {
+                        return sort.dir === 'asc' ? valA - valB : valB - valA;
+                    }
+                });
+            }
+
             let html = `
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
                     <h3 style="margin: 0;">Role Management</h3>
-                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openRoleModal()">+ Add Role</button>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="text" id="searchRolesInput" placeholder="Search roles..." class="text-input" 
+                               style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                               oninput="filterTableRows('searchRolesInput', 'rolesTableBody')" />
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openRoleModal()">+ Add Role</button>
+                    </div>
                 </div>
                 <table>
-                    <thead><tr><th>Role Name</th><th>Features</th><th>Actions</th></tr></thead>
-                    <tbody>
+                    <thead>
+                        <tr>
+                            <th style="cursor:pointer;" onclick="toggleSort('roles', 'name')">Role Name${renderSortArrow('roles', 'name')}</th>
+                            <th>Features</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rolesTableBody">
             `;
             
             rolesList.forEach(r => {
@@ -317,7 +429,7 @@
                     <tr>
                         <td><b>${escapeHtml(r.name)}</b></td>
                         <td>${featNames}</td>
-                        <td>
+                        <td style="white-space: nowrap;">
                             <button class="btn-sm" style="background:#eef1f6;" onclick='openRoleModal(${JSON.stringify(r)})'>Edit</button>
                             ${['Admin','Developer','Analyst'].includes(r.name) ? '' : `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteRole(${r.id})">Delete</button>`}
                         </td>
@@ -331,6 +443,8 @@
             document.getElementById('editUserId').value = user ? user.id : "";
             document.getElementById('userUsername').value = user ? user.username : "";
             document.getElementById('userUsername').disabled = user ? true : false;
+            document.getElementById('userFullname').value = user ? (user.fullname || "") : "";
+            document.getElementById('userEmail').value = user ? (user.email || "") : "";
             document.getElementById('userPassword').value = "";
             
             let rolesHtml = "";
@@ -344,8 +458,18 @@
 
         async function saveUser() {
             const id = document.getElementById('editUserId').value;
+            const fullname = document.getElementById('userFullname').value.trim();
+            const email = document.getElementById('userEmail').value.trim();
+            
+            if (!fullname || !email) {
+                alert("Full Name and Email Address are mandatory.");
+                return;
+            }
+
             const payload = {
                 username: document.getElementById('userUsername').value.trim(),
+                fullname: fullname,
+                email: email,
                 password: document.getElementById('userPassword').value,
                 roles: Array.from(document.querySelectorAll('.user-role-cb:checked')).map(cb => parseInt(cb.value))
             };
@@ -436,26 +560,46 @@
         }
 
         function renderFormatsTable(container) {
+            // Apply sorting
+            const sort = activeSorts.formats;
+            if (sort.col) {
+                formatsList.sort((a, b) => {
+                    let valA = sort.col === 'enabled' ? (a.enabled !== false) : (a[sort.col] || '');
+                    let valB = sort.col === 'enabled' ? (b.enabled !== false) : (b[sort.col] || '');
+                    
+                    if (typeof valA === 'string') {
+                        return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    } else {
+                        return sort.dir === 'asc' ? valA - valB : valB - valA;
+                    }
+                });
+            }
+
             let html = `
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
                     <h3 style="margin: 0;">Input & Target Formats</h3>
-                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openFormatModal()">+ Add Format</button>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="text" id="searchFormatsInput" placeholder="Search formats..." class="text-input" 
+                               style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                               oninput="filterTableRows('searchFormatsInput', 'formatsTableBody')" />
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openFormatModal()">+ Add Format</button>
+                    </div>
                 </div>
                 <div style="overflow-x: auto;">
                     <table>
                         <thead>
                             <tr>
-                                <th>Name</th>
-                                <th>Type</th>
-                                <th>Usage</th>
-                                <th>Enabled</th>
-                                <th>Filename Regex</th>
-                                <th>Content Regex</th>
-                                <th>Description</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'name')">Name${renderSortArrow('formats', 'name')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'type')">Type${renderSortArrow('formats', 'type')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'usage')">Usage${renderSortArrow('formats', 'usage')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'enabled')">Enabled${renderSortArrow('formats', 'enabled')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'filename_regex')">Filename Regex${renderSortArrow('formats', 'filename_regex')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'content_regex')">Content Regex${renderSortArrow('formats', 'content_regex')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'description')">Description${renderSortArrow('formats', 'description')}</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="formatsTableBody">
             `;
             if (formatsList.length === 0) {
                 html += `<tr><td colspan="8" style="text-align:center; color:#74777f;">No formats found.</td></tr>`;
@@ -577,24 +721,47 @@
         }
 
         function renderGenericTable(container, type, list) {
+            const context = type === 'model' ? 'models' : 'personas';
+            // Apply sorting
+            const sort = activeSorts[context];
+            if (sort.col) {
+                list.sort((a, b) => {
+                    let valA = sort.col === 'enabled' ? (a.enabled !== false) : (a[sort.col] || '');
+                    let valB = sort.col === 'enabled' ? (b.enabled !== false) : (b[sort.col] || '');
+                    
+                    if (typeof valA === 'string') {
+                        return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    } else {
+                        return sort.dir === 'asc' ? valA - valB : valB - valA;
+                    }
+                });
+            }
+
             const title = type === 'model' ? 'AI Models' : 'Personas';
             const btnText = type === 'model' ? '+ Add AI Model' : '+ Add Persona';
+            const inputId = type === 'model' ? 'searchModelsInput' : 'searchPersonasInput';
+            const tbodyId = type === 'model' ? 'modelsTableBody' : 'personasTableBody';
 
             let html = `
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
                     <h3 style="margin: 0;">${title}</h3>
-                    <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openGenericModal('${type}')">${btnText}</button>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="text" id="${inputId}" placeholder="Search..." class="text-input" 
+                               style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                               oninput="filterTableRows('${inputId}', '${tbodyId}')" />
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openGenericModal('${type}')">${btnText}</button>
+                    </div>
                 </div>
                 <table>
                     <thead>
                         <tr>
-                            <th>ID</th>
-                            <th>Name</th>
-                            <th>Enabled</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${context}', 'id')">ID${renderSortArrow(context, 'id')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${context}', 'name')">Name${renderSortArrow(context, 'name')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${context}', 'enabled')">Enabled${renderSortArrow(context, 'enabled')}</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="${tbodyId}">
             `;
             if (list.length === 0) {
                 html += `<tr><td colspan="4" style="text-align:center; color:#74777f;">No ${title.toLowerCase()} found.</td></tr>`;
@@ -736,11 +903,48 @@
             try {
                 const res = await fetch('/api/audit');
                 const logs = await res.json();
-                let html = `<h3>Audit Logs</h3><table><thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Details</th></tr></thead><tbody>`;
+                
+                // Apply sorting
+                const sort = activeSorts.audit;
+                if (sort.col) {
+                    logs.sort((a, b) => {
+                        let valA = a[sort.col] || '';
+                        let valB = b[sort.col] || '';
+                        
+                        if (typeof valA === 'string') {
+                            return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                        } else {
+                            return sort.dir === 'asc' ? valA - valB : valB - valA;
+                        }
+                    });
+                }
+
+                let html = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+                        <h3 style="margin: 0;">Audit Logs</h3>
+                        <div style="display: flex; gap: 10px; align-items: center;">
+                            <input type="text" id="searchAuditInput" placeholder="Search logs..." class="text-input" 
+                                   style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                                   oninput="filterTableRows('searchAuditInput', 'auditTableBody')" />
+                        </div>
+                    </div>
+                    <div style="overflow-x: auto;">
+                        <table style="width: 100%; text-align: left;">
+                            <thead>
+                                <tr>
+                                    <th style="cursor:pointer;" onclick="toggleSort('audit', 'timestamp')">Timestamp${renderSortArrow('audit', 'timestamp')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('audit', 'username')">User${renderSortArrow('audit', 'username')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('audit', 'action')">Action${renderSortArrow('audit', 'action')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('audit', 'details')">Details${renderSortArrow('audit', 'details')}</th>
+                                </tr>
+                            </thead>
+                            <tbody id="auditTableBody">
+                `;
+                
                 logs.forEach(l => {
                     html += `<tr><td>${new Date(l.timestamp).toLocaleString()}</td><td><b>${escapeHtml(l.username)}</b></td><td><span class="badge badge-queued">${escapeHtml(l.action)}</span></td><td><span style="font-size:12px;">${escapeHtml(l.details)}</span></td></tr>`;
                 });
-                container.innerHTML = html + `</tbody></table>`;
+                container.innerHTML = html + `</tbody></table></div>`;
             } catch(e) {
                 container.innerHTML = `<h3>Audit Logs</h3><div class="badge badge-error">Failed to load logs.</div>`;
             }
