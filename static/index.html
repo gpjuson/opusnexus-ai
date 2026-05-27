@@ -9,6 +9,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0"
         rel="stylesheet" />
     <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
         :root {
             --md-sys-color-primary: #006494;
             --md-sys-color-surface: #f8fafd;
@@ -215,20 +219,20 @@
         }
 
         .pane.output-pane {
-            background-color: #1e2128;
-            color: #e0e6f0;
+            background-color: #ffffff;
+            color: #1a1c1e;
         }
 
         .pane.output-pane .pane-header {
-            background: #14171e;
-            border-bottom: 1px solid #2e3340;
-            color: #a0aabb;
+            background: #f3f4f9;
+            border-bottom: 1px solid #e0e2ec;
+            color: #44474e;
         }
 
         .pane.output-pane pre,
         .pane.output-pane .html-output {
-            background: #1e2128;
-            color: #c9d1e0;
+            background: #ffffff;
+            color: #1a1c1e;
             font-family: 'Courier New', Courier, monospace;
             white-space: pre-wrap;
             word-break: break-all;
@@ -702,6 +706,66 @@
             margin: 0;
             color: var(--md-sys-color-on-surface);
         }
+
+        /* Switch UI Component */
+        .switch-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 13px;
+            margin-top: 6px;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+            flex-shrink: 0;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #c4c6cf;
+            transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 24px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 50%;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 0 1px rgba(0, 0, 0, 0.1);
+        }
+
+        .switch input:checked + .slider {
+            background-color: var(--md-sys-color-primary);
+        }
+
+        .switch input:checked + .slider:before {
+            transform: translateX(20px);
+        }
+
+        .switch:hover .slider:before {
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 0 0 4px rgba(0, 100, 148, 0.1);
+        }
     </style>
 
     <div class="main-wrapper">
@@ -772,7 +836,9 @@
                     <div class="pane output-pane" id="outputPane">
                         <div class="pane-header">
                             <span>Generated Output</span>
-                            <div class="icon-action-group">
+                            <div class="icon-action-group" style="display: flex; align-items: center; gap: 8px;">
+                                <span class="material-symbols-outlined" id="aiNotesBtn" title="View AI Notes"
+                                    onclick="openAiNotesModal()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">assignment</span>
                                 <span class="material-symbols-outlined" title="Download Generated Output"
                                     onclick="downloadGeneratedOutput()" style="color:#a0aabb; cursor:pointer;">download</span>
                             </div>
@@ -856,7 +922,7 @@
                                     class="material-symbols-outlined" style="font-size:18px;">info</span> File Types</button>
                         </div>
 
-                        <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()"><span
+                        <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()" style="flex: none;"><span
                                 class="material-symbols-outlined">layers</span> Start Batch Job</button>
                     </div>
                 </div>
@@ -945,7 +1011,7 @@
                 <select class="dropdown" id="globalModel"></select>
             </div>
 
-            <div class="config-group">
+            <div class="config-group" style="display: none;">
                 <label>Persona</label>
                 <select class="dropdown" id="globalPersona"></select>
             </div>
@@ -1309,6 +1375,7 @@
                 await loadRolesConfig();
                 renderDashboard();
                 switchModule('dashboard');
+                applyWorkspaceMode(localStorage.getItem('workspaceMode') || 'advanced');
             } catch (e) {
                 console.error("Initialization failed", e);
                 window.location.href = 'login.html';
@@ -1331,7 +1398,7 @@
                 grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('converter')"><span class="material-symbols-outlined">code_blocks</span><h3>Code Converter</h3></div>`;
             }
             if (isAnalyst) {
-                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('drafter')"><span class="material-symbols-outlined">description</span><h3>Docs Drafter</h3></div>`;
+                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('drafter')"><span class="material-symbols-outlined">description</span><h3>Document Drafter</h3></div>`;
             }
             if (isDeveloper || isAnalyst) {
                 grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('bulk')"><span class="material-symbols-outlined">library_books</span><h3>Bulk Processor</h3></div>`;
@@ -1339,7 +1406,7 @@
             }
             
             // Administration & Preferences card is visible to everyone
-            grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('admin')"><span class="material-symbols-outlined">admin_panel_settings</span><h3>Administration & Preferences</h3></div>`;
+            grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('admin')"><span class="material-symbols-outlined">admin_panel_settings</span><h3>System Administration</h3></div>`;
         }
 
         async function loadConfig() {
@@ -1382,11 +1449,14 @@
             const panelToggleBtn = document.getElementById('panelToggleBtn');
             const backBtn = document.getElementById('backToDashBtn');
 
+            // Hide the AI Notes button when switching modules
+            const aiNotesBtn = document.getElementById('aiNotesBtn');
+            if (aiNotesBtn) aiNotesBtn.style.display = 'none';
+
             if (mod === 'dashboard') {
                 document.getElementById('view-dashboard').classList.add('active');
                 title.innerText = "Dashboard";
-                rightCol.classList.add('hidden');
-                panelToggleBtn.style.display = 'none';
+                applyWorkspaceMode(localStorage.getItem('workspaceMode') || 'advanced');
                 backBtn.style.display = 'none';
                 return;
             }
@@ -1394,8 +1464,7 @@
             backBtn.style.display = 'flex';
 
             if (mod === 'converter' || mod === 'drafter') {
-                rightCol.classList.remove('hidden');
-                panelToggleBtn.style.display = 'block';
+                applyWorkspaceMode(localStorage.getItem('workspaceMode') || 'advanced');
                 document.getElementById('view-shared').classList.add('active');
                 title.innerText = mod === 'converter' ? "Code Converter" : "Document Drafter";
                 populateDropdowns(mod === 'converter' ? 'code' : 'doc');
@@ -1425,15 +1494,16 @@
                     if (fetchUrlBtn) fetchUrlBtn.style.display = 'block';
                 }
             } else {
-                rightCol.classList.add('hidden');
-                panelToggleBtn.style.display = 'none';
+                applyWorkspaceMode(localStorage.getItem('workspaceMode') || 'advanced');
                 document.getElementById(`view-${mod}`).classList.add('active');
                 if (mod === 'bulk') { title.innerText = "Bulk Processor"; populateDropdowns('all'); }
                 if (mod === 'explorer') { title.innerText = "File Explorer"; loadExplorer('/'); }
 
                 if (mod === 'admin') { 
                     title.innerText = "System Administration"; 
+                    currentAdminContext = 'preferences';
                     renderAdminSidebar(); 
+                    loadAdminTab('preferences', null);
                 }
             }
         }
@@ -1856,8 +1926,25 @@
                     alert("Error: " + result.error);
                 } else {
                     aiNotesData = result.ai_notes || "No notes generated.";
-                    if (target === 'Review only') document.getElementById('htmlOutput').innerHTML = aiNotesData;
-                    else document.getElementById('codeOutput').innerText = aiNotesData;
+                    
+                    if (currentModule === 'drafter') {
+                        // In Document Drafter, the AI Notes should appear in the Generated Output panel
+                        if (target === 'Review only') {
+                            document.getElementById('htmlOutput').innerHTML = aiNotesData;
+                        } else {
+                            document.getElementById('codeOutput').innerText = aiNotesData;
+                        }
+                    } else {
+                        // In Code Converter, the Generated Output panel displays the converted code
+                        if (target === 'Review only') {
+                            document.getElementById('htmlOutput').innerHTML = result.output_text || '';
+                        } else {
+                            document.getElementById('codeOutput').innerText = result.output_text || '';
+                        }
+                        // Show button to display the AI Analyst notes
+                        const aiNotesBtn = document.getElementById('aiNotesBtn');
+                        if (aiNotesBtn) aiNotesBtn.style.display = 'inline-block';
+                    }
 
                     if (delivery === 'local') {
                         const content = result.output_text || '';
@@ -2652,6 +2739,7 @@
             const isAdmin = currentUserRoles.includes('Admin');
             
             const tabs = [
+                ['preferences', 'My Preferences', null],
                 ['users', 'User Management', 'User Management'],
                 ['roles', 'Role Management', 'Role Management'],
                 ['formats', 'Artefact Types', 'Artefact Types'],
@@ -2659,8 +2747,7 @@
                 ['models', 'AI Models', 'AI Models'],
                 ['dlp_patterns', 'DLP Patterns', 'DLP Patterns'],
                 ['settings', 'Settings', 'Settings'],
-                ['audit', 'Audit Logs', 'Audit Logs'],
-                ['preferences', 'My Preferences', null]
+                ['audit', 'Audit Logs', 'Audit Logs']
             ];
             
             let firstTab = null;
@@ -2695,6 +2782,41 @@
             }
         }
 
+        function handleModePreferenceChange(isChecked) {
+            const mode = isChecked ? 'advanced' : 'simplified';
+            localStorage.setItem('workspaceMode', mode);
+            const labelEl = document.getElementById('prefAdvancedModeLabel');
+            if (labelEl) {
+                labelEl.innerText = isChecked ? 'Advanced Mode' : 'Simplified Mode';
+            }
+            applyWorkspaceMode(mode);
+        }
+
+        function applyWorkspaceMode(mode) {
+            const rightCol = document.getElementById('rightCol');
+            const toggleBtn = document.getElementById('panelToggleBtn');
+            const isSharedView = (currentModule === 'converter' || currentModule === 'drafter');
+            
+            if (mode === 'advanced') {
+                if (rightCol) {
+                    if (isSharedView) {
+                        rightCol.style.display = 'flex';
+                        rightCol.classList.remove('hidden');
+                    } else {
+                        rightCol.style.display = 'none';
+                        rightCol.classList.add('hidden');
+                    }
+                }
+                if (toggleBtn) toggleBtn.style.display = isSharedView ? 'block' : 'none';
+            } else {
+                if (rightCol) {
+                    rightCol.style.display = 'none';
+                    rightCol.classList.add('hidden');
+                }
+                if (toggleBtn) toggleBtn.style.display = 'none';
+            }
+        }
+
         async function renderUserPreferences(container) {
             container.innerHTML = `<h3>My Preferences</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading preferences...</div>`;
             try {
@@ -2704,6 +2826,10 @@
                 const selectLeft = prefs.control_panel_position === 'left' ? 'selected' : '';
                 const selectRight = prefs.control_panel_position === 'right' ? 'selected' : '';
                 
+                const isAdvanced = localStorage.getItem('workspaceMode') !== 'simplified';
+                const advancedChecked = isAdvanced ? 'checked' : '';
+                const modeLabel = isAdvanced ? 'Advanced Mode' : 'Simplified Mode';
+
                 container.innerHTML = `
                     <h3 style="margin: 0 0 16px 0;">My Preferences</h3>
                     <div class="settings-card" style="display:flex; flex-direction:column; gap:16px;">
@@ -2726,9 +2852,20 @@
                                 <option value="left" ${selectLeft}>Left Side</option>
                             </select>
                         </div>
+
+                        <div style="display:flex; flex-direction:column; gap:6px; max-width:400px;">
+                            <label style="font-size:12px; font-weight:bold;">Workspace Mode</label>
+                            <div class="switch-container">
+                                <label class="switch">
+                                    <input type="checkbox" id="prefAdvancedMode" ${advancedChecked} onchange="handleModePreferenceChange(this.checked)">
+                                    <span class="slider"></span>
+                                </label>
+                                <span id="prefAdvancedModeLabel" style="font-weight: 500; font-size: 13px;">${modeLabel}</span>
+                            </div>
+                        </div>
                     </div>
                     
-                    <div class="settings-card" style="display:flex; flex-direction:column; gap:16px;">
+                    <div class="settings-card" style="display:flex; flex-direction:column; gap:16px; margin-top: 24px;">
                         <h4 style="margin:0; color:var(--md-sys-color-primary);">Security & Password Change</h4>
                         <p style="margin:0; font-size:12px; color:#555;">Fill these fields only if you want to change your password.</p>
                         
@@ -2775,7 +2912,7 @@
                         </div>
                     </div>
                     
-                    <button class="btn-primary" style="max-width:200px; margin-top: 10px;" onclick="saveUserPreferences()">Save Preferences</button>
+                    <button class="btn-primary" style="flex: none; width: fit-content; min-width: 150px; padding: 10px 24px; font-size: 13px; margin-top: 20px;" onclick="saveUserPreferences()">Save Preferences</button>
                 `;
             } catch (e) {
                 container.innerHTML = `<span class="badge badge-error">Failed to load preferences form.</span>`;

@@ -31,10 +31,6 @@
             </div>
 
             <div class="action-header">
-                <span style="font-size: 13px; font-weight: bold;">Prompt:</span>
-                <select class="dropdown" id="bulkPromptSelect" style="width: 150px;"></select>
-                
-                <span style="width: 1px; height: 24px; background: #e0e2ec; margin: 0 8px;"></span>
                 <span style="font-size: 13px; font-weight: bold;">Target Format:</span>
                 <select class="dropdown" id="bulkTarget" style="flex: 1;"></select>
                 
@@ -119,7 +115,10 @@
                 
                 // Populate Dropdowns dynamically
                 document.getElementById('bulkTarget').innerHTML = appData.formats.filter(f => f.enabled && f.usage!=='input').map(i => `<option value="${i.name}">${i.name}</option>`).join('');
-                document.getElementById('bulkPromptSelect').innerHTML = `<option value="">-- Select Prompt --</option>` + appData.prompts.map(p => `<option value="${p.desc}">${p.key}</option>`).join('');
+                const bulkPromptSelect = document.getElementById('bulkPromptSelect');
+                if (bulkPromptSelect) {
+                    bulkPromptSelect.innerHTML = `<option value="">-- Select Prompt --</option>` + appData.prompts.map(p => `<option value="${p.desc}">${p.key}</option>`).join('');
+                }
             } catch (e) {
                 console.error("Failed to load config in bulk processor:", e);
             }
@@ -127,7 +126,8 @@
         loadConfig();
 
         function addToQueue(name, type) {
-            const promptName = document.getElementById('bulkPromptSelect').options[document.getElementById('bulkPromptSelect').selectedIndex].text || "None";
+            const bulkPromptSelect = document.getElementById('bulkPromptSelect');
+            const promptName = bulkPromptSelect ? (bulkPromptSelect.options[bulkPromptSelect.selectedIndex].text || "None") : "None";
             bulkQueue.push({
                 id: "REF" + Math.floor(Math.random()*100000), name: name, type: type, prompt: promptName, status: 'Queued',
                 uploadTime: new Date().toLocaleTimeString(), compTime: '-', elapsed: '-'
