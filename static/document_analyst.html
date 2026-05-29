@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpusNexus AI - Document Analyst</title>
+    <meta name="description" content="AI-powered document analysis and report generation for business analysts and bank users.">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+
+        :root {
+            --primary: #006494;
+            --primary-light: #cbe6ff;
+            --surface: #f8fafd;
+            --surface-container: #eef1f6;
+            --on-surface: #1a1c1e;
+            --outline: #74777f;
+            --font: 'Roboto', sans-serif;
+        }
+
+        body {
+            font-family: var(--font);
+            background: var(--surface-container);
+            color: var(--on-surface);
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* ── TOP NAV ── */
+        .topnav {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: white;
+            border-bottom: 1px solid #e0e2ec;
+            padding: 0 24px;
+            height: 56px;
+            flex-shrink: 0;
+            gap: 16px;
+            z-index: 10;
+        }
+        .topnav-left { display: flex; align-items: center; gap: 16px; }
+        .topnav-right { display: flex; align-items: center; gap: 12px; }
+
+        .brand { display: flex; align-items: center; gap: 10px; }
+        .brand-icon {
+            width: 36px; height: 36px; border-radius: 10px;
+            background: linear-gradient(135deg, var(--primary), #0091c2);
+            display: flex; align-items: center; justify-content: center;
+            color: white;
+        }
+        .brand-icon .material-symbols-outlined { font-size: 20px; }
+        .brand-name { font-weight: 700; font-size: 16px; color: var(--primary); }
+
+        .nav-divider { width: 1px; height: 24px; background: #e0e2ec; }
+
+        .page-title { font-size: 15px; font-weight: 600; color: var(--on-surface); }
+
+        .user-chip {
+            display: flex; align-items: center; gap: 6px;
+            font-size: 13px; font-weight: 500; color: #444;
+            background: #eef1f6; padding: 6px 12px; border-radius: 100px;
+        }
+        .user-chip .material-symbols-outlined { font-size: 16px; }
+
+        /* ── BUTTONS ── */
+        .btn-primary {
+            background: var(--primary); color: white; border: none;
+            padding: 8px 18px; border-radius: 100px; font-weight: 700;
+            cursor: pointer; display: flex; align-items: center; gap: 6px;
+            font-size: 13px; font-family: var(--font); transition: opacity 0.2s;
+        }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-primary:disabled { opacity: 0.5; cursor: default; }
+
+        .btn-secondary {
+            background: #e0e2ec; color: #1a1c1e; border: none;
+            padding: 8px 18px; border-radius: 100px; font-weight: 700;
+            cursor: pointer; display: flex; align-items: center; gap: 6px;
+            font-size: 13px; font-family: var(--font); transition: background 0.2s;
+        }
+        .btn-secondary:hover { background: #d1d4df; }
+
+        .btn-icon {
+            background: none; border: none; cursor: pointer; padding: 4px;
+            color: #44474e; border-radius: 6px; display: flex; align-items: center;
+            transition: background 0.15s, color 0.15s;
+        }
+        .btn-icon:hover { background: #eef1f6; color: var(--primary); }
+        .btn-icon .material-symbols-outlined { font-size: 22px; }
+
+        .btn-sm {
+            padding: 5px 12px; border-radius: 6px; border: none;
+            cursor: pointer; font-weight: 700; font-size: 11px; font-family: var(--font);
+        }
+
+        /* ── LAYOUT ── */
+        .app-body {
+            flex: 1; display: flex; gap: 0; overflow: hidden;
+        }
+
+        /* Left panel */
+        .left-panel {
+            width: 320px; flex-shrink: 0; background: white;
+            border-right: 1px solid #e0e2ec;
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        .left-panel-header {
+            padding: 16px 20px 12px; border-bottom: 1px solid #e0e2ec;
+            font-weight: 700; font-size: 14px; color: var(--on-surface);
+            display: flex; align-items: center; gap: 8px;
+        }
+        .left-panel-header .material-symbols-outlined { color: var(--primary); font-size: 20px; }
+        .left-panel-body {
+            flex: 1; overflow-y: auto; padding: 16px 20px;
+            display: flex; flex-direction: column; gap: 16px;
+        }
+
+        /* Right panel */
+        .right-panel {
+            flex: 1; display: flex; flex-direction: column; overflow: hidden;
+            background: var(--surface-container);
+        }
+
+        /* Pane card */
+        .pane-card {
+            background: white; border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,.08);
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        .pane-card-header {
+            padding: 10px 16px;
+            background: #f3f4f9; border-bottom: 1px solid #e0e2ec;
+            font-weight: 700; font-size: 13px; color: #44474e;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+
+        /* ── FORM ELEMENTS ── */
+        .config-group { display: flex; flex-direction: column; gap: 6px; }
+        .config-group label {
+            font-size: 12px; font-weight: 700; color: #1a1c1e; text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+        .dropdown, .text-input {
+            padding: 9px 12px; border: 1px solid #c4c6cf; border-radius: 8px;
+            font-family: var(--font); font-size: 13px; background: white;
+            color: var(--on-surface); transition: border-color 0.2s;
+            width: 100%;
+        }
+        .dropdown:focus, .text-input:focus {
+            outline: none; border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(0,100,148,.1);
+        }
+
+        /* ── UPLOAD ZONE ── */
+        .upload-zone {
+            border: 2px dashed #c4c6cf; border-radius: 10px;
+            padding: 20px 16px; text-align: center;
+            color: var(--outline); cursor: pointer; background: #fafbfc;
+            transition: border-color 0.2s, background 0.2s, color 0.2s;
+            position: relative;
+        }
+        .upload-zone:hover, .upload-zone.drag-over {
+            border-color: var(--primary); background: #f0f8ff; color: var(--primary);
+        }
+        .upload-zone .material-symbols-outlined { font-size: 32px; display: block; margin-bottom: 6px; }
+        .upload-zone p { margin: 4px 0 0; font-size: 12px; }
+        .upload-zone strong { font-size: 13px; }
+        .upload-zone-hint { font-size: 11px; color: #999; margin-top: 4px !important; }
+
+        /* File chip list */
+        .file-chips {
+            display: flex; flex-direction: column; gap: 4px;
+            margin-top: 8px; max-height: 120px; overflow-y: auto;
+        }
+        .file-chip {
+            display: flex; align-items: center; justify-content: space-between;
+            background: #eef1f6; border-radius: 6px; padding: 5px 10px;
+            font-size: 12px; gap: 6px; border: 1px solid #e0e2ec;
+        }
+        .file-chip .chip-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .file-chip .chip-type { font-size: 10px; color: var(--outline); background: white; padding: 2px 6px; border-radius: 4px; border: 1px solid #e0e2ec; flex-shrink: 0; }
+        .file-chip .chip-remove { cursor: pointer; color: #ba1a1a; font-size: 16px; flex-shrink: 0; }
+        .file-chip .chip-remove:hover { opacity: 0.7; }
+
+        /* ── SETTINGS PROFILES SECTION ── */
+        .settings-profiles {
+            border: 1px solid #e0e2ec; border-radius: 10px; overflow: hidden;
+        }
+        .settings-profiles-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 14px; cursor: pointer; background: #f8fafd;
+            font-weight: 700; font-size: 12px; text-transform: uppercase;
+            letter-spacing: 0.4px; color: #44474e;
+            border-bottom: 1px solid transparent; transition: background 0.15s;
+        }
+        .settings-profiles-header:hover { background: #f0f2f8; }
+        .settings-profiles-header .toggle-icon { transition: transform 0.2s; }
+        .settings-profiles-header.open .toggle-icon { transform: rotate(180deg); }
+        .settings-profiles-header.open { border-bottom-color: #e0e2ec; }
+        .settings-profiles-body {
+            display: none; flex-direction: column; gap: 6px; padding: 12px 14px;
+        }
+        .settings-profiles-body.open { display: flex; }
+        .profile-btn {
+            display: flex; align-items: center; justify-content: space-between;
+            width: 100%; padding: 8px 12px; border: 1px solid #e0e2ec; border-radius: 8px;
+            background: #f8fafd; cursor: pointer; font-family: var(--font);
+            font-size: 12px; font-weight: 700; color: var(--on-surface);
+            transition: background 0.15s;
+        }
+        .profile-btn:hover { background: #eef1f6; }
+        .profile-btn .material-symbols-outlined { font-size: 16px; color: var(--outline); }
+
+        /* ── GENERATE BUTTON ── */
+        .generate-bar {
+            padding: 12px 20px; border-top: 1px solid #e0e2ec; background: white; flex-shrink: 0;
+        }
+        .generate-bar .btn-primary { width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px; }
+
+        /* ── RIGHT COLUMN INNER ── */
+        .right-inner {
+            flex: 1; display: flex; flex-direction: column; gap: 0; padding: 16px; overflow: hidden;
+        }
+
+        /* Preview pane */
+        .preview-pane {
+            flex: 1; display: flex; flex-direction: column; overflow: hidden;
+            margin-bottom: 12px;
+        }
+        .preview-pane .pane-card { flex: 1; }
+        .preview-body {
+            flex: 1; padding: 20px; overflow-y: auto;
+            font-family: var(--font); font-size: 14px; line-height: 1.7;
+            color: var(--on-surface);
+        }
+        .preview-placeholder {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100%; text-align: center; color: var(--outline); gap: 12px;
+        }
+        .preview-placeholder .material-symbols-outlined { font-size: 52px; color: #c4c6cf; }
+        .preview-placeholder p { margin: 0; font-size: 13px; max-width: 280px; line-height: 1.5; }
+
+        /* Streaming indicator */
+        .streaming-indicator {
+            display: none; align-items: center; gap: 8px;
+            font-size: 12px; color: var(--primary); padding: 8px 16px;
+            border-top: 1px solid #e0e2ec; background: #f0f8ff;
+        }
+        .streaming-indicator.active { display: flex; }
+        .spinner {
+            width: 16px; height: 16px; border: 2px solid #c4c6cf;
+            border-top-color: var(--primary); border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Chat pane */
+        .chat-pane { flex-shrink: 0; height: 300px; display: flex; flex-direction: column; }
+        .chat-pane .pane-card { height: 100%; }
+        .chat-thread {
+            flex: 1; overflow-y: auto; padding: 12px 16px;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .chat-message { display: flex; gap: 8px; max-width: 85%; }
+        .chat-message.user { align-self: flex-end; flex-direction: row-reverse; }
+        .chat-message.ai { align-self: flex-start; }
+
+        .chat-avatar {
+            width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center; font-size: 14px;
+        }
+        .chat-avatar.ai-avatar { background: linear-gradient(135deg, var(--primary), #0091c2); color: white; }
+        .chat-avatar.user-avatar { background: #e0e2ec; color: #44474e; }
+        .chat-avatar .material-symbols-outlined { font-size: 15px; }
+
+        .chat-bubble {
+            padding: 8px 14px; border-radius: 16px; font-size: 13px; line-height: 1.5;
+        }
+        .chat-message.ai .chat-bubble {
+            background: #f3f4f9; color: var(--on-surface); border-bottom-left-radius: 4px;
+        }
+        .chat-message.user .chat-bubble {
+            background: var(--primary); color: white; border-bottom-right-radius: 4px;
+        }
+
+        .chat-input-bar {
+            display: flex; gap: 8px; padding: 10px 12px;
+            border-top: 1px solid #e0e2ec; align-items: flex-end;
+        }
+        .chat-input-bar textarea {
+            flex: 1; resize: none; border: 1px solid #c4c6cf; border-radius: 20px;
+            padding: 8px 14px; font-family: var(--font); font-size: 13px;
+            max-height: 80px; min-height: 36px; overflow-y: auto;
+            outline: none; transition: border-color 0.2s;
+        }
+        .chat-input-bar textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,100,148,.08); }
+        .send-btn {
+            width: 36px; height: 36px; border-radius: 50%; background: var(--primary);
+            border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+            color: white; flex-shrink: 0; transition: opacity 0.2s;
+        }
+        .send-btn:hover { opacity: 0.85; }
+        .send-btn:disabled { opacity: 0.4; cursor: default; }
+        .send-btn .material-symbols-outlined { font-size: 18px; }
+
+        /* Chat empty state */
+        .chat-empty {
+            flex: 1; display: flex; align-items: center; justify-content: center;
+            color: var(--outline); font-size: 12px; text-align: center;
+            padding: 16px;
+        }
+
+        /* ── MODALS ── */
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+            display: none; justify-content: center; align-items: center; z-index: 1000;
+        }
+        .modal-overlay.open { display: flex; }
+        .modal {
+            background: white; border-radius: 16px; padding: 24px;
+            width: 520px; max-width: 95vw; max-height: 85vh;
+            display: flex; flex-direction: column; gap: 16px;
+            box-shadow: 0 8px 32px rgba(0,0,0,.18); overflow: hidden;
+        }
+        .modal-header {
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid #e0e2ec; padding-bottom: 12px;
+        }
+        .modal-header h3 { margin: 0; font-size: 16px; }
+        .modal-close { cursor: pointer; color: var(--outline); }
+        .modal-close:hover { color: var(--on-surface); }
+
+        /* Download modal format cards */
+        .download-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .fmt-card {
+            border: 2px solid #e0e2ec; border-radius: 12px; padding: 16px 10px;
+            text-align: center; cursor: pointer; transition: all 0.18s;
+            display: flex; flex-direction: column; align-items: center; gap: 6px;
+        }
+        .fmt-card:hover:not(.coming-soon) {
+            border-color: var(--primary); background: #f0f8ff;
+            transform: translateY(-2px);
+        }
+        .fmt-card.coming-soon { opacity: 0.55; cursor: not-allowed; }
+        .fmt-card .fmt-icon { font-size: 28px; }
+        .fmt-card .fmt-label { font-weight: 700; font-size: 13px; }
+        .fmt-card .fmt-badge {
+            font-size: 10px; background: #eef1f6; color: var(--outline);
+            padding: 2px 6px; border-radius: 4px; font-weight: 700;
+        }
+        .fmt-card.coming-soon .fmt-badge { background: #fff3cd; color: #856404; }
+
+        /* Profile modal list */
+        .profile-list {
+            display: flex; flex-direction: column; gap: 6px;
+            max-height: 280px; overflow-y: auto; flex: 1;
+        }
+        .profile-list-item {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 14px; border: 1px solid #e0e2ec; border-radius: 8px;
+            background: #f8fafd; gap: 12px; transition: background 0.15s;
+        }
+        .profile-list-item:hover { background: #eef1f6; }
+        .profile-item-name { font-weight: 700; font-size: 13px; flex: 1; }
+        .profile-item-date { font-size: 11px; color: var(--outline); }
+        .profile-search {
+            padding: 8px 12px; border: 1px solid #c4c6cf; border-radius: 8px;
+            font-size: 13px; font-family: var(--font); width: 100%;
+        }
+        .profile-search:focus { outline: none; border-color: var(--primary); }
+
+        .empty-state {
+            text-align: center; color: var(--outline); padding: 24px; font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+
+<!-- ── TOP NAV ── -->
+<nav class="topnav" id="topnav">
+    <div class="topnav-left">
+        <a href="index.html" class="btn-secondary" id="backBtn" style="text-decoration:none; padding: 7px 14px;">
+            <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span> Dashboard
+        </a>
+        <div class="nav-divider"></div>
+        <div class="brand">
+            <div class="brand-icon"><span class="material-symbols-outlined">analytics</span></div>
+            <span class="brand-name">Document Analyst</span>
+        </div>
+    </div>
+    <div class="topnav-right">
+        <div class="user-chip">
+            <span class="material-symbols-outlined">person</span>
+            <span id="userFullnameText">Loading...</span>
+        </div>
+        <button class="btn-secondary" onclick="logout()" style="padding: 7px 14px;">
+            <span class="material-symbols-outlined" style="font-size:16px;">logout</span> Sign Out
+        </button>
+    </div>
+</nav>
+
+<!-- ── APP BODY ── -->
+<div class="app-body">
+
+    <!-- ══ LEFT PANEL ══ -->
+    <aside class="left-panel">
+        <div class="left-panel-header">
+            <span class="material-symbols-outlined">tune</span>
+            Configuration
+        </div>
+        <div class="left-panel-body" id="leftPanelBody">
+
+            <!-- Target Document -->
+            <div class="config-group">
+                <label>Target Output Format</label>
+                <select class="dropdown" id="targetDocSelect" aria-label="Select Target Document"></select>
+            </div>
+
+            <!-- Persona -->
+            <div class="config-group">
+                <label>Persona</label>
+                <select class="dropdown" id="personaSelect" aria-label="Select Persona"></select>
+            </div>
+
+            <!-- AI Model -->
+            <div class="config-group">
+                <label>AI Model</label>
+                <select class="dropdown" id="modelSelect" aria-label="Select AI Model"></select>
+            </div>
+
+            <!-- Reference Sources -->
+            <div class="config-group">
+                <label>Sources</label>
+                <div class="upload-zone" id="uploadZone"
+                    onclick="document.getElementById('sourceFileInput').click()"
+                    ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)"
+                    style="padding: 16px 12px; margin-top: 4px;">
+                    <span class="material-symbols-outlined" style="font-size: 24px;">cloud_upload</span><br>
+                    <span style="font-size: 12px; font-weight: bold;">Click or drag files here</span>
+                </div>
+                <input type="file" id="sourceFileInput" style="display:none;" multiple
+                    accept=".csv,.txt,.docx,.xlsx,.pdf"
+                    onchange="handleFileAdd(event)">
+                <div style="display:flex; gap:8px; margin-top:4px;">
+                    <button class="btn-secondary" style="flex:1; padding:7px 10px; font-size:12px;" onclick="addServerSource()">
+                        <span class="material-symbols-outlined" style="font-size:16px;">folder</span> From Server
+                    </button>
+                </div>
+                <div class="file-chips" id="fileChips"></div>
+            </div>
+
+            <!-- Settings Profiles -->
+            <hr style="width: 100%; border: 0.5px solid #e0e2ec; margin: 16px 0;">
+            <h4 style="margin:0; font-size: 14px; margin-bottom: 8px;">Settings Profiles</h4>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+                <button class="btn-secondary btn-sm"
+                    style="justify-content: space-between; font-size: 12px; padding: 6px 10px;"
+                    onclick="saveProfile()" id="saveProfileBtn">
+                    <span>Save Settings</span>
+                    <span class="material-symbols-outlined" style="font-size:14px;">save</span>
+                </button>
+                <button class="btn-secondary btn-sm"
+                    style="justify-content: space-between; font-size: 12px; padding: 6px 10px;"
+                    onclick="openLoadProfileModal()" id="loadProfileBtn">
+                    <span>Load Settings</span>
+                    <span class="material-symbols-outlined" style="font-size:14px;">folder_open</span>
+                </button>
+                <button class="btn-secondary btn-sm"
+                    style="color: #ba1a1a; background: #fff0f0; justify-content: space-between; font-size: 12px; padding: 6px 10px;"
+                    onclick="openDeleteProfileModal()" id="deleteProfileBtn">
+                    <span>Delete Settings</span>
+                    <span class="material-symbols-outlined" style="font-size:14px;">delete</span>
+                </button>
+            </div>
+
+        </div><!-- /left-panel-body -->
+
+        <!-- Generate Button (fixed at bottom) -->
+        <div class="generate-bar">
+            <button class="btn-primary" id="generateBtn" onclick="generateDocument()">
+                <span class="material-symbols-outlined">auto_awesome</span>
+                Generate Document
+            </button>
+        </div>
+    </aside>
+
+    <!-- ══ RIGHT PANEL ══ -->
+    <main class="right-panel">
+        <div class="right-inner">
+
+            <!-- Preview Pane (top) -->
+            <div class="preview-pane">
+                <div class="pane-card" style="flex:1;">
+                    <div class="pane-card-header">
+                        <span>Document Preview</span>
+                        <div style="display:flex; gap:4px; align-items:center;">
+                            <button class="btn-icon" id="saveServerBtn" onclick="saveToServer()" title="Save to server" style="color:var(--primary);">
+                                <span class="material-symbols-outlined">save</span>
+                            </button>
+                            <button class="btn-icon" id="downloadBtn" onclick="openDownloadModal()" title="Download Document">
+                                <span class="material-symbols-outlined">download</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="preview-body" id="previewBody">
+                        <div class="preview-placeholder" id="previewPlaceholder">
+                            <span class="material-symbols-outlined">description</span>
+                            <p>Upload your reference sources, choose your target document type, then click <strong>Generate Document</strong> to get started.</p>
+                        </div>
+                        <div id="previewContent" style="display:none;"></div>
+                    </div>
+                    <div class="streaming-indicator" id="streamingIndicator">
+                        <div class="spinner"></div>
+                        <span>AI is generating your document...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat Pane (bottom) -->
+            <div class="chat-pane">
+                <div class="pane-card">
+                    <div class="pane-card-header">
+                        <span>Refine with AI</span>
+                        <span style="font-size:11px; color:var(--outline); font-weight:400;">Suggest changes, adjust format, or ask questions</span>
+                    </div>
+                    <div class="chat-thread" id="chatThread">
+                        <div class="chat-empty" id="chatEmpty">
+                            Generate a document first, then chat here to refine it.
+                        </div>
+                    </div>
+                    <div class="chat-input-bar">
+                        <textarea id="chatInput" placeholder="e.g. Change the format to a table..." rows="1"
+                            onkeydown="handleChatKey(event)"
+                            oninput="autoResize(this)"></textarea>
+                        <button class="send-btn" id="sendBtn" onclick="sendChatMessage()" title="Send" disabled>
+                            <span class="material-symbols-outlined">send</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+</div>
+
+<!-- ══ MODALS ══ -->
+
+<!-- Download Modal -->
+<div class="modal-overlay" id="downloadModal">
+    <div class="modal" style="width:460px;">
+        <div class="modal-header">
+            <h3>Download Document</h3>
+            <span class="material-symbols-outlined modal-close" onclick="closeModal('downloadModal')">close</span>
+        </div>
+        <p style="margin:0; font-size:13px; color:var(--outline);">Choose the format to download your generated document.</p>
+        <div class="download-grid">
+            <div class="fmt-card" onclick="downloadAs('txt')" id="dlTxt">
+                <span class="fmt-icon">📄</span>
+                <span class="fmt-label">TXT</span>
+                <span class="fmt-badge">Plain Text</span>
+            </div>
+            <div class="fmt-card" onclick="downloadAs('csv')" id="dlCsv">
+                <span class="fmt-icon">📊</span>
+                <span class="fmt-label">CSV</span>
+                <span class="fmt-badge">Spreadsheet</span>
+            </div>
+            <div class="fmt-card coming-soon" id="dlDocx" title="Coming soon">
+                <span class="fmt-icon">📝</span>
+                <span class="fmt-label">DOCX</span>
+                <span class="fmt-badge coming-soon">Coming Soon</span>
+            </div>
+            <div class="fmt-card coming-soon" id="dlXlsx" title="Coming soon">
+                <span class="fmt-icon">📈</span>
+                <span class="fmt-label">XLSX</span>
+                <span class="fmt-badge coming-soon">Coming Soon</span>
+            </div>
+            <div class="fmt-card coming-soon" id="dlPdf" title="Coming soon">
+                <span class="fmt-icon">🔴</span>
+                <span class="fmt-label">PDF</span>
+                <span class="fmt-badge coming-soon">Coming Soon</span>
+            </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end;">
+            <button class="btn-secondary" onclick="closeModal('downloadModal')">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- Load Profile Modal -->
+<div class="modal-overlay" id="loadProfileModal">
+    <div class="modal" style="width:440px;">
+        <div class="modal-header">
+            <h3>Load Settings Profile</h3>
+            <span class="material-symbols-outlined modal-close" onclick="closeModal('loadProfileModal')">close</span>
+        </div>
+        <input type="text" class="profile-search" id="profileSearchInput"
+            placeholder="Search profiles..." oninput="renderProfileList('load')">
+        <div class="profile-list" id="loadProfileList"></div>
+        <div style="display:flex; justify-content:flex-end;">
+            <button class="btn-secondary" onclick="closeModal('loadProfileModal')">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Profile Modal -->
+<div class="modal-overlay" id="deleteProfileModal">
+    <div class="modal" style="width:440px;">
+        <div class="modal-header">
+            <h3>Delete Settings Profile</h3>
+            <span class="material-symbols-outlined modal-close" onclick="closeModal('deleteProfileModal')">close</span>
+        </div>
+        <input type="text" class="profile-search" id="deleteSearchInput"
+            placeholder="Search profiles..." oninput="renderProfileList('delete')">
+        <div class="profile-list" id="deleteProfileList"></div>
+        <div style="display:flex; justify-content:flex-end;">
+            <button class="btn-secondary" onclick="closeModal('deleteProfileModal')">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ── GLOBAL STATE ──
+const LS_PROFILES_KEY = 'da_settings_profiles';
+let currentUsername = '';
+let currentPreviewText = '';
+let chatHistory = [];
+let sourcesData = []; // {name, type, content}
+let abortController = null;
+let isGenerating = false;
+let profilesOpen = false;
+let appConfig = { formats: [], models: [], personas: [] };
+
+// ── INIT ──
+async function init() {
+    try {
+        const authRes = await fetch('/api/check_auth');
+        if (!authRes.ok) { window.location.href = 'login.html'; return; }
+        const authData = await authRes.json();
+
+        currentUsername = authData.username;
+        document.getElementById('userFullnameText').innerText = authData.fullname || authData.username;
+        
+        const features = authData.features || [];
+        const saveServerBtn = document.getElementById('saveServerBtn');
+        if (saveServerBtn) {
+            if (features.includes('File Explorer')) {
+                saveServerBtn.style.display = 'inline-block';
+            } else {
+                saveServerBtn.style.display = 'none';
+            }
+        }
+
+        await loadConfig(authData.default_model || '');
+    } catch (e) {
+        console.error('Init error:', e);
+        window.location.href = 'login.html';
+    }
+}
+
+async function loadConfig(defaultModel) {
+    try {
+        const res = await fetch('/api/config');
+        const data = await res.json();
+        appConfig.formats = data.formats || [];
+        appConfig.models = data.models || [];
+        appConfig.personas = data.personas || [];
+
+        populatePersonas();
+        populateModels(defaultModel);
+        populateTargetDocs();
+    } catch (e) {
+        console.error('Config load error:', e);
+    }
+
+    // Also try loading user preferences for default model
+    try {
+        const prefRes = await fetch('/api/user/preferences');
+        if (prefRes.ok) {
+            const prefs = await prefRes.json();
+            if (prefs.default_model) {
+                const modelSel = document.getElementById('modelSelect');
+                for (let i = 0; i < modelSel.options.length; i++) {
+                    if (modelSel.options[i].value === prefs.default_model) {
+                        modelSel.selectedIndex = i;
+                        break;
+                    }
+                }
+            }
+            if (prefs.default_persona) {
+                const personaSel = document.getElementById('personaSelect');
+                for (let i = 0; i < personaSel.options.length; i++) {
+                    if (personaSel.options[i].value === prefs.default_persona) {
+                        personaSel.selectedIndex = i;
+                        break;
+                    }
+                }
+            }
+        }
+    } catch (e) {}
+}
+
+function isEnabled(x) {
+    return x && (x.enabled === true || String(x.enabled) === 'true' || x.enabled === 1 || String(x.enabled) === '1');
+}
+
+function populatePersonas() {
+    const sel = document.getElementById('personaSelect');
+    const personas = appConfig.personas.filter(isEnabled);
+    sel.innerHTML = personas.map(p => `<option value="${escHtml(p.name)}">${escHtml(p.name)}</option>`).join('');
+    // Default to Analyst
+    for (let i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].value.toLowerCase().includes('analyst')) { sel.selectedIndex = i; break; }
+    }
+}
+
+function populateModels(defaultModel) {
+    const sel = document.getElementById('modelSelect');
+    const models = appConfig.models.filter(isEnabled);
+    sel.innerHTML = models.map(m => `<option value="${escHtml(m.name)}">${escHtml(m.name)}</option>`).join('');
+    if (defaultModel) {
+        for (let i = 0; i < sel.options.length; i++) {
+            if (sel.options[i].value === defaultModel) { sel.selectedIndex = i; break; }
+        }
+    }
+}
+
+function populateTargetDocs() {
+    const sel = document.getElementById('targetDocSelect');
+    // Show all enabled formats that can be used as a target
+    const targets = appConfig.formats.filter(f =>
+        isEnabled(f) && (f.usage === 'target' || f.usage === 'both')
+    );
+    sel.innerHTML = '<option value="">-- Select Target Document --</option>' +
+        targets.map(f => `<option value="${escHtml(f.name)}">${escHtml(f.name)}</option>`).join('');
+}
+
+// ── AUTH ──
+async function logout() {
+    await fetch('/api/logout', { method: 'POST' });
+    window.location.href = 'login.html';
+}
+
+// ── FILE SOURCES ──
+function handleFileAdd(event) {
+    const files = Array.from(event.target.files);
+    files.forEach(f => addFileSource(f));
+    event.target.value = '';
+}
+
+function onDragOver(event) {
+    event.preventDefault(); event.stopPropagation();
+    document.getElementById('uploadZone').classList.add('drag-over');
+}
+function onDragLeave(event) {
+    event.preventDefault();
+    document.getElementById('uploadZone').classList.remove('drag-over');
+}
+function onDrop(event) {
+    event.preventDefault(); event.stopPropagation();
+    document.getElementById('uploadZone').classList.remove('drag-over');
+    const files = Array.from(event.dataTransfer.files);
+    files.forEach(f => addFileSource(f));
+}
+
+function getFileExt(name) { return name.split('.').pop().toUpperCase(); }
+
+function addFileSource(file) {
+    readFileContent(file, (content) => {
+        const id = 'src_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        sourcesData.push({ id, name: file.name, type: 'local', content });
+        renderFileChip(id, file.name, getFileExt(file.name), 'local');
+    });
+}
+
+function readFileContent(file, callback) {
+    if (file.name.toLowerCase().endsWith('.docx') && typeof mammoth !== 'undefined') {
+        const reader = new FileReader();
+        reader.onload = e => {
+            mammoth.extractRawText({ arrayBuffer: e.target.result })
+                .then(r => callback(r.value))
+                .catch(() => {
+                    const r2 = new FileReader();
+                    r2.onload = e2 => callback(e2.target.result);
+                    r2.readAsText(file);
+                });
+        };
+        reader.readAsArrayBuffer(file);
+    } else if (file.name.toLowerCase().endsWith('.xlsx') || file.name.toLowerCase().endsWith('.pdf')) {
+        // For xlsx/pdf, store a placeholder note — actual parsing would need server
+        callback(`[Binary file: ${file.name} — will be processed server-side]`);
+    } else {
+        const reader = new FileReader();
+        reader.onload = e => callback(e.target.result);
+        reader.readAsText(file);
+    }
+}
+
+function addServerSource() {
+    const path = prompt('Enter Server File or Folder Path:');
+    if (!path) return;
+    const id = 'src_' + Date.now();
+    sourcesData.push({ id, name: path, type: 'server', content: `[Server path: ${path}]` });
+    renderFileChip(id, path, 'SERVER', 'server');
+}
+
+function renderFileChip(id, name, ext, type) {
+    const container = document.getElementById('fileChips');
+    const chip = document.createElement('div');
+    chip.className = 'file-chip';
+    chip.id = 'chip_' + id;
+    const icon = type === 'server' ? '🗄️' : '📎';
+    chip.innerHTML = `
+        <span class="chip-name" title="${escHtml(name)}">${icon} ${escHtml(name)}</span>
+        <span class="chip-type">${escHtml(ext)}</span>
+        <span class="material-symbols-outlined chip-remove" onclick="removeSource('${id}')" title="Remove">cancel</span>
+    `;
+    container.appendChild(chip);
+}
+
+function removeSource(id) {
+    sourcesData = sourcesData.filter(s => s.id !== id);
+    const chipEl = document.getElementById('chip_' + id);
+    if (chipEl) chipEl.remove();
+}
+
+// ── SETTINGS PROFILES ──
+
+
+function getProfiles() {
+    try { return JSON.parse(localStorage.getItem(LS_PROFILES_KEY)) || []; } catch { return []; }
+}
+function saveProfiles(profiles) { localStorage.setItem(LS_PROFILES_KEY, JSON.stringify(profiles)); }
+
+function saveProfile() {
+    const name = prompt('Enter a name for this settings profile:');
+    if (!name || !name.trim()) return;
+    const profiles = getProfiles();
+    const profile = {
+        id: Date.now(),
+        name: name.trim(),
+        date: new Date().toLocaleDateString(),
+        persona: document.getElementById('personaSelect').value,
+        model: document.getElementById('modelSelect').value,
+        targetDoc: document.getElementById('targetDocSelect').value
+    };
+    profiles.push(profile);
+    saveProfiles(profiles);
+    alert(`Profile "${name.trim()}" saved.`);
+}
+
+function openLoadProfileModal() {
+    document.getElementById('profileSearchInput').value = '';
+    renderProfileList('load');
+    openModal('loadProfileModal');
+}
+
+function openDeleteProfileModal() {
+    document.getElementById('deleteSearchInput').value = '';
+    renderProfileList('delete');
+    openModal('deleteProfileModal');
+}
+
+function renderProfileList(mode) {
+    const searchId = mode === 'load' ? 'profileSearchInput' : 'deleteSearchInput';
+    const listId = mode === 'load' ? 'loadProfileList' : 'deleteProfileList';
+    const query = document.getElementById(searchId).value.toLowerCase();
+    const profiles = getProfiles().filter(p => p.name.toLowerCase().includes(query));
+    const list = document.getElementById(listId);
+
+    if (profiles.length === 0) {
+        list.innerHTML = `<div class="empty-state">No profiles found.</div>`;
+        return;
+    }
+    list.innerHTML = profiles.map(p => `
+        <div class="profile-list-item">
+            <div style="flex:1; min-width:0;">
+                <div class="profile-item-name">${escHtml(p.name)}</div>
+                <div class="profile-item-date">${escHtml(p.date || '')} · ${escHtml(p.persona || '')} · ${escHtml(p.targetDoc || 'Any')}</div>
+            </div>
+            ${mode === 'load'
+                ? `<button class="btn-sm btn-select" style="background:var(--primary); color:white;" onclick="loadProfile(${p.id})">Load</button>`
+                : `<button class="btn-sm" style="background:#ffe3e3; color:#ba1a1a;" onclick="deleteProfile(${p.id})">Delete</button>`
+            }
+        </div>
+    `).join('');
+}
+
+function loadProfile(id) {
+    const p = getProfiles().find(x => x.id === id);
+    if (!p) return;
+    if (p.persona) { const sel = document.getElementById('personaSelect'); for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.persona) { sel.selectedIndex = i; break; } } }
+    if (p.model) { const sel = document.getElementById('modelSelect'); for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.model) { sel.selectedIndex = i; break; } } }
+    if (p.targetDoc) { const sel = document.getElementById('targetDocSelect'); for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.targetDoc) { sel.selectedIndex = i; break; } } }
+    closeModal('loadProfileModal');
+}
+
+function deleteProfile(id) {
+    if (!confirm('Delete this settings profile?')) return;
+    const profiles = getProfiles().filter(p => p.id !== id);
+    saveProfiles(profiles);
+    renderProfileList('delete');
+}
+
+// ── GENERATE DOCUMENT ──
+async function generateDocument() {
+    const targetDoc = document.getElementById('targetDocSelect').value;
+    if (!targetDoc) { alert('Please select a Target Document Type.'); return; }
+    if (sourcesData.length === 0) { alert('Please upload at least one Reference Source.'); return; }
+
+    const model = document.getElementById('modelSelect').value;
+    const persona = document.getElementById('personaSelect').value;
+
+    const combinedSourceText = sourcesData.map(s => `--- Source: ${s.name} ---\n${s.content}`).join('\n\n');
+
+    const payload = {
+        username: currentUsername,
+        code: combinedSourceText,
+        action: targetDoc,
+        instructions: `You are acting as a ${persona}. Generate a complete ${targetDoc} document from the provided reference sources. Format the output as rich HTML suitable for display in a browser preview panel. Use appropriate headings, paragraphs, tables, and lists.`,
+        model: model,
+        persona: persona,
+        template_content: '',
+        source_references: sourcesData.map(s => s.name)
+    };
+
+    // Update UI to generating state
+    isGenerating = true;
+    setGeneratingState(true);
+    chatHistory = [];
+    renderChatEmpty();
+
+    try {
+        abortController = new AbortController();
+        const res = await fetch('/api/convert', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: abortController.signal
+        });
+        const result = await res.json();
+
+        if (!res.ok) {
+            alert('Error: ' + (result.error || 'Unknown error'));
+        } else {
+            const outputText = result.output_text || result.ai_notes || '';
+            currentPreviewText = outputText;
+            showPreview(outputText);
+            // Enable chat
+            document.getElementById('sendBtn').disabled = false;
+            document.getElementById('chatInput').placeholder = 'Suggest changes, adjust format, or ask questions...';
+            chatHistory = [
+                { role: 'system', content: `You are a document generation assistant. The current document content is:\n\n${outputText}\n\nHelp the user refine this document.` }
+            ];
+        }
+    } catch (e) {
+        if (e.name !== 'AbortError') alert('Network error: ' + e.message);
+    } finally {
+        isGenerating = false;
+        setGeneratingState(false);
+    }
+}
+
+function setGeneratingState(generating) {
+    const btn = document.getElementById('generateBtn');
+    const streaming = document.getElementById('streamingIndicator');
+    btn.disabled = generating;
+    btn.innerHTML = generating
+        ? '<span class="material-symbols-outlined" style="animation: spin 0.7s linear infinite;">refresh</span> Generating...'
+        : '<span class="material-symbols-outlined">auto_awesome</span> Generate Document';
+    streaming.classList.toggle('active', generating);
+    if (generating) {
+        document.getElementById('previewPlaceholder').style.display = 'none';
+        document.getElementById('previewContent').style.display = 'block';
+        document.getElementById('previewContent').innerHTML = '<p style="color:var(--outline); font-style:italic;">Generating your document...</p>';
+    }
+}
+
+function showPreview(text) {
+    const placeholder = document.getElementById('previewPlaceholder');
+    const content = document.getElementById('previewContent');
+    placeholder.style.display = 'none';
+    content.style.display = 'block';
+    // Detect HTML vs plain text
+    if (text.trim().startsWith('<') || text.includes('</')) {
+        content.innerHTML = text;
+    } else {
+        // Render markdown-like: paragraphs, basic formatting
+        content.innerHTML = text
+            .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+            .replace(/^## (.+)$/gm, '<h2 style="font-size:16px;margin-top:20px;">$1</h2>')
+            .replace(/^### (.+)$/gm, '<h3 style="font-size:14px;margin-top:16px;">$1</h3>')
+            .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*(.+?)\*/g, '<em>$1</em>')
+            .replace(/\n{2,}/g, '</p><p>')
+            .replace(/^/, '<p>')
+            .replace(/$/, '</p>');
+    }
+}
+
+// ── CHAT ──
+function handleChatKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }
+}
+
+function autoResize(textarea) {
+    textarea.style.height = 'auto';
+    textarea.style.height = Math.min(textarea.scrollHeight, 80) + 'px';
+}
+
+async function sendChatMessage() {
+    const input = document.getElementById('chatInput');
+    const msg = input.value.trim();
+    if (!msg || isGenerating) return;
+
+    const sendBtn = document.getElementById('sendBtn');
+    sendBtn.disabled = true;
+    input.value = '';
+    input.style.height = 'auto';
+
+    appendChatMessage('user', msg);
+
+    chatHistory.push({ role: 'user', content: msg });
+
+    // Show AI typing indicator
+    const typingId = 'typing_' + Date.now();
+    appendChatTyping(typingId);
+
+    const model = document.getElementById('modelSelect').value;
+    const persona = document.getElementById('personaSelect').value;
+
+    const payload = {
+        username: currentUsername,
+        code: currentPreviewText,
+        action: document.getElementById('targetDocSelect').value || 'Review only',
+        instructions: `You are a document refinement assistant (persona: ${persona}). The user has this document:\n\n${currentPreviewText}\n\nUser request: ${msg}\n\nPlease provide the updated/refined document based on the user's request. Return the full updated document in HTML format.`,
+        model: model,
+        persona: persona,
+        template_content: '',
+        source_references: sourcesData.map(s => s.name)
+    };
+
+    isGenerating = true;
+    try {
+        const res = await fetch('/api/convert', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        removeTyping(typingId);
+
+        if (!res.ok) {
+            appendChatMessage('ai', 'Sorry, something went wrong. Please try again.');
+        } else {
+            const newOutput = result.output_text || result.ai_notes || '';
+            if (newOutput) {
+                currentPreviewText = newOutput;
+                showPreview(newOutput);
+                chatHistory.push({ role: 'assistant', content: 'Document updated as requested.' });
+                appendChatMessage('ai', 'I\'ve updated the document preview based on your request. Scroll up to review the changes.');
+            } else {
+                appendChatMessage('ai', 'The document has been updated. Please review the preview.');
+            }
+        }
+    } catch (e) {
+        removeTyping(typingId);
+        appendChatMessage('ai', 'Network error. Please try again.');
+    } finally {
+        isGenerating = false;
+        sendBtn.disabled = false;
+    }
+}
+
+function appendChatMessage(role, text) {
+    const thread = document.getElementById('chatThread');
+    const empty = document.getElementById('chatEmpty');
+    if (empty) empty.style.display = 'none';
+
+    const div = document.createElement('div');
+    div.className = `chat-message ${role}`;
+    div.innerHTML = `
+        <div class="chat-avatar ${role === 'ai' ? 'ai-avatar' : 'user-avatar'}">
+            <span class="material-symbols-outlined">${role === 'ai' ? 'smart_toy' : 'person'}</span>
+        </div>
+        <div class="chat-bubble">${escHtml(text)}</div>
+    `;
+    thread.appendChild(div);
+    thread.scrollTop = thread.scrollHeight;
+}
+
+function appendChatTyping(id) {
+    const thread = document.getElementById('chatThread');
+    const div = document.createElement('div');
+    div.className = 'chat-message ai';
+    div.id = id;
+    div.innerHTML = `
+        <div class="chat-avatar ai-avatar">
+            <span class="material-symbols-outlined">smart_toy</span>
+        </div>
+        <div class="chat-bubble" style="display:flex; align-items:center; gap:4px;">
+            <div class="spinner" style="width:12px; height:12px;"></div>
+            <span style="font-size:12px; color:var(--outline);">Thinking...</span>
+        </div>
+    `;
+    thread.appendChild(div);
+    thread.scrollTop = thread.scrollHeight;
+}
+
+function removeTyping(id) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+}
+
+function renderChatEmpty() {
+    const thread = document.getElementById('chatThread');
+    thread.innerHTML = `<div class="chat-empty" id="chatEmpty">Generate a document first, then chat here to refine it.</div>`;
+}
+
+// ── DOWNLOAD ──
+function openDownloadModal() {
+    if (!currentPreviewText) { alert('No document has been generated yet.'); return; }
+    openModal('downloadModal');
+}
+
+function downloadAs(format) {
+    if (!currentPreviewText) return;
+    const content = currentPreviewText;
+    let filename = 'Document_Analyst_' + Date.now();
+    let blob, mimeType;
+
+    if (format === 'txt') {
+        // Strip HTML tags for plain text
+        const tmp = document.createElement('div');
+        tmp.innerHTML = content;
+        const plain = tmp.innerText || tmp.textContent || content;
+        blob = new Blob([plain], { type: 'text/plain' });
+        filename += '.txt';
+        mimeType = 'text/plain';
+    } else if (format === 'csv') {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = content;
+        const plain = tmp.innerText || tmp.textContent || content;
+        const csvContent = plain.split('\n').map(l => `"${l.replace(/"/g, '""')}"`).join('\n');
+        blob = new Blob([csvContent], { type: 'text/csv' });
+        filename += '.csv';
+        mimeType = 'text/csv';
+    }
+
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    closeModal('downloadModal');
+}
+
+async function saveToServer() {
+    if (!currentPreviewText) return alert('No document has been generated yet.');
+    const filename = prompt("Enter a filename to save this output to the server (e.g. output.txt):", "output.txt");
+    if (!filename) return;
+    
+    // Strip HTML for plain text, or you can save as HTML. We will save as HTML if not requested otherwise.
+    // For simplicity, we just save the currentPreviewText as is.
+    const content = currentPreviewText;
+    
+    try {
+        const res = await fetch('/api/explorer/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ 
+                username: currentUsername,
+                path: '/',
+                filename: filename,
+                content: content
+            })
+        });
+        const result = await res.json();
+        if (res.status === 200) {
+            alert("Saved to server successfully!");
+        } else {
+            alert("Failed to save: " + result.error);
+        }
+    } catch(e) {
+        alert("Network error while saving.");
+    }
+}
+
+// ── MODAL HELPERS ──
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+// Close modal on overlay click
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+    overlay.addEventListener('click', e => {
+        if (e.target === overlay) overlay.classList.remove('open');
+    });
+});
+
+// ── UTILS ──
+function escHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Start app
+init();
+</script>
+</body>
+</html>

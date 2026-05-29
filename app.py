@@ -41,6 +41,8 @@ class User(db.Model):
     email = db.Column(db.String(255), nullable=False, default='')
     fullname = db.Column(db.String(255), nullable=False, default='')
     control_panel_position = db.Column(db.String(10), nullable=False, default='right')
+    default_model = db.Column(db.String(100), nullable=True)
+    default_persona = db.Column(db.String(100), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_login_at = db.Column(db.DateTime, nullable=True)
     password_changed_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -84,6 +86,8 @@ class FormatConfig(db.Model):
     filename_regex = db.Column(db.String(255), nullable=True)
     content_regex = db.Column(db.Text, nullable=True)
     description = db.Column(db.String(255), nullable=True)
+    template_path = db.Column(db.String(500), nullable=True)
+    enable_dlp = db.Column(db.Boolean, default=False)
 
 class DlpPatternConfig(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -115,6 +119,13 @@ with app.app_context():
         db.session.rollback()
 
     try:
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN default_model VARCHAR(100)"))
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN default_persona VARCHAR(100)"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
         db.session.execute(db.text("ALTER TABLE model_config ADD COLUMN enabled BOOLEAN DEFAULT TRUE"))
         db.session.commit()
     except Exception:
@@ -134,6 +145,18 @@ with app.app_context():
 
     try:
         db.session.execute(db.text("ALTER TABLE dlp_pattern_config ADD COLUMN replacement_string VARCHAR(100)"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN template_path VARCHAR(500)"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN enable_dlp BOOLEAN DEFAULT FALSE"))
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -177,17 +200,15 @@ with app.app_context():
 
     if not Feature.query.first():
         f_code = Feature(name='Code Converter', description='Access to Code Converter')
-        f_doc = Feature(name='Doc Drafter', description='Access to Document Drafter')
         f_bulk = Feature(name='Bulk Upload', description='Access to Bulk Operations')
         f_explorer = Feature(name='File Explorer', description='Access to File Explorer')
         f_admin = Feature(name='Admin Panel', description='System Administrator Access')
-        db.session.add_all([f_code, f_doc, f_bulk, f_explorer, f_admin])
+        db.session.add_all([f_code, f_bulk, f_explorer, f_admin])
         db.session.commit()
 
     # Dynamic seeding to ensure all refined granular features exist
     features_to_seed = [
         ('Code Converter', 'Access to Code Converter'),
-        ('Doc Drafter', 'Access to Document Drafter'),
         ('Bulk Upload', 'Access to Bulk Operations'),
         ('File Explorer', 'Access to File Explorer'),
         ('Admin Panel', 'System Administrator Access'),
@@ -215,12 +236,11 @@ with app.app_context():
         db.session.commit()
         
         f_code = Feature.query.filter_by(name='Code Converter').first()
-        f_doc = Feature.query.filter_by(name='Doc Drafter').first()
         f_bulk = Feature.query.filter_by(name='Bulk Upload').first()
         f_explorer = Feature.query.filter_by(name='File Explorer').first()
 
         developer_role.features = [f_code, f_explorer]
-        analyst_role.features = [f_doc, f_explorer]
+        analyst_role.features = [f_explorer]
         
         # Admin gets all features
         all_feats = Feature.query.all()
@@ -596,7 +616,9 @@ def user_preferences():
         return jsonify({
             "fullname": user.fullname or '',
             "email": user.email or '',
-            "control_panel_position": user.control_panel_position or 'right'
+            "control_panel_position": user.control_panel_position or 'right',
+            "default_model": user.default_model or '',
+            "default_persona": user.default_persona or ''
         })
     
     if request.method == 'POST':
@@ -604,6 +626,9 @@ def user_preferences():
         fullname = data.get('fullname', '').strip()
         email = data.get('email', '').strip()
         position = data.get('control_panel_position', 'right')
+        
+        user.default_model = data.get('default_model')
+        user.default_persona = data.get('default_persona')
         
         current_password = data.get('current_password')
         new_password = data.get('new_password')
@@ -773,7 +798,9 @@ def get_config():
                     "type": f.type,
                     "filename_regex": f.filename_regex or '',
                     "content_regex": f.content_regex or '',
-                    "description": f.description or ''
+                    "description": f.description or '',
+                    "template_path": f.template_path or '',
+                    "enable_dlp": bool(f.enable_dlp)
                 } for f in formats
             ],
             "models": [
@@ -803,7 +830,9 @@ def manage_formats():
                 "type": f.type,
                 "filename_regex": f.filename_regex or '',
                 "content_regex": f.content_regex or '',
-                "description": f.description or ''
+                "description": f.description or '',
+                "template_path": f.template_path or '',
+                "enable_dlp": bool(f.enable_dlp)
             } for f in formats
         ])
     
@@ -826,6 +855,8 @@ def manage_formats():
         fmt.filename_regex = data.get('filename_regex', fmt.filename_regex if format_id else '')
         fmt.content_regex = data.get('content_regex', fmt.content_regex if format_id else '')
         fmt.description = data.get('description', fmt.description if format_id else '')
+        fmt.template_path = data.get('template_path', fmt.template_path if format_id else '')
+        fmt.enable_dlp = data.get('enable_dlp', fmt.enable_dlp if format_id else False)
         
         if not fmt.name:
             return jsonify({"error": "Name is required"}), 400
@@ -1121,13 +1152,16 @@ def convert_code():
     output_file_path = data.get('output_file_path', '')
     
     legacy_code = data.get('code', '')
-    enable_dlp = data.get('enableDlp', False)
     action = data.get('action', 'L3 Java')
     persona = data.get('persona', 'Temenos Technical Engineer')
     model_choice = data.get('model', 'gemini-2.5-flash')
     instructions = data.get('instructions', '')
     template_content = data.get('template_content', '')
     source_references = data.get('source_references', [])
+    
+    # Determine DLP from the selected artefact type's enable_dlp flag
+    fmt = FormatConfig.query.filter_by(name=action).first()
+    enable_dlp = bool(fmt.enable_dlp) if fmt else False
     
     if input_file_path:
         try:

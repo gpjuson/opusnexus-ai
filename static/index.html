@@ -772,13 +772,13 @@
         <div class="center-content">
 
             <div class="header-top">
-                <div style="display: flex; gap: 16px; align-items: center;">
+                <div id="headerLeft" style="display: flex; gap: 16px; align-items: center;">
                     <button class="btn-secondary btn-sm" id="backToDashBtn" onclick="switchModule('dashboard')"
                         style="display:none;"><span class="material-symbols-outlined"
                             style="font-size:16px;">arrow_back</span> Dashboard</button>
                     <h2 style="margin: 0;" id="appTitle">Unified Converter</h2>
                 </div>
-                <div style="display: flex; gap: 10px; align-items: center;">
+                <div id="headerRight" style="display: flex; gap: 10px; align-items: center;">
                     <div class="storage-indicator" id="storageIndicator">
                         <span class="material-symbols-outlined" style="font-size: 16px;">cloud</span>
                         Disk Space: Loading...
@@ -801,9 +801,8 @@
             </div>
 
             <div id="view-shared" class="module-view">
-                <div class="action-header">
-                    <span style="font-weight: bold; font-size: 14px;">Target Output Format:</span>
-                    <select class="dropdown" id="globalTarget"></select>
+                <div class="action-header" style="display:none;">
+                    <!-- Target Format moved to control panel -->
                 </div>
 
                 <div class="workspace" id="mainWorkspace">
@@ -816,8 +815,6 @@
                             <div class="icon-action-group" id="inputIconGroup">
                                 <span class="material-symbols-outlined" title="Upload Local File"
                                     onclick="document.getElementById('fileUploader').click()">upload_file</span>
-                                <span class="material-symbols-outlined" title="Fetch from URL/GitHub" id="fetchUrlBtn"
-                                    onclick="fetchFromUrl('mainInput')">link</span>
                             </div>
                         </div>
                         <input type="file" id="fileUploader" style="display: none;"
@@ -835,8 +832,10 @@
 
                     <div class="pane output-pane" id="outputPane">
                         <div class="pane-header">
-                            <span>Generated Output</span>
+                            <span>Preview</span>
                             <div class="icon-action-group" style="display: flex; align-items: center; gap: 8px;">
+                                <span class="material-symbols-outlined" title="Save to server" id="saveConverterServerBtn"
+                                    onclick="saveConverterOutputToServer()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">save</span>
                                 <span class="material-symbols-outlined" id="aiNotesBtn" title="View AI Notes"
                                     onclick="openAiNotesModal()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">assignment</span>
                                 <span class="material-symbols-outlined" title="Download Generated Output"
@@ -882,7 +881,6 @@
                             <label>Delivery</label>
                             <select class="dropdown" id="bulkDeliveryType"
                                 onchange="document.getElementById('bulkServerFolder').style.display = this.value === 'server' ? 'block' : 'none'">
-                                <option value="">-- Select Delivery Type --</option>
                                 <option value="zip">Local Zipped Download</option>
                                 <option value="server">Save to Server Folder</option>
                             </select>
@@ -915,9 +913,6 @@
                             <button class="btn-secondary" style="flex: 1;" onclick="addBulkFromServer()"><span
                                     class="material-symbols-outlined" style="font-size:18px;">folder</span> Server
                                 Files</button>
-                            <button class="btn-secondary" style="flex: 1;" onclick="addBulkFromUrl()"><span
-                                    class="material-symbols-outlined" style="font-size:18px;">link</span> URL /
-                                Git</button>
                             <button class="btn-info" style="flex: 1;" onclick="showSupportedTypes()" title="View supported file types"><span
                                     class="material-symbols-outlined" style="font-size:18px;">info</span> File Types</button>
                         </div>
@@ -1007,6 +1002,11 @@
             </h3>
 
             <div class="config-group">
+                <label>Target Output Format</label>
+                <select class="dropdown" id="globalTarget"></select>
+            </div>
+
+            <div class="config-group">
                 <label>AI Model</label>
                 <select class="dropdown" id="globalModel"></select>
             </div>
@@ -1016,78 +1016,47 @@
                 <select class="dropdown" id="globalPersona"></select>
             </div>
 
-            <div class="config-group">
-                <label>Security Intercept</label>
-                <label
-                    style="display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 4px; cursor: pointer;">
-                    <input type="checkbox" id="dlpCheckbox" style="accent-color: var(--md-sys-color-primary);"> Enable
-                    Google Cloud DLP
-                </label>
-            </div>
+
 
             <div class="config-group">
-                <label style="display: flex; justify-content: space-between; align-items: center;">
-                    References
-                    <div class="icon-action-group">
-                        <span class="material-symbols-outlined" title="Upload Local File" style="font-size:18px;"
-                            onclick="document.getElementById('refUploader').click()">upload_file</span>
-                        <span class="material-symbols-outlined" title="Fetch from URL/GitHub" style="font-size:18px;"
-                            onclick="addReferenceUrl()">link</span>
-                    </div>
-                </label>
+                <label>Sources</label>
+                <div class="bulk-dropzone" style="padding: 16px 12px; margin-top: 4px; cursor: pointer; text-align: center; color: var(--outline);"
+                    onclick="document.getElementById('refUploader').click()"
+                    ondragover="event.preventDefault(); event.stopPropagation(); this.style.borderColor='var(--md-sys-color-primary)'; this.style.background='#f0f8ff';"
+                    ondragleave="this.style.borderColor=''; this.style.background='';"
+                    ondrop="event.preventDefault(); event.stopPropagation(); this.style.borderColor=''; this.style.background=''; handleRefUpload(event);">
+                    <span class="material-symbols-outlined" style="font-size: 24px;">cloud_upload</span><br>
+                    <span style="font-size: 12px; font-weight: bold;">Click or drag files here</span>
+                </div>
                 <input type="file" id="refUploader" style="display: none;" onchange="handleRefUpload(event)" multiple>
+
                 <ul class="ref-list" id="refList"
-                    style="margin: 4px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;">
+                    style="margin: 8px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;">
                 </ul>
             </div>
 
-            <div class="config-group">
-                <label style="display: flex; justify-content: space-between; align-items: center;">
-                    Output Template
-                    <div class="icon-action-group">
-                        <span class="material-symbols-outlined" title="Upload Local File" style="font-size:18px;"
-                            onclick="document.getElementById('tplUploader').click()">upload_file</span>
-                        <span class="material-symbols-outlined" title="Fetch from URL/GitHub" style="font-size:18px;"
-                            onclick="setTemplateUrl()">link</span>
-                    </div>
-                </label>
-                <input type="file" id="tplUploader" style="display: none;" onchange="handleTplUpload(event)">
-                <input type="text" class="dropdown" id="outputTemplatePath" placeholder="No template selected..."
-                    readonly style="background: #f3f4f9;">
-            </div>
 
-            <div class="config-group">
-                <label>Output Delivery Target</label>
-                <select class="dropdown" id="outputDelivery"
-                    onchange="document.getElementById('serverOutPath').style.display = this.value === 'server' ? 'block' : 'none'">
-                    <option value="display">Display only</option>
-                    <option value="local">Local Browser Download</option>
-                    <option value="server">Save to Server File</option>
-                </select>
-                <input type="text" id="serverOutPath" class="text-input"
-                    placeholder="Server Output Path (e.g. docs/out.txt)" style="display:none; margin-top: 4px;">
-            </div>
 
             <hr style="width: 100%; border: 0.5px solid #e0e2ec; margin: 16px 0;">
             <h4 style="margin:0; font-size: 14px; margin-bottom: 8px;">Settings Profiles</h4>
             <div style="display: flex; flex-direction: column; gap: 8px;">
-                <button class="dropdown"
-                    style="background:#eef1f6; cursor:pointer; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;"
+                <button class="btn-secondary btn-sm"
+                    style="justify-content: space-between; font-size: 12px; padding: 6px 10px;"
                     onclick="openPromptModal('save')">
-                    <span>Save Current Settings</span>
-                    <span class="material-symbols-outlined" style="font-size:16px;">save</span>
+                    <span>Save Settings</span>
+                    <span class="material-symbols-outlined" style="font-size:14px;">save</span>
                 </button>
-                <button class="dropdown"
-                    style="background:#eef1f6; cursor:pointer; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;"
+                <button class="btn-secondary btn-sm"
+                    style="justify-content: space-between; font-size: 12px; padding: 6px 10px;"
                     onclick="openPromptModal('load')">
-                    <span>Load Settings...</span>
-                    <span class="material-symbols-outlined" style="font-size:16px;">folder_open</span>
+                    <span>Load Settings</span>
+                    <span class="material-symbols-outlined" style="font-size:14px;">folder_open</span>
                 </button>
-                <button class="dropdown"
-                    style="background:#fff0f0; color: #ba1a1a; cursor:pointer; border-color: #ffdad6; font-weight: bold; text-align: left; display: flex; align-items: center; justify-content: space-between;"
+                <button class="btn-secondary btn-sm"
+                    style="color: #ba1a1a; background: #fff0f0; justify-content: space-between; font-size: 12px; padding: 6px 10px;"
                     onclick="openPromptModal('delete')">
                     <span>Delete Settings</span>
-                    <span class="material-symbols-outlined" style="font-size:16px; color:#ba1a1a;">delete</span>
+                    <span class="material-symbols-outlined" style="font-size:14px;">delete</span>
                 </button>
             </div>
         </div>
@@ -1246,11 +1215,23 @@
                         placeholder="Short description of the format">
                 </div>
 
-                <label
-                    style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
-                    <input type="checkbox" id="formatEnabled" checked
-                        style="accent-color: var(--md-sys-color-primary);"> Enabled
-                </label>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Template (Optional)</label>
+                    <input type="text" id="formatTemplatePath" class="text-input"
+                        placeholder="e.g. /path/to/template.txt">
+                    <span style="font-size: 11px; color: var(--outline);">Server path or uploaded template reference</span>
+                </div>
+
+                <div style="display: flex; gap: 16px; margin-top: 4px;">
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
+                        <input type="checkbox" id="formatEnabled" checked
+                            style="accent-color: var(--md-sys-color-primary);"> Enabled
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
+                        <input type="checkbox" id="formatEnableDlp"
+                            style="accent-color: var(--md-sys-color-primary);"> Apply DLP on Output
+                    </label>
+                </div>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
                 <button class="btn-secondary"
@@ -1359,16 +1340,34 @@
                 // Set header fullname
                 document.getElementById('userFullnameText').innerText = authData.fullname || authData.username;
 
+                // Show/hide save to server button based on features
+                const saveServerBtn = document.getElementById('saveConverterServerBtn');
+                if (saveServerBtn) {
+                    if (authDataFeatures.includes('File Explorer')) {
+                        saveServerBtn.style.display = 'inline-block';
+                    } else {
+                        saveServerBtn.style.display = 'none';
+                    }
+                }
+
                 // Set control panel layout position
                 const rightCol = document.getElementById('rightCol');
+                const toggleBtn = document.getElementById('panelToggleBtn');
+                const headerLeft = document.getElementById('headerLeft');
+                const headerRight = document.getElementById('headerRight');
+                
                 if (authData.control_panel_position === 'left') {
                     rightCol.style.order = '-1';
                     rightCol.style.borderLeft = 'none';
                     rightCol.style.borderRight = '1px solid #e0e2ec';
+                    toggleBtn.innerText = 'left_panel_open';
+                    if (headerLeft) headerLeft.prepend(toggleBtn);
                 } else {
                     rightCol.style.order = '0';
                     rightCol.style.borderLeft = '1px solid #e0e2ec';
                     rightCol.style.borderRight = 'none';
+                    toggleBtn.innerText = 'right_panel_open';
+                    if (headerRight) headerRight.appendChild(toggleBtn);
                 }
 
                 await loadConfig();
@@ -1398,7 +1397,7 @@
                 grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('converter')"><span class="material-symbols-outlined">code_blocks</span><h3>Code Converter</h3></div>`;
             }
             if (isAnalyst) {
-                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('drafter')"><span class="material-symbols-outlined">description</span><h3>Document Drafter</h3></div>`;
+                grid.innerHTML += `<div class="dashboard-card" onclick="window.location.href='document_analyst.html'"><span class="material-symbols-outlined">analytics</span><h3>Document Analyst</h3></div>`;
             }
             if (isDeveloper || isAnalyst) {
                 grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('bulk')"><span class="material-symbols-outlined">library_books</span><h3>Bulk Processor</h3></div>`;
@@ -1463,36 +1462,14 @@
 
             backBtn.style.display = 'flex';
 
-            if (mod === 'converter' || mod === 'drafter') {
+            if (mod === 'converter') {
                 applyWorkspaceMode(localStorage.getItem('workspaceMode') || 'advanced');
                 document.getElementById('view-shared').classList.add('active');
-                title.innerText = mod === 'converter' ? "Code Converter" : "Document Drafter";
-                populateDropdowns(mod === 'converter' ? 'code' : 'doc');
+                title.innerText = "Code Converter";
+                populateDropdowns('code');
 
-                // Show/hide drafter vs converter input UI
                 const mainInput = document.getElementById('mainInput');
-                const drafterDisplay = document.getElementById('drafterFileDisplay');
-                const fetchUrlBtn = document.getElementById('fetchUrlBtn');
-                if (mod === 'drafter') {
-                    mainInput.style.display = 'none';
-                    mainInput.value = '';
-                    drafterDisplay.style.display = 'flex';
-                    // Reset drafter filename display
-                    const fileChip = document.getElementById('drafterFileName');
-                    if (fileChip) { fileChip.innerText = ''; fileChip.style.display = 'none'; }
-                    const hint = drafterDisplay.querySelector('div');
-                    if (hint) hint.style.display = 'block';
-                    if (fetchUrlBtn) fetchUrlBtn.style.display = 'none';
-                    // Reset output panel
-                    document.getElementById('codeOutput').innerText = 'Awaiting processing...';
-                    document.getElementById('htmlOutput').innerHTML = '';
-                    document.getElementById('aiInstructions').value = '';
-                    aiNotesData = '';
-                } else {
-                    mainInput.style.display = 'block';
-                    drafterDisplay.style.display = 'none';
-                    if (fetchUrlBtn) fetchUrlBtn.style.display = 'block';
-                }
+                mainInput.style.display = 'block';
             } else {
                 applyWorkspaceMode(localStorage.getItem('workspaceMode') || 'advanced');
                 document.getElementById(`view-${mod}`).classList.add('active');
@@ -1535,66 +1512,10 @@
             reader.readAsArrayBuffer(file);
         }
 
-        function handleDrafterDrop(event) {
-            const files = event.dataTransfer.files;
-            if (!files || files.length === 0) return;
-            const file = files[0];
-            
-            if (currentModule === 'drafter') {
-                document.getElementById('drafterFileName').innerText = file.name;
-                document.getElementById('drafterFileName').style.display = 'block';
-                document.getElementById('drafterFileDisplay').querySelector('div').style.display = 'none';
-                
-                if (file.name.endsWith('.docx')) {
-                    readDocxFile(file, function(text) {
-                        document.getElementById('mainInput').value = text;
-                    });
-                } else {
-                    const reader = new FileReader();
-                    reader.onload = function(e) { document.getElementById('mainInput').value = e.target.result; };
-                    reader.readAsText(file);
-                }
-            } else {
-                if (file.name.endsWith('.docx')) {
-                    readDocxFile(file, function(text) {
-                        document.getElementById('mainInput').value = text;
-                        detectAndSetInputFormat(file.name);
-                    });
-                } else {
-                    const reader = new FileReader();
-                    reader.onload = function(e) {
-                        document.getElementById('mainInput').value = e.target.result;
-                        detectAndSetInputFormat(file.name);
-                    };
-                    reader.readAsText(file);
-                }
-            }
-        }
-
         // Fetch / Upload handlers for Input Source & Templates
         function handleFileUpload(event, targetId) {
             const file = event.target.files[0];
             if (!file) return;
-
-            // For Document Drafter: show filename only, store file content in hidden var
-            if (currentModule === 'drafter') {
-                document.getElementById('drafterFileName').innerText = file.name;
-                document.getElementById('drafterFileName').style.display = 'block';
-                document.getElementById('drafterFileDisplay').querySelector('div').style.display = 'none';
-                
-                if (file.name.endsWith('.docx')) {
-                    readDocxFile(file, function(text) {
-                        document.getElementById('mainInput').value = text;
-                    });
-                } else {
-                    // Read content and store in mainInput (hidden) for backend
-                    const reader = new FileReader();
-                    reader.onload = function(e) { document.getElementById('mainInput').value = e.target.result; };
-                    reader.readAsText(file);
-                }
-                event.target.value = '';
-                return;
-            }
 
             if (file.name.endsWith('.docx')) {
                 readDocxFile(file, function(text) {
@@ -1674,7 +1595,7 @@
         }
 
         // --- DATA BINDING ---
-        function populateDropdowns(filterType) {
+        async function populateDropdowns(filterType) {
             const inputSelect = document.getElementById('globalInput');
             const targetSelect = document.getElementById('globalTarget');
             const bulkPromptSelect = document.getElementById('bulkPromptSelect');
@@ -1684,11 +1605,11 @@
 
             if (inputSelect) {
                 let validInputs = appData.formats.filter(f => isEnabled(f) && (f.usage === 'input' || f.usage === 'both') && (f.type === filterType || f.type === 'both' || filterType === 'all'));
-                inputSelect.innerHTML = validInputs.map(i => `<option value="${i.name}">Input: ${i.name}</option>`).join('');
+                inputSelect.innerHTML = validInputs.map(i => `<option value="${i.name}">${i.name}</option>`).join('');
             }
             if (targetSelect) {
                 let validTargets = appData.formats.filter(f => isEnabled(f) && (f.usage === 'target' || f.usage === 'both') && (f.type === filterType || f.type === 'both' || filterType === 'all'));
-                targetSelect.innerHTML = validTargets.map(i => `<option value="${i.name}">Target: ${i.name}</option>`).join('');
+                targetSelect.innerHTML = validTargets.map(i => `<option value="${i.name}">${i.name}</option>`).join('');
             }
             if (document.getElementById('bulkTarget')) {
                 document.getElementById('bulkTarget').innerHTML = `<option value="">-- Select Target Format --</option>` + createOptions(appData.formats.filter(f => isEnabled(f) && f.usage !== 'input'));
@@ -1696,6 +1617,16 @@
 
             document.getElementById('globalModel').innerHTML = createOptions(appData.models);
             document.getElementById('globalPersona').innerHTML = createOptions(appData.personas);
+            
+            // Set defaults from user preferences
+            try {
+                const prefRes = await fetch('/api/user/preferences');
+                if (prefRes.ok) {
+                    const userPrefs = await prefRes.json();
+                    if (userPrefs.default_model) document.getElementById('globalModel').value = userPrefs.default_model;
+                    if (userPrefs.default_persona) document.getElementById('globalPersona').value = userPrefs.default_persona;
+                }
+            } catch(e) {}
 
             if (bulkPromptSelect) bulkPromptSelect.innerHTML = `<option value="">-- Select Settings Profile --</option>` + appData.prompts.map(p => `<option value="${p.id}">${p.key}</option>`).join('');
             handleMatrixChange();
@@ -1766,7 +1697,7 @@
                 } else {
                     const formatObj = appData.formats.find(f => f.name === detectedFormat);
                     if (formatObj) {
-                        const targetMode = formatObj.type === 'doc' ? 'drafter' : 'converter';
+                        const targetMode = 'converter';
                         if (currentModule !== targetMode) {
                             switchModule(targetMode);
                             inputSelect.value = detectedFormat;
@@ -1788,9 +1719,6 @@
                 globalModel: document.getElementById('globalModel').value,
                 globalPersona: document.getElementById('globalPersona').value,
                 dlpCheckbox: document.getElementById('dlpCheckbox').checked,
-                outputDelivery: document.getElementById('outputDelivery').value,
-                serverOutPath: document.getElementById('serverOutPath').value,
-                outputTemplatePath: document.getElementById('outputTemplatePath').value,
                 refList: Array.from(document.querySelectorAll('#refList li')).map(li => {
                     const spans = li.querySelectorAll('span');
                     return spans.length > 0 ? spans[0].innerText : '';
@@ -1877,7 +1805,7 @@
                         li.style.borderRadius = "4px";
                         li.style.fontSize = "12px";
                         li.innerHTML = `<span>${escapeHtml(ref)}</span> <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a; font-size: 16px;" onclick="this.parentElement.remove()" title="Remove">cancel</span>`;
-                        ul.appendChild(li);
+                        li.appendChild(li);
                     });
                 }
 
@@ -1899,18 +1827,15 @@
         async function executeProcess() {
             const btn = document.getElementById('processBtn');
             const target = document.getElementById('globalTarget').value;
-            const delivery = document.getElementById('outputDelivery').value;
 
             const payload = {
                 username: currentUsername,
                 code: document.getElementById('mainInput').value,
-                output_file_path: delivery === 'server' ? document.getElementById('serverOutPath').value : '',
                 action: target,
                 instructions: document.getElementById('aiInstructions').value,
                 model: document.getElementById('globalModel').value,
                 persona: document.getElementById('globalPersona').value,
                 enableDlp: document.getElementById('dlpCheckbox').checked,
-                template_content: document.getElementById('outputTemplatePath') ? document.getElementById('outputTemplatePath').value : '',
                 source_references: Array.from(document.querySelectorAll('#refList li span')).map(span => span.innerText)
             };
 
@@ -1927,33 +1852,16 @@
                 } else {
                     aiNotesData = result.ai_notes || "No notes generated.";
                     
-                    if (currentModule === 'drafter') {
-                        // In Document Drafter, the AI Notes should appear in the Generated Output panel
-                        if (target === 'Review only') {
-                            document.getElementById('htmlOutput').innerHTML = aiNotesData;
-                        } else {
-                            document.getElementById('codeOutput').innerText = aiNotesData;
-                        }
+                    // In Code Converter, the Generated Output panel displays the converted code
+                    if (target === 'Review only') {
+                        document.getElementById('htmlOutput').innerHTML = result.output_text || '';
                     } else {
-                        // In Code Converter, the Generated Output panel displays the converted code
-                        if (target === 'Review only') {
-                            document.getElementById('htmlOutput').innerHTML = result.output_text || '';
-                        } else {
-                            document.getElementById('codeOutput').innerText = result.output_text || '';
-                        }
-                        // Show button to display the AI Analyst notes
-                        const aiNotesBtn = document.getElementById('aiNotesBtn');
-                        if (aiNotesBtn) aiNotesBtn.style.display = 'inline-block';
+                        document.getElementById('codeOutput').innerText = result.output_text || '';
                     }
+                    // Show button to display the AI Analyst notes
+                    const aiNotesBtn = document.getElementById('aiNotesBtn');
+                    if (aiNotesBtn) aiNotesBtn.style.display = 'inline-block';
 
-                    if (delivery === 'local') {
-                        const content = result.output_text || '';
-                        const blob = new Blob([content], { type: 'text/plain' });
-                        const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-                        a.download = 'Output_' + Date.now() + '.txt'; a.click();
-                    } else if (delivery === 'server') {
-                        alert("Saved to server: " + payload.output_file_path);
-                    }
                     updateDiskSpace();
                 }
             } catch (e) { alert("Network error: " + e); }
@@ -1981,6 +1889,39 @@
             a.href = URL.createObjectURL(blob);
             a.download = 'Generated_Output_' + Date.now() + '.txt';
             a.click();
+        }
+
+        async function saveConverterOutputToServer() {
+            const isReview = document.getElementById('globalTarget').value === 'Review only';
+            const content = isReview
+                ? document.getElementById('htmlOutput').innerText
+                : document.getElementById('codeOutput').innerText;
+            if (!content || content === 'Awaiting processing...') return alert('No output to save yet.');
+            
+            const filename = prompt("Enter a filename to save this output to the server (e.g. output.txt):", "output.txt");
+            if (!filename) return;
+            
+            try {
+                const res = await fetch('/api/explorer/upload', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        username: currentUsername,
+                        path: '/',
+                        filename: filename,
+                        content: content
+                    })
+                });
+                const result = await res.json();
+                if (res.status === 200) {
+                    alert("Saved to server successfully!");
+                    updateDiskSpace();
+                } else {
+                    alert("Failed to save: " + result.error);
+                }
+            } catch(e) {
+                alert("Network error while saving.");
+            }
         }
 
         // --- BULK PROCESSOR ---
@@ -2782,20 +2723,12 @@
             }
         }
 
-        function handleModePreferenceChange(isChecked) {
-            const mode = isChecked ? 'advanced' : 'simplified';
-            localStorage.setItem('workspaceMode', mode);
-            const labelEl = document.getElementById('prefAdvancedModeLabel');
-            if (labelEl) {
-                labelEl.innerText = isChecked ? 'Advanced Mode' : 'Simplified Mode';
-            }
-            applyWorkspaceMode(mode);
-        }
+
 
         function applyWorkspaceMode(mode) {
             const rightCol = document.getElementById('rightCol');
             const toggleBtn = document.getElementById('panelToggleBtn');
-            const isSharedView = (currentModule === 'converter' || currentModule === 'drafter');
+            const isSharedView = (currentModule === 'converter');
             
             if (mode === 'advanced') {
                 if (rightCol) {
@@ -2826,9 +2759,7 @@
                 const selectLeft = prefs.control_panel_position === 'left' ? 'selected' : '';
                 const selectRight = prefs.control_panel_position === 'right' ? 'selected' : '';
                 
-                const isAdvanced = localStorage.getItem('workspaceMode') !== 'simplified';
-                const advancedChecked = isAdvanced ? 'checked' : '';
-                const modeLabel = isAdvanced ? 'Advanced Mode' : 'Simplified Mode';
+
 
                 container.innerHTML = `
                     <h3 style="margin: 0 0 16px 0;">My Preferences</h3>
@@ -2852,17 +2783,23 @@
                                 <option value="left" ${selectLeft}>Left Side</option>
                             </select>
                         </div>
-
+                        
                         <div style="display:flex; flex-direction:column; gap:6px; max-width:400px;">
-                            <label style="font-size:12px; font-weight:bold;">Workspace Mode</label>
-                            <div class="switch-container">
-                                <label class="switch">
-                                    <input type="checkbox" id="prefAdvancedMode" ${advancedChecked} onchange="handleModePreferenceChange(this.checked)">
-                                    <span class="slider"></span>
-                                </label>
-                                <span id="prefAdvancedModeLabel" style="font-weight: 500; font-size: 13px;">${modeLabel}</span>
-                            </div>
+                            <label style="font-size:12px; font-weight:bold;">Default Persona</label>
+                            <select id="prefDefaultPersona" class="dropdown">
+                                <option value="">-- No Default --</option>
+                                ${appData.personas.map(p => `<option value="${escapeHtml(p.name)}" ${prefs.default_persona === p.name ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+                            </select>
                         </div>
+                        
+                        <div style="display:flex; flex-direction:column; gap:6px; max-width:400px;">
+                            <label style="font-size:12px; font-weight:bold;">Preferred AI Model</label>
+                            <select id="prefDefaultModel" class="dropdown">
+                                <option value="">-- No Default --</option>
+                                ${appData.models.map(m => `<option value="${escapeHtml(m.name)}" ${prefs.default_model === m.name ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
+                            </select>
+                        </div>
+
                     </div>
                     
                     <div class="settings-card" style="display:flex; flex-direction:column; gap:16px; margin-top: 24px;">
@@ -2923,6 +2860,8 @@
             const fullname = document.getElementById('prefFullname').value.trim();
             const email = document.getElementById('prefEmail').value.trim();
             const position = document.getElementById('prefControlPanelSide').value;
+            const defaultPersona = document.getElementById('prefDefaultPersona').value;
+            const defaultModel = document.getElementById('prefDefaultModel').value;
             
             const currentPassword = document.getElementById('prefCurrentPassword').value;
             const newPassword = document.getElementById('prefNewPassword').value;
@@ -2936,7 +2875,9 @@
             const payload = {
                 fullname,
                 email,
-                control_panel_position: position
+                control_panel_position: position,
+                default_persona: defaultPersona,
+                default_model: defaultModel
             };
             
             if (newPassword) {
@@ -3063,7 +3004,9 @@
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'type')">Type${renderSortArrow('formats', 'type')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'filename_regex')">Filename Regex${renderSortArrow('formats', 'filename_regex')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'content_regex')">Content Regex${renderSortArrow('formats', 'content_regex')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'template_path')">Template${renderSortArrow('formats', 'template_path')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'description')">Description${renderSortArrow('formats', 'description')}</th>
+                                <th>DLP</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'enabled')">Status${renderSortArrow('formats', 'enabled')}</th>
                                 <th>Actions</th>
                             </tr>
@@ -3081,7 +3024,9 @@
                             <td><span class="badge badge-queued">${escapeHtml(f.type)}</span></td>
                             <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(f.filename_regex || '-')}</code></td>
                             <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(f.content_regex || '-')}</code></td>
+                            <td style="font-size:12px; color:#555;">${escapeHtml(f.template_path || '-')}</td>
                             <td style="font-size:12px; color:#555;">${escapeHtml(f.description || '-')}</td>
+                            <td>${f.enable_dlp ? '<span class="badge badge-done" title="DLP will be applied on output">Yes</span>' : '<span style="color:#aaa; font-size:12px;">No</span>'}</td>
                             <td>${statusBadge}</td>
                             <td style="white-space: nowrap;">
                                 <button class="btn-sm" style="background:#eef1f6;" onclick="openFormatModal(${f.id})">Edit</button>
@@ -3121,16 +3066,20 @@
                 document.getElementById('formatType').value = f.type;
                 document.getElementById('formatFilenameRegex').value = f.filename_regex;
                 document.getElementById('formatContentRegex').value = f.content_regex;
+                document.getElementById('formatTemplatePath').value = f.template_path || '';
                 document.getElementById('formatDescription').value = f.description;
                 document.getElementById('formatEnabled').checked = f.enabled;
+                document.getElementById('formatEnableDlp').checked = f.enable_dlp || false;
             } else {
                 document.getElementById('formatName').value = "";
                 document.getElementById('formatUsage').value = "both";
                 document.getElementById('formatType').value = "code";
                 document.getElementById('formatFilenameRegex').value = "";
                 document.getElementById('formatContentRegex').value = "";
+                document.getElementById('formatTemplatePath').value = "";
                 document.getElementById('formatDescription').value = "";
                 document.getElementById('formatEnabled').checked = true;
+                document.getElementById('formatEnableDlp').checked = false;
             }
             modal.style.display = 'flex';
         }
@@ -3143,8 +3092,10 @@
                 type: document.getElementById('formatType').value,
                 filename_regex: document.getElementById('formatFilenameRegex').value.trim(),
                 content_regex: document.getElementById('formatContentRegex').value.trim(),
+                template_path: document.getElementById('formatTemplatePath').value.trim(),
                 description: document.getElementById('formatDescription').value.trim(),
-                enabled: document.getElementById('formatEnabled').checked
+                enabled: document.getElementById('formatEnabled').checked,
+                enable_dlp: document.getElementById('formatEnableDlp').checked
             };
             if (id) payload.id = parseInt(id);
 
