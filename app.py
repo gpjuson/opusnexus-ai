@@ -16,6 +16,7 @@ app.secret_key = os.environ.get('SECRET_KEY', 'super_secret_key_change_in_prod')
 # --- DATABASE SETUP ---
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///opusnexus.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
 db = SQLAlchemy(app)
 
 class Feature(db.Model):
@@ -1066,6 +1067,38 @@ def manage_dlp_patterns():
             db.session.rollback()
             return jsonify({"error": str(e)}), 500
 
+@app.route('/api/explorer_tree', methods=['GET'])
+def explorer_tree():
+    """Returns a recursive folder tree for the current user."""
+    username = request.args.get('username', 'default_user')
+    try:
+        user_dir = get_user_dir(username)
+        # Check auth
+        is_admin = 'Admin' in session.get('roles', [])
+        if not is_admin and session.get('username') != username and username != 'default_user':
+            return jsonify({"error": "Access denied"}), 403
+
+        def build_tree(dir_path, rel=''):
+            tree = []
+            try:
+                entries = sorted(os.scandir(dir_path), key=lambda e: e.name.lower())
+                for entry in entries:
+                    if entry.is_dir():
+                        child_rel = rel + '/' + entry.name if rel else entry.name
+                        tree.append({
+                            "name": entry.name,
+                            "path": '/' + child_rel + '/',
+                            "children": build_tree(entry.path, child_rel)
+                        })
+            except PermissionError:
+                pass
+            return tree
+
+        tree = [{"name": "(root)", "path": "/", "children": build_tree(user_dir)}]
+        return jsonify({"tree": tree})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
 @app.route('/api/explorer', methods=['GET', 'POST'])
 def file_explorer():
     username = request.json.get('username', 'default_user') if request.is_json else request.args.get('username', 'default_user')
@@ -1222,27 +1255,27 @@ def convert_code():
             output = f"// MOCK CONVERSION OUT (LOCAL RUN)\n// Input length: {len(scrubbed_code)} characters\n// Model selected: {model_choice}\n===AI_NOTES_SPLIT===\nLocal mock run details:\n- GCP/Vertex AI credentials not configured in local environment.\n- Prompt successfully constructed."
         else:
             return jsonify({"error": str(e)}), 500
-        notes = ""
-        if '===AI_NOTES_SPLIT===' in output:
-            parts = output.split('===AI_NOTES_SPLIT===')
-            output = parts[0].strip()
-            notes = parts[1].strip()
 
-        if output_file_path:
-            if (get_dir_size(get_user_dir(username)) + len(output.encode('utf-8'))) > MAX_DISK_SPACE_BYTES:
-                return jsonify({"error": "Quota Exceeded. Cannot save file."}), 403
-            try:
-                secure_out_path = get_secure_path(username, output_file_path)
-                os.makedirs(os.path.dirname(secure_out_path), exist_ok=True)
-                with open(secure_out_path, 'w', encoding='utf-8') as f:
-                    f.write(output)
-                audit_trail.append(f"[SYSTEM] Output saved to server at: {output_file_path}")
-            except Exception as e:
-                return jsonify({"error": f"Failed to save output document: {str(e)}"}), 500
+    notes = ""
+    if '===AI_NOTES_SPLIT===' in output:
+        parts = output.split('===AI_NOTES_SPLIT===')
+        output = parts[0].strip()
+        notes = parts[1].strip()
 
-        return jsonify({"status": "success", "scrubbed_input": scrubbed_code, "output_text": output, "ai_notes": notes, "audit_logs": audit_trail})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    if output_file_path:
+        if (get_dir_size(get_user_dir(username)) + len(output.encode('utf-8'))) > MAX_DISK_SPACE_BYTES:
+            return jsonify({"error": "Quota Exceeded. Cannot save file."}), 403
+        try:
+            secure_out_path = get_secure_path(username, output_file_path)
+            os.makedirs(os.path.dirname(secure_out_path), exist_ok=True)
+            with open(secure_out_path, 'w', encoding='utf-8') as f:
+                f.write(output)
+            audit_trail.append(f"[SYSTEM] Output saved to server at: {output_file_path}")
+        except Exception as e:
+            return jsonify({"error": f"Failed to save output document: {str(e)}"}), 500
+
+    return jsonify({"status": "success", "scrubbed_input": scrubbed_code, "output_text": output, "ai_notes": notes, "audit_logs": audit_trail})
+
 
 
 

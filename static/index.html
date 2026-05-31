@@ -28,9 +28,9 @@
             color: var(--md-sys-color-on-surface);
             margin: 0;
             display: flex;
+            flex-direction: column;
             height: 100vh;
-            overflow-x: hidden;
-            overflow-y: auto;
+            overflow: hidden;
         }
 
         /* Layout Structure */
@@ -96,14 +96,39 @@
         }
 
         /* Header & Storage */
-        .header-top {
+        /* ── TOP NAV ── */
+        .topnav {
             display: flex;
-            justify-content: space-between;
             align-items: center;
-            margin-bottom: 8px;
-            flex-wrap: wrap;
-            gap: 10px;
+            justify-content: space-between;
+            background: white;
+            border-bottom: 1px solid #e0e2ec;
+            padding: 0 24px;
+            height: 56px;
+            flex-shrink: 0;
+            gap: 16px;
+            z-index: 10;
         }
+        .topnav-left { display: flex; align-items: center; gap: 16px; }
+        .topnav-right { display: flex; align-items: center; gap: 12px; }
+
+        .brand { display: flex; align-items: center; gap: 10px; }
+        .brand-icon {
+            width: 36px; height: 36px; border-radius: 10px;
+            background: linear-gradient(135deg, var(--md-sys-color-primary), #0091c2);
+            display: flex; align-items: center; justify-content: center;
+            color: white;
+        }
+        .brand-icon .material-symbols-outlined { font-size: 20px; }
+        .brand-name { font-weight: 700; font-size: 16px; color: var(--md-sys-color-primary); }
+        .nav-divider { width: 1px; height: 24px; background: #e0e2ec; }
+
+        .user-chip {
+            display: flex; align-items: center; gap: 6px;
+            font-size: 13px; font-weight: 500; color: #444;
+            background: #eef1f6; padding: 6px 12px; border-radius: 100px;
+        }
+        .user-chip .material-symbols-outlined { font-size: 16px; }
 
         .storage-indicator {
             font-size: 12px;
@@ -336,31 +361,69 @@
             color: var(--md-sys-color-primary);
         }
 
-        /* Prompts & Instructions Panel */
-        .instructions-panel {
-            background: white;
-            border-radius: 12px;
+        /* Chat pane */
+        .chat-pane { flex-shrink: 0; height: 300px; display: flex; flex-direction: column; }
+        .chat-pane .pane-card { height: 100%; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-radius: 12px; background: white; display: flex; flex-direction: column; overflow: hidden; }
+        .chat-thread {
+            flex: 1; overflow-y: auto; padding: 12px 16px;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .chat-message { display: flex; gap: 8px; max-width: 85%; }
+        .chat-message.user { align-self: flex-end; flex-direction: row-reverse; }
+        .chat-message.ai { align-self: flex-start; }
+
+        .chat-avatar {
+            width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center; font-size: 14px;
+        }
+        .chat-avatar.ai-avatar { background: linear-gradient(135deg, var(--md-sys-color-primary), #0091c2); color: white; }
+        .chat-avatar.user-avatar { background: #e0e2ec; color: #44474e; }
+        .chat-avatar .material-symbols-outlined { font-size: 15px; }
+
+        .chat-bubble {
+            padding: 8px 14px; border-radius: 16px; font-size: 13px; line-height: 1.5;
+        }
+        .chat-message.ai .chat-bubble {
+            background: #f3f4f9; color: var(--md-sys-color-on-surface); border-bottom-left-radius: 4px;
+        }
+        .chat-message.user .chat-bubble {
+            background: var(--md-sys-color-primary); color: white; border-bottom-right-radius: 4px;
+        }
+
+        .chat-input-bar {
+            display: flex; gap: 8px; padding: 10px 12px;
+            border-top: 1px solid #e0e2ec; align-items: flex-end;
+        }
+        .chat-input-bar textarea {
+            flex: 1; resize: none; border: 1px solid #c4c6cf; border-radius: 20px;
+            padding: 8px 14px; font-family: var(--md-sys-typescale-body-medium-font-family-name); font-size: 13px;
+            max-height: 80px; min-height: 36px; overflow-y: auto;
+            outline: none; transition: border-color 0.2s;
+        }
+        .chat-input-bar textarea:focus { border-color: var(--md-sys-color-primary); box-shadow: 0 0 0 3px rgba(0,100,148,.08); }
+        .send-btn {
+            width: 36px; height: 36px; border-radius: 50%; background: var(--md-sys-color-primary);
+            border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+            color: white; flex-shrink: 0; transition: opacity 0.2s;
+        }
+        .send-btn:hover { opacity: 0.85; }
+        .send-btn:disabled { opacity: 0.4; cursor: default; }
+        .send-btn .material-symbols-outlined { font-size: 18px; }
+
+        /* Chat empty state */
+        .chat-empty {
+            flex: 1; display: flex; align-items: center; justify-content: center;
+            color: var(--md-sys-color-outline); font-size: 12px; text-align: center;
             padding: 16px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
         }
 
-        .instructions-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-weight: bold;
-            font-size: 14px;
+        /* Generate Bar */
+        .generate-bar {
+            padding: 12px 0 0 0; border-top: 1px solid #e0e2ec; background: var(--md-sys-color-surface); flex-shrink: 0;
+            display: flex; flex-direction: column; gap: 8px; margin-top: auto;
         }
-
-        .prompts-controls {
-            display: flex;
-            gap: 8px;
-            align-items: center;
-            flex-wrap: wrap;
-        }
+        .generate-bar .btn-primary { width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px; }
+        .generate-bar .btn-danger { width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px; }
 
         /* Controls */
         .fab-group {
@@ -409,6 +472,14 @@
         .btn-secondary:hover {
             background-color: #d1d4df;
         }
+
+        .btn-icon {
+            background: none; border: none; cursor: pointer;
+            color: var(--md-sys-color-on-surface); padding: 8px;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            transition: background 0.2s;
+        }
+        .btn-icon:hover { background: #e0e2ec; }
 
         .btn-danger {
             background-color: #ba1a1a;
@@ -462,6 +533,31 @@
             border-collapse: collapse;
             margin-top: 16px;
             font-size: 13px;
+        }
+
+        /* File Explorer specific overrides */
+        #explorerTable {
+            margin-top: 0;
+        }
+        #explorerTable thead th {
+            background: #f4f6fb;
+            font-size: 11px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: #74777f;
+            padding: 10px 12px;
+            border-bottom: 2px solid #e0e2ec;
+        }
+        #explorerTable tbody tr {
+            transition: background 0.1s;
+        }
+        #explorerTable tbody tr:hover {
+            background: #f0f4ff;
+        }
+        #explorerTable tbody td {
+            padding: 9px 12px;
+            border-bottom: 1px solid #f0f2f7;
+            vertical-align: middle;
         }
 
         th,
@@ -768,31 +864,38 @@
         }
     </style>
 
+    <nav class="topnav" id="topnav">
+        <div class="topnav-left">
+            <button class="btn-secondary btn-sm" id="backToDashBtn" onclick="switchModule('dashboard')"
+                style="display:none; padding: 7px 14px; border-radius:100px;">
+                <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span> Dashboard
+            </button>
+            <button class="btn-icon" id="panelToggleBtn" onclick="toggleRightColumn()" title="Toggle Control Panel" style="margin-left: 4px;">
+                <span class="material-symbols-outlined">menu_open</span>
+            </button>
+            <div class="nav-divider"></div>
+            <div class="brand">
+                <div class="brand-icon"><span class="material-symbols-outlined" id="appIcon">code_blocks</span></div>
+                <span class="brand-name" id="appTitle">Unified Converter</span>
+            </div>
+        </div>
+        <div class="topnav-right">
+            <div class="storage-indicator" id="storageIndicator">
+                <span class="material-symbols-outlined" style="font-size: 16px;">cloud</span>
+                Disk Space: Loading...
+            </div>
+            <div class="user-chip" id="userDisplay">
+                <span class="material-symbols-outlined" style="font-size: 16px;">person</span>
+                <span id="userFullnameText">Loading...</span>
+            </div>
+            <button class="btn-secondary" onclick="logout()" style="padding: 7px 14px;">
+                <span class="material-symbols-outlined" style="font-size:16px;">logout</span> Sign Out
+            </button>
+        </div>
+    </nav>
+
     <div class="main-wrapper">
         <div class="center-content">
-
-            <div class="header-top">
-                <div id="headerLeft" style="display: flex; gap: 16px; align-items: center;">
-                    <button class="btn-secondary btn-sm" id="backToDashBtn" onclick="switchModule('dashboard')"
-                        style="display:none;"><span class="material-symbols-outlined"
-                            style="font-size:16px;">arrow_back</span> Dashboard</button>
-                    <h2 style="margin: 0;" id="appTitle">Unified Converter</h2>
-                </div>
-                <div id="headerRight" style="display: flex; gap: 10px; align-items: center;">
-                    <div class="storage-indicator" id="storageIndicator">
-                        <span class="material-symbols-outlined" style="font-size: 16px;">cloud</span>
-                        Disk Space: Loading...
-                    </div>
-                    <div id="userDisplay" style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: #444; background: #eef1f6; padding: 6px 12px; border-radius: 100px;">
-                        <span class="material-symbols-outlined" style="font-size: 16px;">person</span>
-                        <span id="userFullnameText">Loading...</span>
-                    </div>
-                    <button class="btn-secondary btn-sm" onclick="logout()"><span class="material-symbols-outlined"
-                            style="font-size:16px;">logout</span> Sign Out</button>
-                    <span class="material-symbols-outlined" id="panelToggleBtn" style="cursor: pointer; color: #444;"
-                        onclick="toggleRightColumn()" title="Toggle Control Panel">right_panel_open</span>
-                </div>
-            </div>
 
             <div id="view-dashboard" class="module-view active">
                 <div class="dashboard-grid" id="dashboardGrid">
@@ -813,6 +916,12 @@
                         <div class="pane-header">
                             <span>Input Source</span>
                             <div class="icon-action-group" id="inputIconGroup">
+                                <span class="material-symbols-outlined" title="Save file to server" id="saveInputServerBtn"
+                                    onclick="saveInputSourceToServer()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">save</span>
+                                <span class="material-symbols-outlined" title="Clear input"
+                                    onclick="clearInput()">delete</span>
+                                <span class="material-symbols-outlined" title="Upload from Server"
+                                    onclick="openInputServerSelect()">folder</span>
                                 <span class="material-symbols-outlined" title="Upload Local File"
                                     onclick="document.getElementById('fileUploader').click()">upload_file</span>
                             </div>
@@ -830,34 +939,45 @@
 
                     <div class="pane-splitter" id="paneSplitter" title="Drag to resize"></div>
 
-                    <div class="pane output-pane" id="outputPane">
-                        <div class="pane-header">
-                            <span>Preview</span>
-                            <div class="icon-action-group" style="display: flex; align-items: center; gap: 8px;">
-                                <span class="material-symbols-outlined" title="Save to server" id="saveConverterServerBtn"
-                                    onclick="saveConverterOutputToServer()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">save</span>
-                                <span class="material-symbols-outlined" id="aiNotesBtn" title="View AI Notes"
-                                    onclick="openAiNotesModal()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">assignment</span>
-                                <span class="material-symbols-outlined" title="Download Generated Output"
-                                    onclick="downloadGeneratedOutput()" style="color:#a0aabb; cursor:pointer;">download</span>
+                    <div style="flex: 1; display: flex; flex-direction: column; overflow: hidden; gap: 12px;">
+                        <div class="pane output-pane" id="outputPane">
+                            <div class="pane-header">
+                                <span>Preview</span>
+                                <div class="icon-action-group" style="display: flex; align-items: center; gap: 8px;">
+                                    <span class="material-symbols-outlined" title="Save to server" id="saveConverterServerBtn"
+                                        onclick="saveConverterOutputToServer()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">save</span>
+                                    <span class="material-symbols-outlined" id="aiNotesBtn" title="View AI Notes"
+                                        onclick="openAiNotesModal()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">assignment</span>
+                                    <span class="material-symbols-outlined" title="Download Generated Output"
+                                        onclick="downloadGeneratedOutput()" style="color:#a0aabb; cursor:pointer;">download</span>
+                                </div>
+                            </div>
+                            <pre id="codeOutput">Awaiting processing...</pre>
+                            <div id="htmlOutput" class="html-output" style="display:none;"></div>
+                        </div>
+
+                        <!-- Chat Pane (bottom) -->
+                        <div class="chat-pane" id="chatPane">
+                            <div class="pane-card">
+                                <div class="pane-header" style="padding: 10px 16px; background: #f3f4f9; border-bottom: 1px solid #e0e2ec; font-size: 13px; font-weight: 700; color: #44474e;">
+                                    <span>Refine with AI</span>
+                                    <span style="font-size:11px; color:var(--md-sys-color-outline); font-weight:400;">Suggest changes, adjust format, or ask questions</span>
+                                </div>
+                                <div class="chat-thread" id="chatThread">
+                                    <div class="chat-empty" id="chatEmpty">
+                                        Generate code first, then chat here to refine it.
+                                    </div>
+                                </div>
+                                <div class="chat-input-bar">
+                                    <textarea id="chatInput" placeholder="e.g. Add error handling..." rows="1"
+                                        onkeydown="handleChatKey(event)"
+                                        oninput="autoResize(this)"></textarea>
+                                    <button class="send-btn" id="sendBtn" onclick="sendChatMessage()" title="Send" disabled>
+                                        <span class="material-symbols-outlined">send</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
-                        <pre id="codeOutput">Awaiting processing...</pre>
-                        <div id="htmlOutput" class="html-output" style="display:none;"></div>
-                    </div>
-                </div>
-
-                <div class="instructions-panel">
-                    <div class="instructions-header">
-                        <span>AI Instructions</span>
-                    </div>
-                    <textarea class="instruction-area" id="aiInstructions"
-                        placeholder="Add custom instructions, formatting rules, or review guidelines for the AI here..."></textarea>
-                    <div class="fab-group" style="padding-top: 0;">
-                        <button class="btn-primary" id="processBtn" onclick="executeProcess()"><span
-                                class="material-symbols-outlined">memory</span> Execute Process</button>
-                        <button class="btn-danger" id="stopBtn" onclick="abortProcess()" style="display: none;"><span
-                                class="material-symbols-outlined">cancel</span> Stop</button>
                     </div>
                 </div>
             </div>
@@ -952,37 +1072,67 @@
                 </div>
             </div>
 
-            <div id="view-explorer" class="module-view">
-                <div class="action-header">
-                    <span style="font-weight: bold;">Path: </span>
-                    <input type="text" id="explorerPath" class="text-input" value="/" style="flex: 1;" readonly>
-                    <button class="btn-secondary"
-                        onclick="loadExplorer(document.getElementById('explorerPath').value.split('/').slice(0,-2).join('/') + '/')"><span
-                            class="material-symbols-outlined" style="font-size:16px;">arrow_upward</span> Up</button>
-                    <button class="btn-primary" style="padding: 8px 16px;" onclick="createNewFolder()"><span
-                            class="material-symbols-outlined" style="font-size:16px;">create_new_folder</span> New
-                        Folder</button>
-                    <input type="file" id="explorerUploader" style="display:none;" onchange="uploadToExplorer(event)">
-                    <button class="btn-primary" style="padding: 8px 16px;"
-                        onclick="document.getElementById('explorerUploader').click()"><span
-                            class="material-symbols-outlined" style="font-size:16px;">upload</span> Upload File</button>
+            <div id="view-explorer" class="module-view" style="flex-direction: row; overflow: hidden;">
+
+                <!-- ═══ LEFT: Folder Tree ═══ -->
+                <div id="explorerTreePanel" style="
+                    width: 240px; min-width: 200px; max-width: 280px;
+                    display: flex; flex-direction: column;
+                    border-right: 1px solid #e0e2ec;
+                    background: #f4f6fb;
+                    overflow: hidden;
+                ">
+                    <div style="padding: 12px 14px 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: #74777f; text-transform: uppercase; border-bottom: 1px solid #e0e2ec;">
+                        Folders
+                    </div>
+                    <div style="padding: 8px 8px 8px; display: flex; gap: 6px;">
+                        <button class="btn-sm" style="flex:1; background:var(--md-sys-color-primary); color:white; font-size:11px; padding:5px 6px; gap:4px;" onclick="explorerNewFolder()" title="New Folder">
+                            <span class="material-symbols-outlined" style="font-size:14px;">create_new_folder</span> New
+                        </button>
+                        <button class="btn-sm" style="flex:1; background:#eef1f6; font-size:11px; padding:5px 6px; gap:4px;" onclick="explorerRenameFolder()" title="Rename selected folder">
+                            <span class="material-symbols-outlined" style="font-size:14px;">edit</span> Rename
+                        </button>
+                        <button class="btn-sm" style="flex:1; background:#fff0f0; color:#ba1a1a; font-size:11px; padding:5px 6px; gap:4px;" onclick="explorerDeleteFolder()" title="Delete selected folder">
+                            <span class="material-symbols-outlined" style="font-size:14px;">delete</span> Del
+                        </button>
+                    </div>
+                    <div id="explorerTreeContainer" style="flex:1; overflow-y: auto; padding: 0 4px 12px;"></div>
                 </div>
-                <div class="pane" style="flex: 1;">
-                    <div style="flex: 1; overflow-y: auto; padding: 16px;">
-                        <table id="explorerTable">
+
+                <!-- ═══ RIGHT: File Content Panel ═══ -->
+                <div style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
+
+                    <!-- Toolbar -->
+                    <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid #e0e2ec; background:#fff; flex-shrink:0;">
+                        <span class="material-symbols-outlined" style="color:#74777f; font-size:18px;">folder_open</span>
+                        <span id="explorerCurrentPath" style="font-size: 13px; color: #1a1b1f; font-weight: 600; flex:1;">/</span>
+                        <input type="file" id="explorerUploader" style="display:none;" onchange="uploadToExplorer(event)" multiple>
+                        <button class="btn-primary" style="padding: 7px 14px; font-size:12px; gap:6px;"
+                            onclick="document.getElementById('explorerUploader').click()">
+                            <span class="material-symbols-outlined" style="font-size:15px;">upload</span> Upload Files
+                        </button>
+                    </div>
+
+                    <!-- File Table -->
+                    <div style="flex:1; overflow-y:auto; padding:16px;">
+                        <table id="explorerTable" style="width:100%;">
                             <thead>
                                 <tr>
-                                    <th>Type</th>
-                                    <th>Name</th>
-                                    <th>Size (Bytes)</th>
-                                    <th>Actions</th>
+                                    <th style="width:36px;"></th>
+                                    <th style="text-align:left;">Name</th>
+                                    <th style="text-align:right; width:120px;">Size</th>
+                                    <th style="text-align:center; width:120px;">Actions</th>
                                 </tr>
                             </thead>
-                            <tbody></tbody>
+                            <tbody id="explorerTableBody">
+                                <tr><td colspan="4" style="text-align:center; color:#aaa; padding:32px;">Select a folder to view its contents.</td></tr>
+                            </tbody>
                         </table>
                     </div>
+
                 </div>
             </div>
+
 
             <div id="view-admin" class="module-view">
                 <div style="display: flex; gap: 24px; flex: 1; overflow: hidden;">
@@ -997,6 +1147,15 @@
 
         </div>
 
+        <div id="rightColResizer" style="
+            width: 5px; cursor: col-resize; flex-shrink: 0;
+            background: transparent;
+            transition: background 0.15s;
+            display: none;
+        " title="Drag to resize Control Panel"
+            onmouseenter="this.style.background='#c8cdd8'"
+            onmouseleave="this.style.background='transparent'"
+        ></div>
         <div class="right-column" id="rightCol">
             <h3 style="margin:0; font-size: 18px; border-bottom: 1px solid #e0e2ec; padding-bottom: 8px;">Control Panel
             </h3>
@@ -1039,24 +1198,34 @@
 
             <hr style="width: 100%; border: 0.5px solid #e0e2ec; margin: 16px 0;">
             <h4 style="margin:0; font-size: 14px; margin-bottom: 8px;">Settings Profiles</h4>
-            <div style="display: flex; flex-direction: column; gap: 8px;">
-                <button class="btn-secondary btn-sm"
-                    style="justify-content: space-between; font-size: 12px; padding: 6px 10px;"
-                    onclick="openPromptModal('save')">
-                    <span>Save Settings</span>
-                    <span class="material-symbols-outlined" style="font-size:14px;">save</span>
+            <!-- Settings Profiles Listbox -->
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+                <div style="position: relative;">
+                    <span class="material-symbols-outlined" style="position:absolute; left:7px; top:50%; transform:translateY(-50%); font-size:15px; color:#aaa; pointer-events:none;">search</span>
+                    <input type="text" id="converterProfileSearch" class="text-input"
+                        style="padding: 5px 8px 5px 28px; font-size: 12px; width: 100%; box-sizing: border-box;"
+                        placeholder="Search profiles..."
+                        oninput="renderConverterProfileList()"
+                    >
+                </div>
+                <div id="converterProfileListbox"
+                    style="border: 1px solid #dde1ea; border-radius: 8px; background: #f8f9fc; overflow-y: auto; max-height: 160px; min-height: 60px;"
+                >
+                    <!-- populated by JS -->
+                </div>
+                <div style="display: flex; gap: 4px;">
+                    <button class="btn-secondary btn-sm" style="flex:1; padding: 5px 6px; font-size:11px; gap:4px;" onclick="converterProfileSave()" title="Save current settings">
+                        <span class="material-symbols-outlined" style="font-size:13px;">save</span> Save
+                    </button>
+                </div>
+            </div>
+            
+            <div class="generate-bar">
+                <button class="btn-primary" id="processBtn" onclick="executeProcess()">
+                    <span class="material-symbols-outlined">memory</span> Execute Process
                 </button>
-                <button class="btn-secondary btn-sm"
-                    style="justify-content: space-between; font-size: 12px; padding: 6px 10px;"
-                    onclick="openPromptModal('load')">
-                    <span>Load Settings</span>
-                    <span class="material-symbols-outlined" style="font-size:14px;">folder_open</span>
-                </button>
-                <button class="btn-secondary btn-sm"
-                    style="color: #ba1a1a; background: #fff0f0; justify-content: space-between; font-size: 12px; padding: 6px 10px;"
-                    onclick="openPromptModal('delete')">
-                    <span>Delete Settings</span>
-                    <span class="material-symbols-outlined" style="font-size:14px;">delete</span>
+                <button class="btn-danger" id="stopBtn" onclick="abortProcess()" style="display: none;">
+                    <span class="material-symbols-outlined">cancel</span> Stop
                 </button>
             </div>
         </div>
@@ -1351,24 +1520,7 @@
                 }
 
                 // Set control panel layout position
-                const rightCol = document.getElementById('rightCol');
-                const toggleBtn = document.getElementById('panelToggleBtn');
-                const headerLeft = document.getElementById('headerLeft');
-                const headerRight = document.getElementById('headerRight');
-                
-                if (authData.control_panel_position === 'left') {
-                    rightCol.style.order = '-1';
-                    rightCol.style.borderLeft = 'none';
-                    rightCol.style.borderRight = '1px solid #e0e2ec';
-                    toggleBtn.innerText = 'left_panel_open';
-                    if (headerLeft) headerLeft.prepend(toggleBtn);
-                } else {
-                    rightCol.style.order = '0';
-                    rightCol.style.borderLeft = '1px solid #e0e2ec';
-                    rightCol.style.borderRight = 'none';
-                    toggleBtn.innerText = 'right_panel_open';
-                    if (headerRight) headerRight.appendChild(toggleBtn);
-                }
+                applyPanelPosition(authData.control_panel_position || 'right');
 
                 await loadConfig();
                 await loadRolesConfig();
@@ -1444,6 +1596,7 @@
             document.querySelectorAll('.module-view').forEach(e => e.classList.remove('active'));
 
             const title = document.getElementById('appTitle');
+            const appIcon = document.getElementById('appIcon');
             const rightCol = document.getElementById('rightCol');
             const panelToggleBtn = document.getElementById('panelToggleBtn');
             const backBtn = document.getElementById('backToDashBtn');
@@ -1455,6 +1608,7 @@
             if (mod === 'dashboard') {
                 document.getElementById('view-dashboard').classList.add('active');
                 title.innerText = "Dashboard";
+                if (appIcon) appIcon.innerText = "space_dashboard";
                 applyWorkspaceMode(localStorage.getItem('workspaceMode') || 'advanced');
                 backBtn.style.display = 'none';
                 return;
@@ -1466,18 +1620,30 @@
                 applyWorkspaceMode(localStorage.getItem('workspaceMode') || 'advanced');
                 document.getElementById('view-shared').classList.add('active');
                 title.innerText = "Code Converter";
+                if (appIcon) appIcon.innerText = "code_blocks";
                 populateDropdowns('code');
+                renderConverterProfileList();
 
                 const mainInput = document.getElementById('mainInput');
                 mainInput.style.display = 'block';
             } else {
                 applyWorkspaceMode(localStorage.getItem('workspaceMode') || 'advanced');
                 document.getElementById(`view-${mod}`).classList.add('active');
-                if (mod === 'bulk') { title.innerText = "Bulk Processor"; populateDropdowns('all'); }
-                if (mod === 'explorer') { title.innerText = "File Explorer"; loadExplorer('/'); }
+                if (mod === 'bulk') { 
+                    title.innerText = "Bulk Processor"; 
+                    if (appIcon) appIcon.innerText = "library_books";
+                    populateDropdowns('all'); 
+                }
+                if (mod === 'explorer') {
+                    title.innerText = "File Explorer";
+                    if (appIcon) appIcon.innerText = "folder_open";
+                    explorerSelectedFolderPath = '/';
+                    loadExplorer('/');
+                }
 
                 if (mod === 'admin') { 
                     title.innerText = "System Administration"; 
+                    if (appIcon) appIcon.innerText = "admin_panel_settings";
                     currentAdminContext = 'preferences';
                     renderAdminSidebar(); 
                     loadAdminTab('preferences', null);
@@ -1485,7 +1651,18 @@
             }
         }
 
-        function toggleRightColumn() { document.getElementById('rightCol').classList.toggle('hidden'); }
+        function toggleRightColumn() {
+            const rightCol = document.getElementById('rightCol');
+            const resizer = document.getElementById('rightColResizer');
+            rightCol.classList.toggle('hidden');
+            
+            const isHidden = rightCol.classList.contains('hidden');
+            if (isHidden) {
+                if (resizer) resizer.style.display = 'none';
+            } else {
+                if (resizer) resizer.style.display = 'block';
+            }
+        }
 
 
         function openAiNotesModal() {
@@ -1493,6 +1670,39 @@
             document.getElementById('aiNotesModal').style.display = 'flex';
         }
         function closeAiNotesModal() { document.getElementById('aiNotesModal').style.display = 'none'; }
+
+        // ── Control Panel drag-resize ──
+        (function initRightColResize() {
+            let dragging = false, startX = 0, startW = 0;
+            const MIN_W = 200, MAX_W = 600;
+
+            document.addEventListener('mousedown', e => {
+                const resizer = document.getElementById('rightColResizer');
+                if (!resizer || e.target !== resizer) return;
+                dragging = true;
+                startX = e.clientX;
+                startW = document.getElementById('rightCol').offsetWidth;
+                document.body.style.cursor = 'col-resize';
+                document.body.style.userSelect = 'none';
+                e.preventDefault();
+            });
+
+            document.addEventListener('mousemove', e => {
+                if (!dragging) return;
+                const rightCol = document.getElementById('rightCol');
+                const isLeft = (currentPanelPosition === 'left');
+                const delta = isLeft ? (e.clientX - startX) : (startX - e.clientX);
+                const newW = Math.min(MAX_W, Math.max(MIN_W, startW + delta));
+                rightCol.style.width = newW + 'px';
+            });
+
+            document.addEventListener('mouseup', () => {
+                if (!dragging) return;
+                dragging = false;
+                document.body.style.cursor = '';
+                document.body.style.userSelect = '';
+            });
+        })();
 
         function readDocxFile(file, callback) {
             const reader = new FileReader();
@@ -1709,41 +1919,161 @@
         }
 
         // --- SETTINGS PROFILES (PRESETS) ---
-        function savePrompt() {
-            const key = prompt("Enter a Name for this Settings Profile:");
-            if (!key) return;
-            const desc = document.getElementById('aiInstructions').value;
+        // ── CONVERTER SETTINGS PROFILES (listbox) ──
+        const CC_PROFILES_KEY = 'cc_settings_profiles';
+        let converterSelectedProfileId = null;
 
-            const fullSettings = {
-                aiInstructions: desc,
-                globalModel: document.getElementById('globalModel').value,
-                globalPersona: document.getElementById('globalPersona').value,
-                dlpCheckbox: document.getElementById('dlpCheckbox').checked,
-                refList: Array.from(document.querySelectorAll('#refList li')).map(li => {
-                    const spans = li.querySelectorAll('span');
-                    return spans.length > 0 ? spans[0].innerText : '';
-                }).filter(t => t),
-                globalInput: document.getElementById('globalInput') ? document.getElementById('globalInput').value : '',
-                globalTarget: document.getElementById('globalTarget').value
-            };
-
-            appData.prompts.push({ id: Date.now(), key: key, desc: desc, settings: fullSettings });
-            alert(`Settings Profile '${key}' saved successfully.`);
-            populateDropdowns('all');
+        function ccGetProfiles() {
+            try { return JSON.parse(localStorage.getItem(CC_PROFILES_KEY)) || []; } catch { return []; }
         }
+        function ccSaveProfiles(profiles) { localStorage.setItem(CC_PROFILES_KEY, JSON.stringify(profiles)); }
 
-        function openPromptModal(mode) {
-            if (mode === 'save') {
-                savePrompt();
+        function renderConverterProfileList() {
+            const box = document.getElementById('converterProfileListbox');
+            if (!box) return;
+            const query = (document.getElementById('converterProfileSearch')?.value || '').toLowerCase();
+            const profiles = ccGetProfiles().filter(p => p.name.toLowerCase().includes(query));
+
+            if (profiles.length === 0) {
+                box.innerHTML = `<div style="padding:12px; text-align:center; color:#aaa; font-size:12px;">No profiles saved yet.</div>`;
+                converterSelectedProfileId = null;
                 return;
             }
-            currentModalMode = mode;
-            document.getElementById('promptModalOverlay').style.display = 'flex';
-            document.getElementById('promptModalTitle').innerText = mode === 'delete' ? 'Delete Settings Profile' : 'Load Settings Profile';
-            renderPrompts();
+
+            box.innerHTML = profiles.map(p => {
+                const isSelected = p.id === converterSelectedProfileId;
+                const selBg = isSelected ? 'var(--md-sys-color-primary, #4f6af5)' : 'transparent';
+                const selColor = isSelected ? 'white' : '#1a1b1f';
+                const btnColor = isSelected ? 'rgba(255,255,255,0.85)' : '#555';
+                return `<div style="
+                    display:flex; align-items:center;
+                    padding: 6px 8px; cursor: pointer; font-size: 12px; border-bottom: 1px solid #eef0f5;
+                    background: ${selBg}; color: ${selColor};
+                    user-select: none; transition: background 0.12s;
+                ">
+                    <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
+                        onclick="converterProfileSelect(${p.id})"
+                        onmouseover="if(${p.id} !== converterSelectedProfileId) this.parentElement.style.background='#eef1f6'"
+                        onmouseout="if(${p.id} !== converterSelectedProfileId) this.parentElement.style.background='transparent'"
+                    >${escapeHtml(p.name)}</span>
+                    <span class="material-symbols-outlined" title="Rename"
+                        style="font-size:14px; padding:2px 4px; cursor:pointer; color:${btnColor}; flex-shrink:0;"
+                        onclick="event.stopPropagation(); converterProfileRenameById(${p.id})">edit</span>
+                    <span class="material-symbols-outlined" title="Delete"
+                        style="font-size:14px; padding:2px 4px; cursor:pointer; color:${isSelected ? 'rgba(255,180,180,0.9)' : '#ba1a1a'}; flex-shrink:0;"
+                        onclick="event.stopPropagation(); converterProfileDeleteById(${p.id})">delete</span>
+                </div>`;
+            }).join('');
         }
 
-        function closePromptModal() { document.getElementById('promptModalOverlay').style.display = 'none'; }
+        function converterProfileSelect(id) {
+            converterSelectedProfileId = id;
+            const profiles = ccGetProfiles();
+            const p = profiles.find(x => x.id === id);
+            if (!p) return;
+            if (p.settings) {
+                if (p.settings.globalModel) { const el = document.getElementById('globalModel'); if (el) el.value = p.settings.globalModel; }
+                if (p.settings.globalTarget) { const el = document.getElementById('globalTarget'); if (el) el.value = p.settings.globalTarget; }
+                if (p.settings.globalPersona) { const el = document.getElementById('globalPersona'); if (el) el.value = p.settings.globalPersona; }
+                if (p.settings.aiInstructions !== undefined) { const el = document.getElementById('aiInstructions'); if (el) el.value = p.settings.aiInstructions; }
+                if (p.settings.globalTarget) handleMatrixChange();
+            }
+            renderConverterProfileList();
+        }
+
+        function converterProfileSave() {
+            // If a profile is currently selected, update it in-place without prompting
+            if (converterSelectedProfileId !== null) {
+                const profiles = ccGetProfiles();
+                const existing = profiles.find(p => p.id === converterSelectedProfileId);
+                if (existing) {
+                    existing.settings = {
+                        globalModel: document.getElementById('globalModel')?.value || '',
+                        globalTarget: document.getElementById('globalTarget')?.value || '',
+                        globalPersona: document.getElementById('globalPersona')?.value || '',
+                        aiInstructions: document.getElementById('aiInstructions')?.value || '',
+                        refList: Array.from(document.querySelectorAll('#refList li span')).map(s => s.innerText).filter(Boolean)
+                    };
+                    ccSaveProfiles(profiles);
+                    renderConverterProfileList();
+                    return;
+                }
+            }
+            // No profile loaded — ask for a name
+            const key = prompt('Enter a name for this Settings Profile:');
+            if (!key || !key.trim()) return;
+            const trimmed = key.trim();
+            const profiles = ccGetProfiles();
+            const existing = profiles.find(p => p.name.toLowerCase() === trimmed.toLowerCase());
+            if (existing) {
+                if (!confirm(`A profile named "${existing.name}" already exists. Overwrite it?`)) return;
+                // Overwrite
+                existing.settings = {
+                    globalModel: document.getElementById('globalModel')?.value || '',
+                    globalTarget: document.getElementById('globalTarget')?.value || '',
+                    globalPersona: document.getElementById('globalPersona')?.value || '',
+                    aiInstructions: document.getElementById('aiInstructions')?.value || '',
+                    refList: Array.from(document.querySelectorAll('#refList li span')).map(s => s.innerText).filter(Boolean)
+                };
+                ccSaveProfiles(profiles);
+                converterSelectedProfileId = existing.id;
+            } else {
+                const profile = {
+                    id: Date.now(),
+                    name: trimmed,
+                    settings: {
+                        globalModel: document.getElementById('globalModel')?.value || '',
+                        globalTarget: document.getElementById('globalTarget')?.value || '',
+                        globalPersona: document.getElementById('globalPersona')?.value || '',
+                        aiInstructions: document.getElementById('aiInstructions')?.value || '',
+                        refList: Array.from(document.querySelectorAll('#refList li span')).map(s => s.innerText).filter(Boolean)
+                    }
+                };
+                profiles.push(profile);
+                ccSaveProfiles(profiles);
+                converterSelectedProfileId = profile.id;
+            }
+            renderConverterProfileList();
+        }
+
+        function converterProfileRenameById(id) {
+            const profiles = ccGetProfiles();
+            const p = profiles.find(x => x.id === id);
+            if (!p) return;
+            const newName = prompt('Rename profile:', p.name);
+            if (!newName || !newName.trim() || newName.trim() === p.name) return;
+            p.name = newName.trim();
+            ccSaveProfiles(profiles);
+            renderConverterProfileList();
+        }
+
+        function converterProfileDeleteById(id) {
+            const profiles = ccGetProfiles();
+            const p = profiles.find(x => x.id === id);
+            if (!p) return;
+            if (!confirm(`Delete profile "${p.name}"?`)) return;
+            ccSaveProfiles(profiles.filter(x => x.id !== id));
+            if (converterSelectedProfileId === id) converterSelectedProfileId = null;
+            renderConverterProfileList();
+        }
+
+        // Keep old names as stubs for the bottom toolbar buttons
+        function converterProfileRename() {
+            if (!converterSelectedProfileId) { alert('Please select a profile first.'); return; }
+            converterProfileRenameById(converterSelectedProfileId);
+        }
+        function converterProfileDelete() {
+            if (!converterSelectedProfileId) { alert('Please select a profile first.'); return; }
+            converterProfileDeleteById(converterSelectedProfileId);
+        }
+
+        // Legacy compat stubs (openPromptModal was used for old buttons; keep so no errors)
+        function openPromptModal(mode) { if (mode === 'save') converterProfileSave(); }
+        function closePromptModal() {}
+
+        function savePrompt() { converterProfileSave(); }
+
+
 
         function renderPrompts() {
             const list = document.getElementById('promptList');
@@ -1824,18 +2154,36 @@
             }
         }
 
+        let chatHistory = [];
+        let isGenerating = false;
+        let currentCodeText = '';
+
         async function executeProcess() {
+            if (isGenerating) return;
             const btn = document.getElementById('processBtn');
             const target = document.getElementById('globalTarget').value;
+            const chatInput = document.getElementById('chatInput');
+
+            // Reset chat
+            chatHistory = [];
+            document.getElementById('chatThread').innerHTML = `
+                <div class="chat-empty" id="chatEmpty">
+                    Generate code first, then chat here to refine it.
+                </div>
+            `;
+            document.getElementById('chatPane').style.display = 'flex';
+            if (chatInput) {
+                chatInput.value = '';
+                chatInput.style.height = 'auto';
+            }
 
             const payload = {
                 username: currentUsername,
                 code: document.getElementById('mainInput').value,
                 action: target,
-                instructions: document.getElementById('aiInstructions').value,
+                instructions: '',
                 model: document.getElementById('globalModel').value,
                 persona: document.getElementById('globalPersona').value,
-                enableDlp: document.getElementById('dlpCheckbox').checked,
                 source_references: Array.from(document.querySelectorAll('#refList li span')).map(span => span.innerText)
             };
 
@@ -1843,29 +2191,155 @@
             if (target === 'Review only') document.getElementById('htmlOutput').innerHTML = "Analyzing...";
             else document.getElementById('codeOutput').innerText = "Processing...";
 
+            // Show typing
+            const typingId = 'typing_' + Date.now();
+            appendChatTyping(typingId);
+            isGenerating = true;
+
             try {
                 const res = await fetch('/api/convert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                 const result = await res.json();
+                removeTyping(typingId);
 
                 if (res.status !== 200) {
                     alert("Error: " + result.error);
+                    appendChatMessage('ai', 'Error generating code.');
                 } else {
                     aiNotesData = result.ai_notes || "No notes generated.";
                     
-                    // In Code Converter, the Generated Output panel displays the converted code
+                    const newOutput = result.output_text || '';
+                    currentCodeText = newOutput;
+                    
                     if (target === 'Review only') {
-                        document.getElementById('htmlOutput').innerHTML = result.output_text || '';
+                        document.getElementById('htmlOutput').innerHTML = newOutput;
                     } else {
-                        document.getElementById('codeOutput').innerText = result.output_text || '';
+                        document.getElementById('codeOutput').innerText = newOutput;
                     }
-                    // Show button to display the AI Analyst notes
                     const aiNotesBtn = document.getElementById('aiNotesBtn');
                     if (aiNotesBtn) aiNotesBtn.style.display = 'inline-block';
-
+                    
+                    appendChatMessage('ai', 'Generation complete. Review the preview and chat here to refine it.');
+                    chatHistory.push({ role: 'assistant', content: 'Generation complete.' });
                     updateDiskSpace();
                 }
-            } catch (e) { alert("Network error: " + e); }
+            } catch (e) { alert("Network error: " + e); removeTyping(typingId); }
             btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined">memory</span> Execute Process';
+            isGenerating = false;
+        }
+
+        async function sendChatMessage() {
+            const input = document.getElementById('chatInput');
+            const msg = input.value.trim();
+            if (!msg || isGenerating) return;
+
+            const sendBtn = document.getElementById('sendBtn');
+            sendBtn.disabled = true;
+            input.value = '';
+            input.style.height = 'auto';
+
+            appendChatMessage('user', msg);
+            chatHistory.push({ role: 'user', content: msg });
+
+            const typingId = 'typing_' + Date.now();
+            appendChatTyping(typingId);
+
+            const target = document.getElementById('globalTarget').value;
+            const payload = {
+                username: currentUsername,
+                code: currentCodeText,
+                action: target,
+                instructions: `The user previously generated output. Refine it based on this request: ${msg}. Return the full updated output.`,
+                model: document.getElementById('globalModel').value,
+                persona: document.getElementById('globalPersona').value,
+                source_references: Array.from(document.querySelectorAll('#refList li span')).map(span => span.innerText)
+            };
+
+            isGenerating = true;
+            try {
+                const res = await fetch('/api/convert', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+                });
+                const result = await res.json();
+                removeTyping(typingId);
+
+                if (!res.ok) {
+                    appendChatMessage('ai', 'Sorry, something went wrong. Please try again.');
+                } else {
+                    const newOutput = result.output_text || '';
+                    if (newOutput) {
+                        currentCodeText = newOutput;
+                        if (target === 'Review only') {
+                            document.getElementById('htmlOutput').innerHTML = newOutput;
+                        } else {
+                            document.getElementById('codeOutput').innerText = newOutput;
+                        }
+                        chatHistory.push({ role: 'assistant', content: 'Output updated as requested.' });
+                        appendChatMessage('ai', 'I\\\'ve updated the output based on your request.');
+                    } else {
+                        appendChatMessage('ai', 'Output has been updated.');
+                    }
+                }
+            } catch (e) {
+                removeTyping(typingId);
+                appendChatMessage('ai', 'Network error.');
+            }
+            sendBtn.disabled = false;
+            isGenerating = false;
+        }
+
+        function handleChatKey(e) {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }
+        }
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = textarea.scrollHeight + 'px';
+            document.getElementById('sendBtn').disabled = textarea.value.trim() === '';
+        }
+
+        function appendChatMessage(role, text) {
+            const thread = document.getElementById('chatThread');
+            const empty = document.getElementById('chatEmpty');
+            if (empty) empty.style.display = 'none';
+
+            const div = document.createElement('div');
+            div.className = `chat-message ${role}`;
+            
+            let avatarHtml = '';
+            if (role === 'ai') {
+                avatarHtml = `<div class="chat-avatar ai-avatar"><span class="material-symbols-outlined">auto_awesome</span></div>`;
+            } else {
+                avatarHtml = `<div class="chat-avatar user-avatar"><span class="material-symbols-outlined">person</span></div>`;
+            }
+
+            const formattedText = text.replace(/\n/g, '<br>');
+            div.innerHTML = `
+                ${avatarHtml}
+                <div class="chat-bubble">${formattedText}</div>
+            `;
+            thread.appendChild(div);
+            thread.scrollTop = thread.scrollHeight;
+        }
+
+        function appendChatTyping(id) {
+            const thread = document.getElementById('chatThread');
+            const empty = document.getElementById('chatEmpty');
+            if (empty) empty.style.display = 'none';
+
+            const div = document.createElement('div');
+            div.className = `chat-message ai`;
+            div.id = id;
+            div.innerHTML = `
+                <div class="chat-avatar ai-avatar"><span class="material-symbols-outlined">auto_awesome</span></div>
+                <div class="chat-bubble"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>
+            `;
+            thread.appendChild(div);
+            thread.scrollTop = thread.scrollHeight;
+        }
+
+        function removeTyping(id) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
         }
 
         function downloadOutput() {
@@ -1902,15 +2376,14 @@
             if (!filename) return;
             
             try {
-                const res = await fetch('/api/explorer/upload', {
+                const formData = new FormData();
+                formData.append('username', currentUsername);
+                formData.append('path', '/');
+                formData.append('file', new Blob([content], { type: 'text/plain' }), filename);
+
+                const res = await fetch('/api/explorer_upload', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        username: currentUsername,
-                        path: '/',
-                        filename: filename,
-                        content: content
-                    })
+                    body: formData
                 });
                 const result = await res.json();
                 if (res.status === 200) {
@@ -1920,7 +2393,7 @@
                     alert("Failed to save: " + result.error);
                 }
             } catch(e) {
-                alert("Network error while saving.");
+                alert("Error saving: " + e.message);
             }
         }
 
@@ -2295,66 +2768,301 @@
         }
 
         // --- SERVER EXPLORER ---
-        async function loadExplorer(path) {
-            document.getElementById('explorerPath').value = path || '/';
-            try {
-                const res = await fetch(`/api/explorer?username=${currentUsername}&path=${path}`);
-                const data = await res.json();
-                const tbody = document.querySelector('#explorerTable tbody');
-                if (data.error) { tbody.innerHTML = `<tr><td colspan="4">Error: ${data.error}</td></tr>`; return; }
+        // ══════════════════════════════════════════════
+        // FILE EXPLORER — Two-column tree + file view
+        // ══════════════════════════════════════════════
+        let explorerCurrentPath = '/';
+        let explorerSelectedFolderPath = null;
+        let explorerTreeData = [];
 
-                tbody.innerHTML = data.items.map(i => `
-                    <tr>
-                        <td><span class="material-symbols-outlined">${i.is_dir ? 'folder' : 'draft'}</span></td>
-                        <td>${i.is_dir
-                            ? `<a href="#" onclick="loadExplorer('${path}${i.name}/'); return false;">${i.name}</a>`
-                            : `<a href="/api/explorer_download?username=${currentUsername}&path=${path}${i.name}" target="_blank" title="Download file">${i.name}</a>`
-                        }</td>
-                        <td>${i.size}</td>
-                        <td>
-                            <button class="btn-sm" onclick="explorerAction('delete', '${path}${i.name}')">Del</button>
-                            <button class="btn-sm" onclick="explorerAction('rename', '${path}${i.name}')">Rename</button>
-                        </td>
-                    </tr>
-                `).join('');
-            } catch (e) { console.error(e); }
+        // ── Helpers ──
+        function explorerFmtSize(bytes) {
+            if (bytes === 0) return '—';
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
         }
 
-        async function explorerAction(action, targetPath) {
-            let payload = { username: currentUsername, action: action, path: targetPath };
-            if (action === 'rename' || action === 'move') {
-                payload.new_path = prompt("Enter new name/path:", targetPath);
-                if (!payload.new_path) return;
+        // ── Load tree on enter ──
+        async function loadExplorer(path) {
+            explorerCurrentPath = path || '/';
+            await refreshExplorerTree();
+            if (explorerSelectedFolderPath) {
+                await loadExplorerFolder(explorerSelectedFolderPath);
+            } else {
+                await loadExplorerFolder('/');
             }
-            await fetch('/api/explorer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-            loadExplorer(document.getElementById('explorerPath').value);
+        }
+
+        async function refreshExplorerTree() {
+            try {
+                const res = await fetch(`/api/explorer_tree?username=${currentUsername}`);
+                const data = await res.json();
+                if (data.tree) {
+                    explorerTreeData = data.tree;
+                    renderExplorerTree();
+                }
+            } catch(e) { console.error('Tree load failed', e); }
+        }
+
+        // ── Render folder tree sidebar ──
+        function renderExplorerTree() {
+            const container = document.getElementById('explorerTreeContainer');
+            if (!container) return;
+            container.innerHTML = '';
+            explorerTreeData.forEach(node => container.appendChild(buildTreeNode(node, 0)));
+        }
+
+        function buildTreeNode(node, depth) {
+            const wrapper = document.createElement('div');
+            const isSelected = explorerSelectedFolderPath === node.path;
+            const hasChildren = node.children && node.children.length > 0;
+            const isRoot = node.path === '/';
+
+            const row = document.createElement('div');
+            row.style.cssText = `
+                display: flex; align-items: center; gap: 4px;
+                padding: 5px 8px 5px ${8 + depth * 14}px;
+                border-radius: 6px; cursor: pointer; user-select: none;
+                font-size: 13px;
+                background: ${isSelected ? 'var(--md-sys-color-primary)' : 'transparent'};
+                color: ${isSelected ? 'white' : '#1a1b1f'};
+                transition: background 0.12s;
+                margin: 1px 2px;
+            `;
+            row.onmouseover = () => { if (!isSelected) row.style.background = '#e4e7f0'; };
+            row.onmouseout  = () => { if (explorerSelectedFolderPath !== node.path) row.style.background = 'transparent'; };
+            row.onclick = (e) => {
+                e.stopPropagation();
+                explorerSelectedFolderPath = node.path;
+                if (node._open !== false && hasChildren) node._open = !node._open;
+                else node._open = true;
+                renderExplorerTree();
+                loadExplorerFolder(node.path);
+            };
+
+            const chevronSpan = document.createElement('span');
+            chevronSpan.className = 'material-symbols-outlined';
+            chevronSpan.style.cssText = 'font-size:15px; color:' + (isSelected ? 'rgba(255,255,255,0.7)' : '#aaa') + '; flex-shrink:0; transition:transform 0.15s;';
+            chevronSpan.style.transform = (hasChildren && node._open) ? 'rotate(90deg)' : 'rotate(0deg)';
+            chevronSpan.textContent = hasChildren ? 'chevron_right' : 'chevron_right';
+            chevronSpan.style.visibility = hasChildren ? 'visible' : 'hidden';
+
+            const iconSpan = document.createElement('span');
+            iconSpan.className = 'material-symbols-outlined';
+            iconSpan.style.cssText = 'font-size:17px; color:' + (isSelected ? 'white' : (isRoot ? '#f9a825' : '#5c7aff')) + '; flex-shrink:0;';
+            iconSpan.textContent = 'folder';
+
+            const labelSpan = document.createElement('span');
+            labelSpan.style.cssText = 'flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:' + (isRoot ? '700' : '400') + ';';
+            labelSpan.textContent = node.name;
+
+            row.appendChild(chevronSpan);
+            row.appendChild(iconSpan);
+            row.appendChild(labelSpan);
+            wrapper.appendChild(row);
+
+            // Render children if expanded
+            if (hasChildren && node._open) {
+                node.children.forEach(child => wrapper.appendChild(buildTreeNode(child, depth + 1)));
+            }
+
+            return wrapper;
+        }
+
+        // ── Load folder contents (right panel) ──
+        async function loadExplorerFolder(path) {
+            explorerSelectedFolderPath = path;
+            document.getElementById('explorerCurrentPath').textContent = path || '/';
+            const tbody = document.getElementById('explorerTableBody');
+            tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#aaa; padding:24px;">Loading...</td></tr>`;
+            try {
+                const res = await fetch(`/api/explorer?username=${currentUsername}&path=${encodeURIComponent(path)}`);
+                const data = await res.json();
+                if (data.error) {
+                    tbody.innerHTML = `<tr><td colspan="4" style="color:#ba1a1a; padding:16px;">${escapeHtml(data.error)}</td></tr>`;
+                    return;
+                }
+
+                const files = (data.items || []).filter(i => !i.is_dir);
+                const folders = (data.items || []).filter(i => i.is_dir);
+
+                if (files.length === 0 && folders.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#aaa; padding:32px; font-size:13px;">
+                        <span class="material-symbols-outlined" style="font-size:36px; display:block; margin-bottom:8px;">folder_open</span>
+                        This folder is empty. Upload a file to get started.
+                    </td></tr>`;
+                    return;
+                }
+
+                // Show sub-folders in table too (for navigation awareness)
+                const folderRows = folders.map(i => {
+                    const subPath = path.replace(/\/?$/, '/') + i.name + '/';
+                    return `<tr>
+                        <td><span class="material-symbols-outlined" style="color:#5c7aff; font-size:20px; vertical-align:middle;">folder</span></td>
+                        <td style="font-weight:500;">${escapeHtml(i.name)}</td>
+                        <td style="text-align:right; color:#aaa; font-size:12px;">—</td>
+                        <td style="text-align:center; white-space:nowrap;">
+                            <button class="btn-sm" style="background:#eef1f6; font-size:11px; padding:3px 8px;" onclick="explorerRenameItem('${escapeHtml(path + i.name)}', '${escapeHtml(i.name)}', true)" title="Rename">
+                                <span class="material-symbols-outlined" style="font-size:12px;">edit</span>
+                            </button>
+                            <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a; font-size:11px; padding:3px 8px;" onclick="explorerDeleteItem('${escapeHtml(path + i.name)}', '${escapeHtml(i.name)}')" title="Delete">
+                                <span class="material-symbols-outlined" style="font-size:12px;">delete</span>
+                            </button>
+                        </td>
+                    </tr>`;
+                }).join('');
+
+                const fileRows = files.map(i => {
+                    const ext = i.name.split('.').pop().toLowerCase();
+                    const iconMap = {pdf:'picture_as_pdf', docx:'description', xlsx:'table_chart', csv:'table_rows',
+                                    txt:'text_snippet', py:'code', java:'code', js:'javascript', sh:'terminal', zip:'folder_zip'};
+                    const icon = iconMap[ext] || 'draft';
+                    const filePath = path.replace(/\/?$/, '/') + i.name;
+                    return `<tr style="cursor:pointer;" onclick="explorerDownloadFile('${escapeHtml(filePath)}', '${escapeHtml(i.name)}')" title="Click to download">
+                        <td><span class="material-symbols-outlined" style="color:#74777f; font-size:20px; vertical-align:middle;">${icon}</span></td>
+                        <td>
+                            <span style="font-size:13px; color: var(--md-sys-color-primary); font-weight:500;">${escapeHtml(i.name)}</span>
+                            <span class="material-symbols-outlined" style="font-size:12px; color:#aaa; vertical-align:middle; margin-left:4px;" title="Download">download</span>
+                        </td>
+                        <td style="text-align:right; font-size:12px; color:#74777f;">${explorerFmtSize(i.size)}</td>
+                        <td style="text-align:center; white-space:nowrap;" onclick="event.stopPropagation()">
+                            <button class="btn-sm" style="background:#eef1f6; font-size:11px; padding:3px 8px;" onclick="explorerRenameItem('${escapeHtml(filePath)}', '${escapeHtml(i.name)}', false)" title="Rename">
+                                <span class="material-symbols-outlined" style="font-size:12px;">edit</span>
+                            </button>
+                            <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a; font-size:11px; padding:3px 8px;" onclick="explorerDeleteItem('${escapeHtml(filePath)}', '${escapeHtml(i.name)}')" title="Delete">
+                                <span class="material-symbols-outlined" style="font-size:12px;">delete</span>
+                            </button>
+                        </td>
+                    </tr>`;
+                }).join('');
+
+                tbody.innerHTML = folderRows + fileRows;
+            } catch(e) {
+                tbody.innerHTML = `<tr><td colspan="4" style="color:#ba1a1a; padding:16px;">Failed to load folder contents.</td></tr>`;
+                console.error(e);
+            }
+        }
+
+        // ── Download a file ──
+        function explorerDownloadFile(path, name) {
+            const link = document.createElement('a');
+            link.href = `/api/explorer_download?username=${encodeURIComponent(currentUsername)}&path=${encodeURIComponent(path)}`;
+            link.download = name;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // ── New folder (in currently selected folder) ──
+        async function explorerNewFolder() {
+            const base = explorerSelectedFolderPath || '/';
+            const name = prompt('Enter new folder name:');
+            if (!name || !name.trim()) return;
+            const newPath = base.replace(/\/?$/, '/') + name.trim();
+            await fetch('/api/explorer', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: currentUsername, action: 'create_folder', path: newPath})
+            });
+            await refreshExplorerTree();
+            await loadExplorerFolder(base);
             updateDiskSpace();
         }
 
-        function createNewFolder() {
-            const currentPath = document.getElementById('explorerPath').value;
-            const name = prompt("Folder name:");
-            if (name) explorerAction('create_folder', currentPath + name);
+        // ── Rename a folder (selected in tree) ──
+        async function explorerRenameFolder() {
+            const path = explorerSelectedFolderPath;
+            if (!path || path === '/') { alert('Please select a folder in the tree to rename.'); return; }
+            const oldName = path.split('/').filter(Boolean).pop();
+            const newName = prompt('Enter new folder name:', oldName);
+            if (!newName || !newName.trim() || newName.trim() === oldName) return;
+            const parentPath = path.split('/').slice(0, -2).join('/') + '/';
+            const newPath = parentPath + newName.trim() + '/';
+            await fetch('/api/explorer', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: currentUsername, action: 'rename', path: path, new_path: newPath})
+            });
+            explorerSelectedFolderPath = newPath;
+            await refreshExplorerTree();
+            await loadExplorerFolder(newPath);
         }
 
-        async function uploadToExplorer(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            const formData = new FormData();
-            formData.append('file', file);
-            formData.append('username', currentUsername);
-            formData.append('path', document.getElementById('explorerPath').value);
+        // ── Delete a folder (selected in tree) ──
+        async function explorerDeleteFolder() {
+            const path = explorerSelectedFolderPath;
+            if (!path || path === '/') { alert('Cannot delete the root folder.'); return; }
+            const name = path.split('/').filter(Boolean).pop();
+            if (!confirm(`Delete folder "${name}" and all its contents?`)) return;
+            await fetch('/api/explorer', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: currentUsername, action: 'delete', path: path})
+            });
+            const parentPath = path.split('/').slice(0, -2).join('/') + '/';
+            explorerSelectedFolderPath = parentPath;
+            await refreshExplorerTree();
+            await loadExplorerFolder(parentPath);
+            updateDiskSpace();
+        }
 
-            event.target.value = ''; // reset
-            try {
-                const res = await fetch('/api/explorer_upload', { method: 'POST', body: formData });
-                const json = await res.json();
-                if (res.status !== 200) alert("Error: " + json.error);
-                else {
-                    loadExplorer(document.getElementById('explorerPath').value);
-                    updateDiskSpace();
-                }
-            } catch (e) { alert("Upload failed."); }
+        // ── Rename a file or sub-folder from the right panel ──
+        async function explorerRenameItem(fullPath, currentName, isDir) {
+            const newName = prompt(`Rename ${isDir ? 'folder' : 'file'}:`, currentName);
+            if (!newName || !newName.trim() || newName.trim() === currentName) return;
+            const parentPath = fullPath.slice(0, fullPath.lastIndexOf(currentName));
+            const newPath = parentPath + newName.trim() + (isDir ? '/' : '');
+            await fetch('/api/explorer', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: currentUsername, action: 'rename', path: fullPath, new_path: newPath})
+            });
+            if (isDir) await refreshExplorerTree();
+            await loadExplorerFolder(explorerSelectedFolderPath);
+        }
+
+        // ── Delete a file or sub-folder from the right panel ──
+        async function explorerDeleteItem(fullPath, name) {
+            if (!confirm(`Delete "${name}"?`)) return;
+            await fetch('/api/explorer', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: currentUsername, action: 'delete', path: fullPath})
+            });
+            await refreshExplorerTree();
+            await loadExplorerFolder(explorerSelectedFolderPath);
+            updateDiskSpace();
+        }
+
+        // ── Upload files to current folder ──
+        async function uploadToExplorer(event) {
+            const files = Array.from(event.target.files);
+            if (!files.length) return;
+            const targetPath = explorerSelectedFolderPath || '/';
+            let errors = [];
+            for (const file of files) {
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('username', currentUsername);
+                formData.append('path', targetPath);
+                try {
+                    const res = await fetch('/api/explorer_upload', { method: 'POST', body: formData });
+                    const json = await res.json();
+                    if (res.status !== 200) errors.push(`${file.name}: ${json.error}`);
+                } catch(e) { errors.push(`${file.name}: Upload failed`); }
+            }
+            event.target.value = '';
+            if (errors.length) alert('Some files failed:\n' + errors.join('\n'));
+            await loadExplorerFolder(targetPath);
+            updateDiskSpace();
+        }
+
+        // Legacy compat (called from switchModule)
+        function createNewFolder() { explorerNewFolder(); }
+        function explorerAction(action, path) {
+            if (action === 'delete') explorerDeleteItem(path, path.split('/').pop());
+            if (action === 'rename') explorerRenameItem(path, path.split('/').pop(), false);
         }
 
         // --- ADMIN PANEL CRUD LOGIC ---
@@ -2725,8 +3433,31 @@
 
 
 
+        // Track current panel position at module level
+        let currentPanelPosition = 'right';
+
+        function applyPanelPosition(position) {
+            currentPanelPosition = position || 'right';
+            const rightCol = document.getElementById('rightCol');
+            const resizer = document.getElementById('rightColResizer');
+            if (!rightCol) return;
+
+            if (position === 'left') {
+                rightCol.style.order = '-2';
+                if (resizer) resizer.style.order = '-1';
+                rightCol.style.borderLeft = 'none';
+                rightCol.style.borderRight = '1px solid #e0e2ec';
+            } else {
+                rightCol.style.order = '0';
+                if (resizer) resizer.style.order = '0';
+                rightCol.style.borderLeft = '1px solid #e0e2ec';
+                rightCol.style.borderRight = 'none';
+            }
+        }
+
         function applyWorkspaceMode(mode) {
             const rightCol = document.getElementById('rightCol');
+            const resizer = document.getElementById('rightColResizer');
             const toggleBtn = document.getElementById('panelToggleBtn');
             const isSharedView = (currentModule === 'converter');
             
@@ -2735,9 +3466,11 @@
                     if (isSharedView) {
                         rightCol.style.display = 'flex';
                         rightCol.classList.remove('hidden');
+                        if (resizer) resizer.style.display = 'block';
                     } else {
                         rightCol.style.display = 'none';
                         rightCol.classList.add('hidden');
+                        if (resizer) resizer.style.display = 'none';
                     }
                 }
                 if (toggleBtn) toggleBtn.style.display = isSharedView ? 'block' : 'none';
@@ -2746,6 +3479,7 @@
                     rightCol.style.display = 'none';
                     rightCol.classList.add('hidden');
                 }
+                if (resizer) resizer.style.display = 'none';
                 if (toggleBtn) toggleBtn.style.display = 'none';
             }
         }
@@ -2911,17 +3645,7 @@
                         authDataFeatures = authData.features || [];
                         
                         document.getElementById('userFullnameText').innerText = authData.fullname || authData.username;
-                        
-                        const rightCol = document.getElementById('rightCol');
-                        if (authData.control_panel_position === 'left') {
-                            rightCol.style.order = '-1';
-                            rightCol.style.borderLeft = 'none';
-                            rightCol.style.borderRight = '1px solid #e0e2ec';
-                        } else {
-                            rightCol.style.order = '0';
-                            rightCol.style.borderLeft = '1px solid #e0e2ec';
-                            rightCol.style.borderRight = 'none';
-                        }
+                        applyPanelPosition(authData.control_panel_position || 'right');
                     }
                     renderUserPreferences(document.getElementById('adminContentArea'));
                 } else {

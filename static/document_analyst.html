@@ -389,6 +389,9 @@
         <a href="index.html" class="btn-secondary" id="backBtn" style="text-decoration:none; padding: 7px 14px;">
             <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span> Dashboard
         </a>
+        <button class="btn-icon" onclick="toggleLeftPanel()" title="Toggle Control Panel" style="margin-left: 4px;">
+            <span class="material-symbols-outlined">menu_open</span>
+        </button>
         <div class="nav-divider"></div>
         <div class="brand">
             <div class="brand-icon"><span class="material-symbols-outlined">analytics</span></div>
@@ -410,32 +413,14 @@
 <div class="app-body">
 
     <!-- ══ LEFT PANEL ══ -->
-    <aside class="left-panel">
+    <aside class="left-panel" id="leftPanel">
         <div class="left-panel-header">
             <span class="material-symbols-outlined">tune</span>
-            Configuration
+            Control Panel
         </div>
         <div class="left-panel-body" id="leftPanelBody">
 
-            <!-- Target Document -->
-            <div class="config-group">
-                <label>Target Output Format</label>
-                <select class="dropdown" id="targetDocSelect" aria-label="Select Target Document"></select>
-            </div>
-
-            <!-- Persona -->
-            <div class="config-group">
-                <label>Persona</label>
-                <select class="dropdown" id="personaSelect" aria-label="Select Persona"></select>
-            </div>
-
-            <!-- AI Model -->
-            <div class="config-group">
-                <label>AI Model</label>
-                <select class="dropdown" id="modelSelect" aria-label="Select AI Model"></select>
-            </div>
-
-            <!-- Reference Sources -->
+            <!-- Sources (first) -->
             <div class="config-group">
                 <label>Sources</label>
                 <div class="upload-zone" id="uploadZone"
@@ -456,28 +441,46 @@
                 <div class="file-chips" id="fileChips"></div>
             </div>
 
-            <!-- Settings Profiles -->
+            <!-- Target Output Format -->
+            <div class="config-group">
+                <label>Target Output Format</label>
+                <select class="dropdown" id="targetDocSelect" aria-label="Select Target Document"></select>
+            </div>
+
+            <!-- Persona -->
+            <div class="config-group">
+                <label>Persona</label>
+                <select class="dropdown" id="personaSelect" aria-label="Select Persona"></select>
+            </div>
+
+            <!-- AI Model -->
+            <div class="config-group">
+                <label>AI Model</label>
+                <select class="dropdown" id="modelSelect" aria-label="Select AI Model"></select>
+            </div>
+
+            <!-- Settings Profiles Listbox -->
             <hr style="width: 100%; border: 0.5px solid #e0e2ec; margin: 16px 0;">
             <h4 style="margin:0; font-size: 14px; margin-bottom: 8px;">Settings Profiles</h4>
-            <div style="display: flex; flex-direction: column; gap: 8px;">
-                <button class="btn-secondary btn-sm"
-                    style="justify-content: space-between; font-size: 12px; padding: 6px 10px;"
-                    onclick="saveProfile()" id="saveProfileBtn">
-                    <span>Save Settings</span>
-                    <span class="material-symbols-outlined" style="font-size:14px;">save</span>
-                </button>
-                <button class="btn-secondary btn-sm"
-                    style="justify-content: space-between; font-size: 12px; padding: 6px 10px;"
-                    onclick="openLoadProfileModal()" id="loadProfileBtn">
-                    <span>Load Settings</span>
-                    <span class="material-symbols-outlined" style="font-size:14px;">folder_open</span>
-                </button>
-                <button class="btn-secondary btn-sm"
-                    style="color: #ba1a1a; background: #fff0f0; justify-content: space-between; font-size: 12px; padding: 6px 10px;"
-                    onclick="openDeleteProfileModal()" id="deleteProfileBtn">
-                    <span>Delete Settings</span>
-                    <span class="material-symbols-outlined" style="font-size:14px;">delete</span>
-                </button>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+                <div style="position: relative;">
+                    <span class="material-symbols-outlined" style="position:absolute; left:7px; top:50%; transform:translateY(-50%); font-size:15px; color:#aaa; pointer-events:none;">search</span>
+                    <input type="text" id="daProfileSearch" class="text-input"
+                        style="padding: 5px 8px 5px 28px; font-size: 12px; width: 100%; box-sizing: border-box;"
+                        placeholder="Search profiles..."
+                        oninput="renderDaProfileList()"
+                    >
+                </div>
+                <div id="daProfileListbox"
+                    style="border: 1px solid #dde1ea; border-radius: 8px; background: #f8f9fc; overflow-y: auto; max-height: 160px; min-height: 60px;"
+                >
+                    <!-- populated by JS -->
+                </div>
+                <div style="display: flex; gap: 4px;">
+                    <button class="btn-secondary btn-sm" style="flex:1; padding: 5px 6px; font-size:11px; gap:4px;" onclick="daProfileSave()" title="Save current settings">
+                        <span class="material-symbols-outlined" style="font-size:13px;">save</span> Save
+                    </button>
+                </div>
             </div>
 
         </div><!-- /left-panel-body -->
@@ -490,6 +493,10 @@
             </button>
         </div>
     </aside>
+
+    <!-- ══ RESIZER ══ -->
+    <div id="leftPanelResizer" style="width: 5px; cursor: col-resize; background: transparent; flex-shrink: 0; transition: background 0.2s;" 
+         onmouseover="this.style.background='#c4c6cf'" onmouseout="this.style.background='transparent'"></div>
 
     <!-- ══ RIGHT PANEL ══ -->
     <main class="right-panel">
@@ -593,37 +600,8 @@
     </div>
 </div>
 
-<!-- Load Profile Modal -->
-<div class="modal-overlay" id="loadProfileModal">
-    <div class="modal" style="width:440px;">
-        <div class="modal-header">
-            <h3>Load Settings Profile</h3>
-            <span class="material-symbols-outlined modal-close" onclick="closeModal('loadProfileModal')">close</span>
-        </div>
-        <input type="text" class="profile-search" id="profileSearchInput"
-            placeholder="Search profiles..." oninput="renderProfileList('load')">
-        <div class="profile-list" id="loadProfileList"></div>
-        <div style="display:flex; justify-content:flex-end;">
-            <button class="btn-secondary" onclick="closeModal('loadProfileModal')">Cancel</button>
-        </div>
-    </div>
-</div>
 
-<!-- Delete Profile Modal -->
-<div class="modal-overlay" id="deleteProfileModal">
-    <div class="modal" style="width:440px;">
-        <div class="modal-header">
-            <h3>Delete Settings Profile</h3>
-            <span class="material-symbols-outlined modal-close" onclick="closeModal('deleteProfileModal')">close</span>
-        </div>
-        <input type="text" class="profile-search" id="deleteSearchInput"
-            placeholder="Search profiles..." oninput="renderProfileList('delete')">
-        <div class="profile-list" id="deleteProfileList"></div>
-        <div style="display:flex; justify-content:flex-end;">
-            <button class="btn-secondary" onclick="closeModal('deleteProfileModal')">Cancel</button>
-        </div>
-    </div>
-</div>
+
 
 <script>
 // ── GLOBAL STATE ──
@@ -658,9 +636,50 @@ async function init() {
         }
 
         await loadConfig(authData.default_model || '');
+        renderDaProfileList();
+        setupResizer();
     } catch (e) {
         console.error('Init error:', e);
         window.location.href = 'login.html';
+    }
+}
+
+function toggleLeftPanel() {
+    const lp = document.getElementById('leftPanel');
+    const resizer = document.getElementById('leftPanelResizer');
+    if (lp.style.display === 'none') {
+        lp.style.display = 'flex';
+        if (resizer) resizer.style.display = 'block';
+    } else {
+        lp.style.display = 'none';
+        if (resizer) resizer.style.display = 'none';
+    }
+}
+
+function setupResizer() {
+    let isResizing = false;
+    const leftPanel = document.getElementById('leftPanel');
+    const resizer = document.getElementById('leftPanelResizer');
+
+    if (resizer && leftPanel) {
+        resizer.addEventListener('mousedown', (e) => {
+            isResizing = true;
+            document.body.style.cursor = 'col-resize';
+            e.preventDefault();
+        });
+        document.addEventListener('mousemove', (e) => {
+            if (!isResizing) return;
+            let newWidth = e.clientX;
+            if (newWidth < 200) newWidth = 200;
+            if (newWidth > 600) newWidth = 600;
+            leftPanel.style.width = newWidth + 'px';
+        });
+        document.addEventListener('mouseup', () => {
+            if (isResizing) {
+                isResizing = false;
+                document.body.style.cursor = 'default';
+            }
+        });
     }
 }
 
@@ -830,83 +849,144 @@ function removeSource(id) {
     if (chipEl) chipEl.remove();
 }
 
-// ── SETTINGS PROFILES ──
+// ── SETTINGS PROFILES (listbox) ──
+let daSelectedProfileId = null;
 
-
-function getProfiles() {
+function daGetProfiles() {
     try { return JSON.parse(localStorage.getItem(LS_PROFILES_KEY)) || []; } catch { return []; }
 }
-function saveProfiles(profiles) { localStorage.setItem(LS_PROFILES_KEY, JSON.stringify(profiles)); }
+function daSaveProfiles(profiles) { localStorage.setItem(LS_PROFILES_KEY, JSON.stringify(profiles)); }
 
-function saveProfile() {
-    const name = prompt('Enter a name for this settings profile:');
-    if (!name || !name.trim()) return;
-    const profiles = getProfiles();
-    const profile = {
-        id: Date.now(),
-        name: name.trim(),
-        date: new Date().toLocaleDateString(),
-        persona: document.getElementById('personaSelect').value,
-        model: document.getElementById('modelSelect').value,
-        targetDoc: document.getElementById('targetDocSelect').value
-    };
-    profiles.push(profile);
-    saveProfiles(profiles);
-    alert(`Profile "${name.trim()}" saved.`);
-}
-
-function openLoadProfileModal() {
-    document.getElementById('profileSearchInput').value = '';
-    renderProfileList('load');
-    openModal('loadProfileModal');
-}
-
-function openDeleteProfileModal() {
-    document.getElementById('deleteSearchInput').value = '';
-    renderProfileList('delete');
-    openModal('deleteProfileModal');
-}
-
-function renderProfileList(mode) {
-    const searchId = mode === 'load' ? 'profileSearchInput' : 'deleteSearchInput';
-    const listId = mode === 'load' ? 'loadProfileList' : 'deleteProfileList';
-    const query = document.getElementById(searchId).value.toLowerCase();
-    const profiles = getProfiles().filter(p => p.name.toLowerCase().includes(query));
-    const list = document.getElementById(listId);
+function renderDaProfileList() {
+    const box = document.getElementById('daProfileListbox');
+    if (!box) return;
+    const query = (document.getElementById('daProfileSearch')?.value || '').toLowerCase();
+    const profiles = daGetProfiles().filter(p => p.name.toLowerCase().includes(query));
 
     if (profiles.length === 0) {
-        list.innerHTML = `<div class="empty-state">No profiles found.</div>`;
+        box.innerHTML = `<div style="padding:12px; text-align:center; color:#aaa; font-size:12px;">No profiles saved yet.</div>`;
+        daSelectedProfileId = null;
         return;
     }
-    list.innerHTML = profiles.map(p => `
-        <div class="profile-list-item">
-            <div style="flex:1; min-width:0;">
-                <div class="profile-item-name">${escHtml(p.name)}</div>
-                <div class="profile-item-date">${escHtml(p.date || '')} · ${escHtml(p.persona || '')} · ${escHtml(p.targetDoc || 'Any')}</div>
-            </div>
-            ${mode === 'load'
-                ? `<button class="btn-sm btn-select" style="background:var(--primary); color:white;" onclick="loadProfile(${p.id})">Load</button>`
-                : `<button class="btn-sm" style="background:#ffe3e3; color:#ba1a1a;" onclick="deleteProfile(${p.id})">Delete</button>`
-            }
-        </div>
-    `).join('');
+
+    box.innerHTML = profiles.map(p => {
+        const isSelected = p.id === daSelectedProfileId;
+        const selBg = isSelected ? 'var(--primary, #4f6af5)' : 'transparent';
+        const selColor = isSelected ? 'white' : '#1a1b1f';
+        const btnColor = isSelected ? 'rgba(255,255,255,0.85)' : '#555';
+        return `<div style="
+            display:flex; align-items:center;
+            padding: 6px 8px; cursor: pointer; font-size: 12px; border-bottom: 1px solid #eef0f5;
+            background: ${selBg}; color: ${selColor};
+            user-select: none; transition: background 0.12s;
+        ">
+            <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
+                onclick="daProfileSelect(${p.id})"
+                onmouseover="if(${p.id} !== daSelectedProfileId) this.parentElement.style.background='#eef1f6'"
+                onmouseout="if(${p.id} !== daSelectedProfileId) this.parentElement.style.background='transparent'"
+            >${escHtml(p.name)}</span>
+            <span class="material-symbols-outlined" title="Rename"
+                style="font-size:14px; padding:2px 4px; cursor:pointer; color:${btnColor}; flex-shrink:0;"
+                onclick="event.stopPropagation(); daProfileRenameById(${p.id})">edit</span>
+            <span class="material-symbols-outlined" title="Delete"
+                style="font-size:14px; padding:2px 4px; cursor:pointer; color:${isSelected ? 'rgba(255,180,180,0.9)' : '#ba1a1a'}; flex-shrink:0;"
+                onclick="event.stopPropagation(); daProfileDeleteById(${p.id})">delete</span>
+        </div>`;
+    }).join('');
 }
 
-function loadProfile(id) {
-    const p = getProfiles().find(x => x.id === id);
+function daProfileSelect(id) {
+    daSelectedProfileId = id;
+    const p = daGetProfiles().find(x => x.id === id);
     if (!p) return;
-    if (p.persona) { const sel = document.getElementById('personaSelect'); for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.persona) { sel.selectedIndex = i; break; } } }
-    if (p.model) { const sel = document.getElementById('modelSelect'); for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.model) { sel.selectedIndex = i; break; } } }
-    if (p.targetDoc) { const sel = document.getElementById('targetDocSelect'); for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.targetDoc) { sel.selectedIndex = i; break; } } }
-    closeModal('loadProfileModal');
+    if (p.persona) { const sel = document.getElementById('personaSelect'); if (sel) { for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.persona) { sel.selectedIndex = i; break; } } } }
+    if (p.model)   { const sel = document.getElementById('modelSelect');   if (sel) { for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.model)   { sel.selectedIndex = i; break; } } } }
+    if (p.targetDoc) { const sel = document.getElementById('targetDocSelect'); if (sel) { for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.targetDoc) { sel.selectedIndex = i; break; } } } }
+    renderDaProfileList();
 }
 
-function deleteProfile(id) {
-    if (!confirm('Delete this settings profile?')) return;
-    const profiles = getProfiles().filter(p => p.id !== id);
-    saveProfiles(profiles);
-    renderProfileList('delete');
+function daProfileSave() {
+    // If a profile is currently selected, update it in-place
+    if (daSelectedProfileId !== null) {
+        const profiles = daGetProfiles();
+        const existing = profiles.find(p => p.id === daSelectedProfileId);
+        if (existing) {
+            existing.persona = document.getElementById('personaSelect')?.value || '';
+            existing.model = document.getElementById('modelSelect')?.value || '';
+            existing.targetDoc = document.getElementById('targetDocSelect')?.value || '';
+            existing.date = new Date().toLocaleDateString();
+            daSaveProfiles(profiles);
+            renderDaProfileList();
+            return;
+        }
+    }
+    // No profile loaded — ask for a name
+    const name = prompt('Enter a name for this settings profile:');
+    if (!name || !name.trim()) return;
+    const trimmed = name.trim();
+    const profiles = daGetProfiles();
+    const existing = profiles.find(p => p.name.toLowerCase() === trimmed.toLowerCase());
+    if (existing) {
+        if (!confirm(`A profile named "${existing.name}" already exists. Overwrite it?`)) return;
+        existing.persona = document.getElementById('personaSelect')?.value || '';
+        existing.model = document.getElementById('modelSelect')?.value || '';
+        existing.targetDoc = document.getElementById('targetDocSelect')?.value || '';
+        existing.date = new Date().toLocaleDateString();
+        daSaveProfiles(profiles);
+        daSelectedProfileId = existing.id;
+    } else {
+        const profile = {
+            id: Date.now(),
+            name: trimmed,
+            date: new Date().toLocaleDateString(),
+            persona: document.getElementById('personaSelect')?.value || '',
+            model: document.getElementById('modelSelect')?.value || '',
+            targetDoc: document.getElementById('targetDocSelect')?.value || ''
+        };
+        profiles.push(profile);
+        daSaveProfiles(profiles);
+        daSelectedProfileId = profile.id;
+    }
+    renderDaProfileList();
 }
+
+function daProfileRenameById(id) {
+    const profiles = daGetProfiles();
+    const p = profiles.find(x => x.id === id);
+    if (!p) return;
+    const newName = prompt('Rename profile:', p.name);
+    if (!newName || !newName.trim() || newName.trim() === p.name) return;
+    p.name = newName.trim();
+    daSaveProfiles(profiles);
+    renderDaProfileList();
+}
+
+function daProfileDeleteById(id) {
+    const profiles = daGetProfiles();
+    const p = profiles.find(x => x.id === id);
+    if (!p) return;
+    if (!confirm(`Delete profile "${p.name}"?`)) return;
+    daSaveProfiles(profiles.filter(x => x.id !== id));
+    if (daSelectedProfileId === id) daSelectedProfileId = null;
+    renderDaProfileList();
+}
+
+function daProfileRename() {
+    if (!daSelectedProfileId) { alert('Please select a profile first.'); return; }
+    daProfileRenameById(daSelectedProfileId);
+}
+
+function daProfileDelete() {
+    if (!daSelectedProfileId) { alert('Please select a profile first.'); return; }
+    daProfileDeleteById(daSelectedProfileId);
+}
+
+// Legacy stubs kept for safety
+function saveProfile() { daProfileSave(); }
+function openLoadProfileModal() {}
+function openDeleteProfileModal() {}
+function loadProfile() {}
+function deleteProfile() {}
 
 // ── GENERATE DOCUMENT ──
 async function generateDocument() {
@@ -1134,17 +1214,21 @@ function downloadAs(format) {
     let blob, mimeType;
 
     if (format === 'txt') {
-        // Strip HTML tags for plain text
+        // Strip HTML tags for plain text, removing style and script blocks entirely first
+        const cleanContent = content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+                                    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
         const tmp = document.createElement('div');
-        tmp.innerHTML = content;
-        const plain = tmp.innerText || tmp.textContent || content;
+        tmp.innerHTML = cleanContent;
+        const plain = tmp.innerText || tmp.textContent || cleanContent;
         blob = new Blob([plain], { type: 'text/plain' });
         filename += '.txt';
         mimeType = 'text/plain';
     } else if (format === 'csv') {
+        const cleanContent = content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+                                    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
         const tmp = document.createElement('div');
-        tmp.innerHTML = content;
-        const plain = tmp.innerText || tmp.textContent || content;
+        tmp.innerHTML = cleanContent;
+        const plain = tmp.innerText || tmp.textContent || cleanContent;
         const csvContent = plain.split('\n').map(l => `"${l.replace(/"/g, '""')}"`).join('\n');
         blob = new Blob([csvContent], { type: 'text/csv' });
         filename += '.csv';
@@ -1169,15 +1253,14 @@ async function saveToServer() {
     const content = currentPreviewText;
     
     try {
-        const res = await fetch('/api/explorer/upload', {
+        const formData = new FormData();
+        formData.append('username', currentUsername);
+        formData.append('path', '/');
+        formData.append('file', new Blob([content], { type: 'text/plain' }), filename);
+
+        const res = await fetch('/api/explorer_upload', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                username: currentUsername,
-                path: '/',
-                filename: filename,
-                content: content
-            })
+            body: formData
         });
         const result = await res.json();
         if (res.status === 200) {
@@ -1186,7 +1269,7 @@ async function saveToServer() {
             alert("Failed to save: " + result.error);
         }
     } catch(e) {
-        alert("Network error while saving.");
+        alert("Error saving: " + e.message);
     }
 }
 
