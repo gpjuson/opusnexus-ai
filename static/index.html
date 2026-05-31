@@ -939,7 +939,7 @@
 
                     <div class="pane-splitter" id="paneSplitter" title="Drag to resize"></div>
 
-                    <div style="flex: 1; display: flex; flex-direction: column; overflow: hidden; gap: 12px;">
+                    <div id="rightPaneWrapper" style="flex: 1; display: flex; flex-direction: column; overflow: hidden; gap: 12px;">
                         <div class="pane output-pane" id="outputPane">
                             <div class="pane-header">
                                 <span>Preview</span>
@@ -1192,6 +1192,15 @@
                 <select class="dropdown" id="globalPersona"></select>
             </div>
 
+            <div class="generate-bar" style="border-top: none; padding: 12px 0 0 0;">
+                <button class="btn-primary" id="processBtn" onclick="executeProcess()" style="width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px;">
+                    <span class="material-symbols-outlined">memory</span> Execute Process
+                </button>
+                <button class="btn-danger" id="stopBtn" onclick="abortProcess()" style="display: none; width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px; margin-top: 8px;">
+                    <span class="material-symbols-outlined">cancel</span> Stop
+                </button>
+            </div>
+
 
             <hr style="width: 100%; border: 0.5px solid #e0e2ec; margin: 16px 0;">
             <h4 style="margin:0; font-size: 14px; margin-bottom: 8px;">Settings Profiles</h4>
@@ -1215,15 +1224,6 @@
                         <span class="material-symbols-outlined" style="font-size:13px;">save</span> Save
                     </button>
                 </div>
-            </div>
-            
-            <div class="generate-bar">
-                <button class="btn-primary" id="processBtn" onclick="executeProcess()">
-                    <span class="material-symbols-outlined">memory</span> Execute Process
-                </button>
-                <button class="btn-danger" id="stopBtn" onclick="abortProcess()" style="display: none;">
-                    <span class="material-symbols-outlined">cancel</span> Stop
-                </button>
             </div>
         </div>
     </div>
@@ -4268,7 +4268,7 @@
                 dragging = true;
                 startX = e.clientX;
                 const leftPane = document.getElementById('inputPane');
-                const rightPane = document.getElementById('outputPane');
+                const rightPane = document.getElementById('rightPaneWrapper');
                 startLeftW = leftPane.getBoundingClientRect().width;
                 startRightW = rightPane.getBoundingClientRect().width;
                 splitter.classList.add('dragging');
@@ -4279,13 +4279,9 @@
                 if (!dragging) return;
                 const dx = e.clientX - startX;
                 const leftPane = document.getElementById('inputPane');
-                const rightPane = document.getElementById('outputPane');
                 const newLeftW = Math.max(120, startLeftW + dx);
-                const newRightW = Math.max(120, startRightW - dx);
                 leftPane.style.flex = 'none';
                 leftPane.style.width = newLeftW + 'px';
-                rightPane.style.flex = 'none';
-                rightPane.style.width = newRightW + 'px';
             });
 
             document.addEventListener('mouseup', () => {
