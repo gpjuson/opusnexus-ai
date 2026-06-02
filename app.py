@@ -58,6 +58,12 @@ class UserRoles(db.Model):
 class GlobalSettings(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     password_expiration_months = db.Column(db.Integer, default=6)
+    gemini_api_key = db.Column(db.String(255), nullable=True)
+    copilot_api_key = db.Column(db.String(255), nullable=True)
+    chatgpt_api_key = db.Column(db.String(255), nullable=True)
+    chatgpt_org_id = db.Column(db.String(255), nullable=True)
+    claude_api_key = db.Column(db.String(255), nullable=True)
+    active_ai_provider = db.Column(db.String(50), default='gemini')
 
 class AuditLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -158,6 +164,17 @@ with app.app_context():
 
     try:
         db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN enable_dlp BOOLEAN DEFAULT FALSE"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN gemini_api_key VARCHAR(255)"))
+        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN copilot_api_key VARCHAR(255)"))
+        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN chatgpt_api_key VARCHAR(255)"))
+        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN chatgpt_org_id VARCHAR(255)"))
+        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN claude_api_key VARCHAR(255)"))
+        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN active_ai_provider VARCHAR(50) DEFAULT 'gemini'"))
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -739,15 +756,30 @@ def manage_settings():
         db.session.commit()
 
     if request.method == 'GET':
-        return jsonify({"password_expiration_months": settings.password_expiration_months})
+        return jsonify({
+            "password_expiration_months": settings.password_expiration_months,
+            "gemini_api_key": settings.gemini_api_key or "",
+            "copilot_api_key": settings.copilot_api_key or "",
+            "chatgpt_api_key": settings.chatgpt_api_key or "",
+            "chatgpt_org_id": settings.chatgpt_org_id or "",
+            "claude_api_key": settings.claude_api_key or "",
+            "active_ai_provider": settings.active_ai_provider or "gemini"
+        })
     
     if request.method == 'POST':
         data = request.json
-        months = data.get('password_expiration_months', 6)
-        settings.password_expiration_months = int(months)
+        if 'password_expiration_months' in data:
+            settings.password_expiration_months = int(data.get('password_expiration_months', 6))
+        if 'gemini_api_key' in data: settings.gemini_api_key = data['gemini_api_key']
+        if 'copilot_api_key' in data: settings.copilot_api_key = data['copilot_api_key']
+        if 'chatgpt_api_key' in data: settings.chatgpt_api_key = data['chatgpt_api_key']
+        if 'chatgpt_org_id' in data: settings.chatgpt_org_id = data['chatgpt_org_id']
+        if 'claude_api_key' in data: settings.claude_api_key = data['claude_api_key']
+        if 'active_ai_provider' in data: settings.active_ai_provider = data['active_ai_provider']
+        
         try:
             db.session.commit()
-            log_audit(session.get('username'), "Update Settings", f"Set expiration to {months} months")
+            log_audit(session.get('username'), "Update Settings", "Updated system and AI connection settings")
             return jsonify({"status": "success"})
         except Exception as e:
             db.session.rollback()
@@ -1247,9 +1279,51 @@ def convert_code():
     """
     
     try:
-        model = GenerativeModel(model_choice)
-        response = model.generate_content(prompt)
-        output = response.text
+        settings = GlobalSettings.query.first()
+        provider = settings.active_ai_provider if settings and settings.active_ai_provider else 'gemini'
+        
+        if provider == 'chatgpt':
+            import urllib.request
+            import json
+            api_key = settings.chatgpt_api_key or ""
+            url = "https://api.openai.com/v1/chat/completions"
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}"
+            }
+            if settings.chatgpt_org_id:
+                headers["OpenAI-Organization"] = settings.chatgpt_org_id
+            data = {
+                "model": model_choice,
+                "messages": [{"role": "user", "content": prompt}]
+            }
+            req = urllib.request.Request(url, data=json.dumps(data).encode('utf-8'), headers=headers)
+            with urllib.request.urlopen(req) as response:
+                result = json.loads(response.read().decode('utf-8'))
+                output = result['choices'][0]['message']['content']
+        elif provider == 'claude':
+            import urllib.request
+            import json
+            api_key = settings.claude_api_key or ""
+            url = "https://api.anthropic.com/v1/messages"
+            headers = {
+                "Content-Type": "application/json",
+                "x-api-key": api_key,
+                "anthropic-version": "2023-06-01"
+            }
+            data = {
+                "model": model_choice,
+                "max_tokens": 4096,
+                "messages": [{"role": "user", "content": prompt}]
+            }
+            req = urllib.request.Request(url, data=json.dumps(data).encode('utf-8'), headers=headers)
+            with urllib.request.urlopen(req) as response:
+                result = json.loads(response.read().decode('utf-8'))
+                output = result['content'][0]['text']
+        else:
+            model = GenerativeModel(model_choice)
+            response = model.generate_content(prompt)
+            output = response.text
     except Exception as e:
         if "credentials" in str(e).lower() or "DefaultCredentialsError" in str(e):
             output = f"// MOCK CONVERSION OUT (LOCAL RUN)\n// Input length: {len(scrubbed_code)} characters\n// Model selected: {model_choice}\n===AI_NOTES_SPLIT===\nLocal mock run details:\n- GCP/Vertex AI credentials not configured in local environment.\n- Prompt successfully constructed."

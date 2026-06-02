@@ -106,7 +106,17 @@
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Password</label>
-                    <input type="password" id="userPassword" class="text-input" placeholder="Leave blank to keep current (min 8 chars, 1 upper, 1 lower, 1 symbol)">
+                    <div style="display: flex; align-items: center; position: relative;">
+                        <input type="password" id="userPassword" class="text-input" placeholder="Leave blank to keep current (min 8 chars)" style="width: 100%; padding-right: 36px; box-sizing: border-box;">
+                        <span class="material-symbols-outlined" id="togglePassword" style="position: absolute; right: 8px; cursor: pointer; color: #666; font-size: 20px;" onclick="togglePasswordVisibility('userPassword', 'togglePassword')">visibility</span>
+                    </div>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Confirm Password</label>
+                    <div style="display: flex; align-items: center; position: relative;">
+                        <input type="password" id="userConfirmPassword" class="text-input" placeholder="Re-enter password" style="width: 100%; padding-right: 36px; box-sizing: border-box;">
+                        <span class="material-symbols-outlined" id="toggleConfirmPassword" style="position: absolute; right: 8px; cursor: pointer; color: #666; font-size: 20px;" onclick="togglePasswordVisibility('userConfirmPassword', 'toggleConfirmPassword')">visibility</span>
+                    </div>
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Roles</label>
@@ -234,6 +244,18 @@
         let personasList = [];
         let rolesList = [];
         let featuresList = [];
+
+        function togglePasswordVisibility(inputId, iconId) {
+            const input = document.getElementById(inputId);
+            const icon = document.getElementById(iconId);
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.innerText = 'visibility_off';
+            } else {
+                input.type = 'password';
+                icon.innerText = 'visibility';
+            }
+        }
 
         let activeSorts = {
             users: { col: '', dir: '' },
@@ -446,6 +468,11 @@
             document.getElementById('userFullname').value = user ? (user.fullname || "") : "";
             document.getElementById('userEmail').value = user ? (user.email || "") : "";
             document.getElementById('userPassword').value = "";
+            document.getElementById('userPassword').type = "password";
+            if (document.getElementById('togglePassword')) document.getElementById('togglePassword').innerText = "visibility";
+            document.getElementById('userConfirmPassword').value = "";
+            document.getElementById('userConfirmPassword').type = "password";
+            if (document.getElementById('toggleConfirmPassword')) document.getElementById('toggleConfirmPassword').innerText = "visibility";
             
             let rolesHtml = "";
             rolesList.forEach(r => {
@@ -466,11 +493,19 @@
                 return;
             }
 
+            const password = document.getElementById('userPassword').value;
+            const confirmPassword = document.getElementById('userConfirmPassword').value;
+
+            if (password !== confirmPassword) {
+                alert("Passwords do not match.");
+                return;
+            }
+
             const payload = {
                 username: document.getElementById('userUsername').value.trim(),
                 fullname: fullname,
                 email: email,
-                password: document.getElementById('userPassword').value,
+                password: password,
                 roles: Array.from(document.querySelectorAll('.user-role-cb:checked')).map(cb => parseInt(cb.value))
             };
             if(id) payload.id = parseInt(id);

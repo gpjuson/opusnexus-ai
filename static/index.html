@@ -880,6 +880,9 @@
             </div>
         </div>
         <div class="topnav-right">
+            <a id="userGuideHelpBtn" href="user_guide.html#dashboard" target="_blank" class="btn-icon" title="View User Guide" style="text-decoration:none;">
+                <span class="material-symbols-outlined">help</span>
+            </a>
             <div class="storage-indicator" id="storageIndicator">
                 <span class="material-symbols-outlined" style="font-size: 16px;">cloud</span>
                 Disk Space: Loading...
@@ -1555,6 +1558,9 @@
             
             // Administration & Preferences card is visible to everyone
             grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('admin')"><span class="material-symbols-outlined">admin_panel_settings</span><h3>System Administration</h3></div>`;
+            
+            // User Guide Card
+            grid.innerHTML += `<div class="dashboard-card" onclick="window.open('user_guide.html', '_blank')"><span class="material-symbols-outlined">menu_book</span><h3>User Guide</h3></div>`;
         }
 
         async function loadConfig() {
@@ -1645,6 +1651,16 @@
                     renderAdminSidebar(); 
                     loadAdminTab('preferences', null);
                 }
+            }
+            
+            // Update Help Button Link
+            const helpBtn = document.getElementById('userGuideHelpBtn');
+            if (helpBtn) {
+                if (mod === 'dashboard') helpBtn.href = 'user_guide.html';
+                else if (mod === 'converter') helpBtn.href = 'user_guide.html#code-converter';
+                else if (mod === 'bulk') helpBtn.href = 'user_guide.html#bulk-processor';
+                else if (mod === 'explorer') helpBtn.href = 'user_guide.html#file-explorer';
+                else if (mod === 'admin') helpBtn.href = 'user_guide.html#system-administrator';
             }
         }
 
@@ -2271,7 +2287,7 @@
                             document.getElementById('codeOutput').innerText = newOutput;
                         }
                         chatHistory.push({ role: 'assistant', content: 'Output updated as requested.' });
-                        appendChatMessage('ai', 'I\\\'ve updated the output based on your request.');
+                        appendChatMessage('ai', 'I\'ve updated the output based on your request.');
                     } else {
                         appendChatMessage('ai', 'Output has been updated.');
                     }
@@ -3655,6 +3671,16 @@
 
         async function loadAdminTab(context, element) {
             currentAdminContext = context;
+            
+            // Update Help Button Link for Settings
+            const helpBtn = document.getElementById('userGuideHelpBtn');
+            if (helpBtn) {
+                if (context === 'settings') {
+                    helpBtn.href = 'user_guide.html#settings';
+                } else {
+                    helpBtn.href = 'user_guide.html#system-administrator';
+                }
+            }
 
             // Re-render admin sidebar dynamically so the clicked tab styling updates
             renderAdminSidebar();
@@ -3823,6 +3849,7 @@
             if (!payload.name) return alert("Name is required.");
 
             try {
+
                 const res = await fetch('/api/formats', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -4143,6 +4170,42 @@
                             <input type="number" id="settingMaxAttempts" class="text-input" value="${data.max_failed_login_attempts || 3}">
                         </div>
                     </div>
+                    <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; border: 1px solid #e0e2ec; margin-bottom: 16px; max-width: 600px;">
+                        <h4 style="margin: 0 0 12px 0; font-size:14px;">AI Connection Settings</h4>
+                        
+                        <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px;">
+                            <label style="font-size: 12px; font-weight: bold;">Active AI Provider</label>
+                            <select id="settingActiveAiProvider" class="dropdown">
+                                <option value="gemini" ${data.active_ai_provider === 'gemini' ? 'selected' : ''}>Google Gemini (Vertex AI / AI Studio)</option>
+                                <option value="chatgpt" ${data.active_ai_provider === 'chatgpt' ? 'selected' : ''}>OpenAI ChatGPT</option>
+                                <option value="claude" ${data.active_ai_provider === 'claude' ? 'selected' : ''}>Anthropic Claude</option>
+                                <option value="copilot" ${data.active_ai_provider === 'copilot' ? 'selected' : ''}>GitHub / M365 Copilot (Custom)</option>
+                            </select>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <label style="font-size: 12px; font-weight: bold;">Gemini API Key</label>
+                                <input type="password" id="settingGeminiKey" class="text-input" value="${escapeHtml(data.gemini_api_key || '')}" placeholder="Optional for Vertex, Required for AI Studio">
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <label style="font-size: 12px; font-weight: bold;">Copilot API Key</label>
+                                <input type="password" id="settingCopilotKey" class="text-input" value="${escapeHtml(data.copilot_api_key || '')}">
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <label style="font-size: 12px; font-weight: bold;">ChatGPT API Key</label>
+                                <input type="password" id="settingChatgptKey" class="text-input" value="${escapeHtml(data.chatgpt_api_key || '')}">
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <label style="font-size: 12px; font-weight: bold;">ChatGPT Organization ID</label>
+                                <input type="text" id="settingChatgptOrg" class="text-input" value="${escapeHtml(data.chatgpt_org_id || '')}" placeholder="Optional">
+                            </div>
+                            <div style="display: flex; flex-direction: column; gap: 4px; grid-column: span 2;">
+                                <label style="font-size: 12px; font-weight: bold;">Claude API Key</label>
+                                <input type="password" id="settingClaudeKey" class="text-input" value="${escapeHtml(data.claude_api_key || '')}">
+                            </div>
+                        </div>
+                    </div>
                     <button class="btn-primary" style="width: auto; max-width: 160px; flex: none;" onclick="saveSettings()">Save Settings</button>
                 `;
             } catch(e) {
@@ -4155,17 +4218,39 @@
             const diskLimit = document.getElementById('diskLimitSetting').value;
             const threads = document.getElementById('threadSetting').value;
             const attempts = document.getElementById('settingMaxAttempts').value;
-            await fetch('/api/settings', {
-                method: 'POST',
-                headers: {'Content-Type':'application/json'},
-                body: JSON.stringify({
-                    password_expiration_months: months,
-                    disk_storage_limit_gb: diskLimit,
-                    bulk_threads: threads,
-                    max_failed_login_attempts: attempts
-                })
-            });
-            alert("Global Settings Applied.");
+            const geminiKey = document.getElementById('settingGeminiKey') ? document.getElementById('settingGeminiKey').value : '';
+            const copilotKey = document.getElementById('settingCopilotKey') ? document.getElementById('settingCopilotKey').value : '';
+            const chatgptKey = document.getElementById('settingChatgptKey') ? document.getElementById('settingChatgptKey').value : '';
+            const chatgptOrg = document.getElementById('settingChatgptOrg') ? document.getElementById('settingChatgptOrg').value : '';
+            const claudeKey = document.getElementById('settingClaudeKey') ? document.getElementById('settingClaudeKey').value : '';
+            const activeAiProvider = document.getElementById('settingActiveAiProvider') ? document.getElementById('settingActiveAiProvider').value : 'gemini';
+
+            try {
+                const res = await fetch('/api/settings', {
+                    method: 'POST',
+                    headers: {'Content-Type':'application/json'},
+                    body: JSON.stringify({
+                        password_expiration_months: months,
+                        disk_storage_limit_gb: diskLimit,
+                        bulk_threads: threads,
+                        max_failed_login_attempts: attempts,
+                        gemini_api_key: geminiKey,
+                        copilot_api_key: copilotKey,
+                        chatgpt_api_key: chatgptKey,
+                        chatgpt_org_id: chatgptOrg,
+                        claude_api_key: claudeKey,
+                        active_ai_provider: activeAiProvider
+                    })
+                });
+                if (res.status === 200) {
+                    alert("Settings Applied Successfully.");
+                } else {
+                    const data = await res.json();
+                    alert("Error: " + (data.error || "Failed to save settings"));
+                }
+            } catch (e) {
+                alert("Network error.");
+            }
         }
 
         let auditLogsData = [];
