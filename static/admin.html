@@ -77,6 +77,7 @@
                     <div class="admin-tab" onclick="switchAdminView('formats', this)">Input & Target Formats</div>
                     <div class="admin-tab" onclick="switchAdminView('models', this)">AI Models</div>
                     <div class="admin-tab" onclick="switchAdminView('personas', this)">Personas</div>
+                    <div class="admin-tab" onclick="switchAdminView('aiproviders', this)">AI Providers</div>
                     <div class="admin-tab" onclick="switchAdminView('settings', this)">Global Settings</div>
                     <div class="admin-tab" onclick="switchAdminView('audit', this)">Audit Logs</div>
                 </div>
@@ -238,12 +239,54 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="aiProviderEditorModal">
+        <div class="modal" style="width: 500px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="aiProviderModalTitle">Add AI Provider</h3>
+            <input type="hidden" id="editAiProviderId">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Name</label>
+                    <input type="text" id="aiProviderName" class="text-input" placeholder="e.g. My Default Gemini">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Provider Type</label>
+                    <select id="aiProviderType" class="text-input">
+                        <option value="gemini">Gemini</option>
+                        <option value="chatgpt">ChatGPT</option>
+                        <option value="claude">Claude</option>
+                        <option value="copilot">Copilot</option>
+                    </select>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">API Key</label>
+                    <input type="text" id="aiProviderApiKey" class="text-input" placeholder="API Key (optional)">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Organization ID / Extra</label>
+                    <input type="text" id="aiProviderOrgId" class="text-input" placeholder="Org ID (optional)">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Base URL</label>
+                    <input type="text" id="aiProviderBaseUrl" class="text-input" placeholder="Custom Base URL (optional)">
+                </div>
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
+                    <input type="checkbox" id="aiProviderActive" style="accent-color: var(--md-sys-color-primary);"> Make Active Provider
+                </label>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" onclick="document.getElementById('aiProviderEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveAiProvider()">Save</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         let formatsList = [];
         let modelsList = [];
         let personasList = [];
         let rolesList = [];
         let featuresList = [];
+        let aiProvidersList = [];
 
         function togglePasswordVisibility(inputId, iconId) {
             const input = document.getElementById(inputId);
@@ -263,6 +306,7 @@
             formats: { col: '', dir: '' },
             models: { col: '', dir: '' },
             personas: { col: '', dir: '' },
+            aiproviders: { col: '', dir: '' },
             audit: { col: '', dir: '' }
         };
 
@@ -288,6 +332,7 @@
             else if (context === 'formats') renderFormatsTable(container);
             else if (context === 'models') renderGenericTable(container, 'model', modelsList);
             else if (context === 'personas') renderGenericTable(container, 'persona', personasList);
+            else if (context === 'aiproviders') renderAiProvidersTable(container);
             else if (context === 'audit') loadAndRenderAudit(container);
         }
 
@@ -324,6 +369,7 @@
             if (view === 'formats') loadAndRenderFormats(content);
             if (view === 'models') loadAndRenderModels(content);
             if (view === 'personas') loadAndRenderPersonas(content);
+            if (view === 'aiproviders') loadAndRenderAiProviders(content);
             if (view === 'settings') loadAndRenderSettings(content);
             if (view === 'audit') loadAndRenderAudit(content);
         }
@@ -915,6 +961,10 @@
                             <label style="font-size: 12px; font-weight: bold;">Password Expiration (Months)</label>
                             <input type="number" id="settingPwdExp" class="text-input" value="${data.password_expiration_months}">
                         </div>
+                        <div style="display: flex; flex-direction: column; gap: 4px; max-width: 250px; margin-top: 12px;">
+                            <label style="font-size: 12px; font-weight: bold;">Inactivity Timeout (Minutes)</label>
+                            <input type="number" id="settingInactivityTimeout" class="text-input" value="${data.inactivity_timeout_minutes || 30}">
+                        </div>
                     </div>
                     <button class="btn-primary" onclick="saveSettings()">Save Settings</button>
                 `;
@@ -925,12 +975,153 @@
 
         async function saveSettings() {
             const months = document.getElementById('settingPwdExp').value;
+            const timeout = document.getElementById('settingInactivityTimeout').value;
             await fetch('/api/settings', {
                 method: 'POST',
                 headers: {'Content-Type':'application/json'},
-                body: JSON.stringify({password_expiration_months: months})
+                body: JSON.stringify({
+                    password_expiration_months: months,
+                    inactivity_timeout_minutes: timeout
+                })
             });
             alert("Global Settings Applied.");
+        }
+
+        async function loadAndRenderAiProviders(container) {
+            container.innerHTML = \`<h3>AI Providers</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading AI Providers...</div>\`;
+            try {
+                const res = await fetch('/api/ai_providers');
+                aiProvidersList = await res.json();
+                renderAiProvidersTable(container);
+            } catch (e) {
+                container.innerHTML = \`<h3>AI Providers</h3><div class="badge badge-error">Failed to load AI Providers.</div>\`;
+            }
+        }
+
+        function renderAiProvidersTable(container) {
+            const context = 'aiproviders';
+            const sort = activeSorts[context];
+            if (sort.col) {
+                aiProvidersList.sort((a, b) => {
+                    let valA = a[sort.col] || '';
+                    let valB = b[sort.col] || '';
+                    if (typeof valA === 'string') {
+                        return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    } else {
+                        return sort.dir === 'asc' ? (valA === valB ? 0 : valA ? 1 : -1) : (valB === valA ? 0 : valB ? 1 : -1);
+                    }
+                });
+            }
+
+            let html = \`
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+                    <h3 style="margin: 0;">AI Providers</h3>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="text" id="searchAiProvidersInput" placeholder="Search..." class="text-input" 
+                               style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                               oninput="filterTableRows('searchAiProvidersInput', 'aiProvidersTableBody')" />
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openAiProviderModal()">+ Add Provider</button>
+                    </div>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="cursor:pointer;" onclick="toggleSort('\${context}', 'name')">Name\${renderSortArrow(context, 'name')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('\${context}', 'provider_type')">Type\${renderSortArrow(context, 'provider_type')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('\${context}', 'is_active')">Active\${renderSortArrow(context, 'is_active')}</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="aiProvidersTableBody">
+            \`;
+            if (aiProvidersList.length === 0) {
+                html += \`<tr><td colspan="4" style="text-align:center; color:#74777f;">No AI Providers found.</td></tr>\`;
+            } else {
+                aiProvidersList.forEach(item => {
+                    const badgeType = item.is_active ? 'badge-done' : 'badge-paused';
+                    const activeText = item.is_active ? 'Active' : 'Inactive';
+                    html += \`
+                        <tr>
+                            <td><b>\${escapeHtml(item.name)}</b></td>
+                            <td><span class="badge badge-queued">\${escapeHtml(item.provider_type)}</span></td>
+                            <td><span class="badge \${badgeType}">\${activeText}</span></td>
+                            <td>
+                                <button class="btn-sm" style="background:#eef1f6;" onclick="openAiProviderModal(\${item.id})">Edit</button>
+                                \${!item.is_active ? \\\`<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteAiProvider(\${item.id})">Delete</button>\\\` : ''}
+                            </td>
+                        </tr>\`;
+                });
+            }
+            container.innerHTML = html + \`</tbody></table>\`;
+        }
+
+        function openAiProviderModal(id = null) {
+            const modal = document.getElementById('aiProviderEditorModal');
+            document.getElementById('aiProviderModalTitle').innerText = id ? 'Edit AI Provider' : 'Add AI Provider';
+            document.getElementById('editAiProviderId').value = id || "";
+
+            if (id) {
+                const item = aiProvidersList.find(x => x.id === id);
+                document.getElementById('aiProviderName').value = item.name;
+                document.getElementById('aiProviderType').value = item.provider_type;
+                document.getElementById('aiProviderApiKey').value = item.api_key || "";
+                document.getElementById('aiProviderOrgId').value = item.org_id || "";
+                document.getElementById('aiProviderBaseUrl').value = item.base_url || "";
+                document.getElementById('aiProviderActive').checked = item.is_active;
+            } else {
+                document.getElementById('aiProviderName').value = "";
+                document.getElementById('aiProviderType').value = "gemini";
+                document.getElementById('aiProviderApiKey').value = "";
+                document.getElementById('aiProviderOrgId').value = "";
+                document.getElementById('aiProviderBaseUrl').value = "";
+                document.getElementById('aiProviderActive').checked = false;
+            }
+            modal.style.display = 'flex';
+        }
+
+        async function saveAiProvider() {
+            const id = document.getElementById('editAiProviderId').value;
+            const payload = {
+                name: document.getElementById('aiProviderName').value.trim(),
+                provider_type: document.getElementById('aiProviderType').value,
+                api_key: document.getElementById('aiProviderApiKey').value.trim(),
+                org_id: document.getElementById('aiProviderOrgId').value.trim(),
+                base_url: document.getElementById('aiProviderBaseUrl').value.trim(),
+                is_active: document.getElementById('aiProviderActive').checked
+            };
+            if (id) payload.id = parseInt(id);
+
+            if (!payload.name) return alert("Name is required.");
+
+            try {
+                const res = await fetch('/api/ai_providers', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await res.json();
+                if (res.status === 200) {
+                    document.getElementById('aiProviderEditorModal').style.display = 'none';
+                    loadAndRenderAiProviders(document.getElementById('adminContent'));
+                } else {
+                    alert("Error: " + result.error);
+                }
+            } catch (e) { alert("Network error."); }
+        }
+
+        async function deleteAiProvider(id) {
+            if (confirm('Are you sure you want to delete this AI Provider?')) {
+                try {
+                    const res = await fetch(\`/api/ai_providers?id=\${id}\`, { method: 'DELETE' });
+                    if (res.status === 200) {
+                        aiProvidersList = aiProvidersList.filter(x => x.id !== id);
+                        renderAiProvidersTable(document.getElementById('adminContent'));
+                    } else {
+                        const data = await res.json();
+                        alert("Error: " + data.error);
+                    }
+                } catch (e) { alert("Network error."); }
+            }
         }
 
         async function loadAndRenderAudit(container) {
@@ -988,6 +1179,7 @@
         // Initialize default view
         initAdmin();
     </script>
+    <script src="js/inactivity.js"></script>
 </body>
 
 </html>

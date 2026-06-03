@@ -58,12 +58,23 @@ class UserRoles(db.Model):
 class GlobalSettings(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     password_expiration_months = db.Column(db.Integer, default=6)
+    inactivity_timeout_minutes = db.Column(db.Integer, default=30)
+    # The following fields are deprecated in favor of AiProvider model
     gemini_api_key = db.Column(db.String(255), nullable=True)
     copilot_api_key = db.Column(db.String(255), nullable=True)
     chatgpt_api_key = db.Column(db.String(255), nullable=True)
     chatgpt_org_id = db.Column(db.String(255), nullable=True)
     claude_api_key = db.Column(db.String(255), nullable=True)
     active_ai_provider = db.Column(db.String(50), default='gemini')
+
+class AiProvider(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), unique=True, nullable=False)
+    provider_type = db.Column(db.String(50), nullable=False)
+    api_key = db.Column(db.String(255), nullable=True)
+    org_id = db.Column(db.String(255), nullable=True)
+    base_url = db.Column(db.String(255), nullable=True)
+    is_active = db.Column(db.Boolean, default=False)
 
 class AuditLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -179,6 +190,12 @@ with app.app_context():
     except Exception:
         db.session.rollback()
 
+    try:
+        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN inactivity_timeout_minutes INTEGER DEFAULT 30"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
     # Populate default models if empty
     if not ModelConfig.query.first():
         db.session.add(ModelConfig(name="gemini-2.5-flash", enabled=True, is_default=True))
@@ -213,8 +230,25 @@ with app.app_context():
         db.session.commit()
 
     if not GlobalSettings.query.first():
-        db.session.add(GlobalSettings(password_expiration_months=6))
+        db.session.add(GlobalSettings(password_expiration_months=6, inactivity_timeout_minutes=30))
         db.session.commit()
+
+    if not AiProvider.query.first():
+        settings = GlobalSettings.query.first()
+        if settings:
+            if settings.gemini_api_key:
+                db.session.add(AiProvider(name="Default Gemini", provider_type="gemini", api_key=settings.gemini_api_key, is_active=(settings.active_ai_provider == 'gemini')))
+            if settings.chatgpt_api_key:
+                db.session.add(AiProvider(name="Default ChatGPT", provider_type="chatgpt", api_key=settings.chatgpt_api_key, org_id=settings.chatgpt_org_id, is_active=(settings.active_ai_provider == 'chatgpt')))
+            if settings.claude_api_key:
+                db.session.add(AiProvider(name="Default Claude", provider_type="claude", api_key=settings.claude_api_key, is_active=(settings.active_ai_provider == 'claude')))
+            if settings.copilot_api_key:
+                db.session.add(AiProvider(name="Default Copilot", provider_type="copilot", api_key=settings.copilot_api_key, is_active=False))
+            db.session.commit()
+        
+        if not AiProvider.query.first():
+            db.session.add(AiProvider(name="Default Gemini", provider_type="gemini", is_active=True))
+            db.session.commit()
 
     if not Feature.query.first():
         f_code = Feature(name='Code Converter', description='Access to Code Converter')
@@ -410,6 +444,18 @@ def log_audit(username, action, details=""):
         db.session.rollback()
 
 # --- ENDPOINTS ---
+@app.before_request
+def log_user_access():
+    # Ignore static files and frequent auth checks to avoid log spam
+    if request.path.startswith('/static/') or request.endpoint == 'static' or request.path.endswith(('.css', '.js', '.png', '.jpg', '.ico', '.html')):
+        return
+    if request.path in ['/api/check_auth', '/api/audit']:
+        return
+        
+    username = session.get('username', 'anonymous')
+    action = f"Accessed {request.path}"
+    log_audit(username, action, f"Method: {request.method}")
+
 @app.route('/api/login', methods=['POST'])
 def login():
     data = request.json
@@ -465,6 +511,10 @@ def check_auth():
         fullname = user.fullname if user else session.get('fullname', '')
         control_panel_position = user.control_panel_position if user else session.get('control_panel_position', 'right')
         email = user.email if user else ''
+        
+        settings = GlobalSettings.query.first()
+        inactivity_timeout_minutes = settings.inactivity_timeout_minutes if settings else 30
+        
         return jsonify({
             "authenticated": True, 
             "username": session['username'], 
@@ -472,7 +522,8 @@ def check_auth():
             "email": email,
             "control_panel_position": control_panel_position,
             "roles": session.get('roles', []), 
-            "features": session.get('features', [])
+            "features": session.get('features', []),
+            "inactivity_timeout_minutes": inactivity_timeout_minutes
         })
     return jsonify({"authenticated": False}), 401
 
@@ -751,35 +802,26 @@ def manage_settings():
 
     settings = GlobalSettings.query.first()
     if not settings:
-        settings = GlobalSettings(password_expiration_months=6)
+        settings = GlobalSettings(password_expiration_months=6, inactivity_timeout_minutes=30)
         db.session.add(settings)
         db.session.commit()
 
     if request.method == 'GET':
         return jsonify({
             "password_expiration_months": settings.password_expiration_months,
-            "gemini_api_key": settings.gemini_api_key or "",
-            "copilot_api_key": settings.copilot_api_key or "",
-            "chatgpt_api_key": settings.chatgpt_api_key or "",
-            "chatgpt_org_id": settings.chatgpt_org_id or "",
-            "claude_api_key": settings.claude_api_key or "",
-            "active_ai_provider": settings.active_ai_provider or "gemini"
+            "inactivity_timeout_minutes": settings.inactivity_timeout_minutes
         })
     
     if request.method == 'POST':
         data = request.json
         if 'password_expiration_months' in data:
             settings.password_expiration_months = int(data.get('password_expiration_months', 6))
-        if 'gemini_api_key' in data: settings.gemini_api_key = data['gemini_api_key']
-        if 'copilot_api_key' in data: settings.copilot_api_key = data['copilot_api_key']
-        if 'chatgpt_api_key' in data: settings.chatgpt_api_key = data['chatgpt_api_key']
-        if 'chatgpt_org_id' in data: settings.chatgpt_org_id = data['chatgpt_org_id']
-        if 'claude_api_key' in data: settings.claude_api_key = data['claude_api_key']
-        if 'active_ai_provider' in data: settings.active_ai_provider = data['active_ai_provider']
+        if 'inactivity_timeout_minutes' in data:
+            settings.inactivity_timeout_minutes = int(data.get('inactivity_timeout_minutes', 30))
         
         try:
             db.session.commit()
-            log_audit(session.get('username'), "Update Settings", "Updated system and AI connection settings")
+            log_audit(session.get('username'), "Update Settings", "Updated system settings")
             return jsonify({"status": "success"})
         except Exception as e:
             db.session.rollback()
@@ -915,6 +957,76 @@ def manage_formats():
             db.session.delete(fmt)
             db.session.commit()
             log_audit(session.get('username'), "Delete Format", f"Deleted input/target format '{fmt_name}'")
+            return jsonify({"status": "success"})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+# --- AI PROVIDERS CRUD ENDPOINTS ---
+@app.route('/api/ai_providers', methods=['GET', 'POST', 'DELETE'])
+def manage_ai_providers():
+    is_auth = 'Settings' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+
+    if request.method == 'GET':
+        providers = AiProvider.query.all()
+        return jsonify([{
+            "id": p.id,
+            "name": p.name,
+            "provider_type": p.provider_type,
+            "api_key": p.api_key or "",
+            "org_id": p.org_id or "",
+            "base_url": p.base_url or "",
+            "is_active": p.is_active
+        } for p in providers])
+
+    if request.method == 'POST':
+        data = request.json or {}
+        provider_id = data.get('id')
+        is_create = provider_id is None
+        
+        if provider_id:
+            provider = AiProvider.query.get(provider_id)
+            if not provider: return jsonify({"error": "Provider not found"}), 404
+        else:
+            provider = AiProvider()
+            db.session.add(provider)
+            
+        provider.name = data.get('name', provider.name if provider_id else '')
+        provider.provider_type = data.get('provider_type', provider.provider_type if provider_id else '')
+        provider.api_key = data.get('api_key', provider.api_key)
+        provider.org_id = data.get('org_id', provider.org_id)
+        provider.base_url = data.get('base_url', provider.base_url)
+        is_active = data.get('is_active', provider.is_active if provider_id else False)
+        
+        if not provider.name or not provider.provider_type:
+            return jsonify({"error": "Name and Provider Type are required"}), 400
+            
+        if is_active:
+            # Set all other providers to inactive
+            AiProvider.query.update({AiProvider.is_active: False})
+        provider.is_active = is_active
+        
+        try:
+            db.session.commit()
+            action_str = "Create AI Provider" if is_create else "Update AI Provider"
+            log_audit(session.get('username'), action_str, f"{action_str} '{provider.name}'")
+            return jsonify({"status": "success", "id": provider.id})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+    if request.method == 'DELETE':
+        provider_id = request.args.get('id')
+        if not provider_id: return jsonify({"error": "ID is required"}), 400
+        provider = AiProvider.query.get(provider_id)
+        if not provider: return jsonify({"error": "Provider not found"}), 404
+        if provider.is_active: return jsonify({"error": "Cannot delete the active provider"}), 400
+        
+        p_name = provider.name
+        try:
+            db.session.delete(provider)
+            db.session.commit()
+            log_audit(session.get('username'), "Delete AI Provider", f"Deleted AI provider '{p_name}'")
             return jsonify({"status": "success"})
         except Exception as e:
             db.session.rollback()
@@ -1279,20 +1391,22 @@ def convert_code():
     """
     
     try:
-        settings = GlobalSettings.query.first()
-        provider = settings.active_ai_provider if settings and settings.active_ai_provider else 'gemini'
+        active_provider = AiProvider.query.filter_by(is_active=True).first()
+        provider_type = active_provider.provider_type if active_provider else 'gemini'
+        api_key = active_provider.api_key if active_provider else ""
+        org_id = active_provider.org_id if active_provider else ""
+        base_url = active_provider.base_url if active_provider else ""
         
-        if provider == 'chatgpt':
+        if provider_type == 'chatgpt':
             import urllib.request
             import json
-            api_key = settings.chatgpt_api_key or ""
-            url = "https://api.openai.com/v1/chat/completions"
+            url = base_url or "https://api.openai.com/v1/chat/completions"
             headers = {
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {api_key}"
             }
-            if settings.chatgpt_org_id:
-                headers["OpenAI-Organization"] = settings.chatgpt_org_id
+            if org_id:
+                headers["OpenAI-Organization"] = org_id
             data = {
                 "model": model_choice,
                 "messages": [{"role": "user", "content": prompt}]
@@ -1301,11 +1415,10 @@ def convert_code():
             with urllib.request.urlopen(req) as response:
                 result = json.loads(response.read().decode('utf-8'))
                 output = result['choices'][0]['message']['content']
-        elif provider == 'claude':
+        elif provider_type == 'claude':
             import urllib.request
             import json
-            api_key = settings.claude_api_key or ""
-            url = "https://api.anthropic.com/v1/messages"
+            url = base_url or "https://api.anthropic.com/v1/messages"
             headers = {
                 "Content-Type": "application/json",
                 "x-api-key": api_key,
