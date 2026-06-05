@@ -225,6 +225,12 @@
                     <label style="font-size: 12px; font-weight: bold;">Name</label>
                     <input type="text" id="genericName" class="text-input" placeholder="Enter name...">
                 </div>
+                <div id="genericProviderContainer" style="display: none; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">AI Provider</label>
+                    <select id="genericProviderId" class="text-input">
+                        <option value="">-- None --</option>
+                    </select>
+                </div>
                 <label
                     style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
                     <input type="checkbox" id="genericEnabled" checked
@@ -782,8 +788,12 @@
         async function loadAndRenderModels(container) {
             container.innerHTML = `<h3>AI Models</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading models...</div>`;
             try {
-                const res = await fetch('/api/models');
-                modelsList = await res.json();
+                const [resModels, resProviders] = await Promise.all([
+                    fetch('/api/models'),
+                    fetch('/api/ai_providers')
+                ]);
+                modelsList = await resModels.json();
+                aiProvidersList = await resProviders.json();
                 renderGenericTable(container, 'model', modelsList);
             } catch (e) {
                 container.innerHTML = `<h3>AI Models</h3><div class="badge badge-error">Failed to load models.</div>`;
@@ -838,6 +848,7 @@
                         <tr>
                             <th style="cursor:pointer;" onclick="toggleSort('${context}', 'id')">ID${renderSortArrow(context, 'id')}</th>
                             <th style="cursor:pointer;" onclick="toggleSort('${context}', 'name')">Name${renderSortArrow(context, 'name')}</th>
+                            ${type === 'model' ? '<th>Provider</th>' : ''}
                             <th style="cursor:pointer;" onclick="toggleSort('${context}', 'enabled')">Enabled${renderSortArrow(context, 'enabled')}</th>
                             <th>Actions</th>
                         </tr>
@@ -854,6 +865,7 @@
                         <tr>
                             <td>${item.id}</td>
                             <td><b>${escapeHtml(item.name)}</b></td>
+                            ${type === 'model' ? `<td><span class="badge badge-queued">${escapeHtml(item.provider_name || 'None')}</span></td>` : ''}
                             <td><span class="badge ${badgeType}">${enabledText}</span></td>
                             <td>
                                 <button class="btn-sm" style="background:#eef1f6;" onclick="openGenericModal('${type}', ${item.id})">Edit</button>
@@ -873,13 +885,29 @@
             document.getElementById('editGenericType').value = type;
 
             const list = type === 'model' ? modelsList : personasList;
+            const providerContainer = document.getElementById('genericProviderContainer');
+            if (type === 'model') {
+                providerContainer.style.display = 'flex';
+                const providerSelect = document.getElementById('genericProviderId');
+                providerSelect.innerHTML = '<option value="">-- None --</option>' + 
+                    aiProvidersList.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+            } else {
+                providerContainer.style.display = 'none';
+            }
+            
             if (id) {
                 const item = list.find(x => x.id === id);
                 document.getElementById('genericName').value = item.name;
                 document.getElementById('genericEnabled').checked = item.enabled;
+                if (type === 'model') {
+                    document.getElementById('genericProviderId').value = item.provider_id || "";
+                }
             } else {
                 document.getElementById('genericName').value = "";
                 document.getElementById('genericEnabled').checked = true;
+                if (type === 'model') {
+                    document.getElementById('genericProviderId').value = "";
+                }
             }
             modal.style.display = 'flex';
         }
@@ -891,6 +919,9 @@
                 name: document.getElementById('genericName').value.trim(),
                 enabled: document.getElementById('genericEnabled').checked
             };
+            if (type === 'model') {
+                payload.provider_id = document.getElementById('genericProviderId').value;
+            }
             if (id) payload.id = parseInt(id);
 
             if (!payload.name) return alert("Name is required.");

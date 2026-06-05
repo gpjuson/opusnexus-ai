@@ -30,3 +30,8 @@ with app.app_context():
     except Exception as e:
         print(e)
     db.session.commit()
+    try:
+        db.session.execute(text('ALTER TABLE model_config ADD COLUMN provider_id INTEGER REFERENCES ai_provider(id)'))
+    except Exception as e:
+        print(e)
+    db.session.commit()

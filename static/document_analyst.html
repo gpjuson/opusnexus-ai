@@ -615,6 +615,7 @@ let sourcesData = []; // {name, type, content}
 let abortController = null;
 let isGenerating = false;
 let profilesOpen = false;
+let currentPanelPosition = 'left';
 let appConfig = { formats: [], models: [], personas: [] };
 
 // ── INIT ──
@@ -671,7 +672,7 @@ function setupResizer() {
         });
         document.addEventListener('mousemove', (e) => {
             if (!isResizing) return;
-            let newWidth = e.clientX;
+            let newWidth = (currentPanelPosition === 'right') ? (window.innerWidth - e.clientX) : e.clientX;
             if (newWidth < 200) newWidth = 200;
             if (newWidth > 600) newWidth = 600;
             leftPanel.style.width = newWidth + 'px';
@@ -721,6 +722,20 @@ async function loadConfig(defaultModel) {
                         personaSel.selectedIndex = i;
                         break;
                     }
+                }
+            }
+            if (prefs.control_panel_position) {
+                currentPanelPosition = prefs.control_panel_position;
+                const appBody = document.querySelector('.app-body');
+                const leftPanel = document.getElementById('leftPanel');
+                if (currentPanelPosition === 'right') {
+                    appBody.style.flexDirection = 'row-reverse';
+                    leftPanel.style.borderRight = 'none';
+                    leftPanel.style.borderLeft = '1px solid #e0e2ec';
+                } else {
+                    appBody.style.flexDirection = 'row';
+                    leftPanel.style.borderRight = '1px solid #e0e2ec';
+                    leftPanel.style.borderLeft = 'none';
                 }
             }
         }

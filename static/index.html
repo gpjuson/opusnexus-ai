@@ -883,7 +883,7 @@
             <a id="userGuideHelpBtn" href="user_guide.html#dashboard" target="_blank" class="btn-icon" title="View User Guide" style="text-decoration:none;">
                 <span class="material-symbols-outlined">help</span>
             </a>
-            <div class="storage-indicator" id="storageIndicator">
+            <div class="storage-indicator" id="storageIndicator" style="display: none;">
                 <span class="material-symbols-outlined" style="font-size: 16px;">cloud</span>
                 Disk Space: Loading...
             </div>
@@ -1231,7 +1231,48 @@
         </div>
     </div>
 
-    
+    <!-- AI Provider Editor Modal -->
+    <div class="modal-overlay" id="aiProviderEditorModal">
+        <div class="modal" style="width: 500px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="aiProviderModalTitle">Add AI Provider</h3>
+            <input type="hidden" id="editAiProviderId">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Name</label>
+                    <input type="text" id="aiProviderName" class="text-input" placeholder="e.g. My Default Gemini">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Provider Type</label>
+                    <select id="aiProviderType" class="text-input">
+                        <option value="gemini">Gemini</option>
+                        <option value="chatgpt">ChatGPT</option>
+                        <option value="claude">Claude</option>
+                        <option value="copilot">Copilot</option>
+                    </select>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">API Key</label>
+                    <input type="text" id="aiProviderApiKey" class="text-input" placeholder="API Key (optional)">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Organization ID / Extra</label>
+                    <input type="text" id="aiProviderOrgId" class="text-input" placeholder="Org ID (optional)">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Base URL</label>
+                    <input type="text" id="aiProviderBaseUrl" class="text-input" placeholder="Custom Base URL (optional)">
+                </div>
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
+                    <input type="checkbox" id="aiProviderActive" style="accent-color: var(--md-sys-color-primary);"> Make Active Provider
+                </label>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" onclick="document.getElementById('aiProviderEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveAiProvider()">Save</button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="userEditorModal">
         <div class="modal" style="width: 450px;">
             <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="userModalTitle">Add/Edit User</h3>
@@ -1427,6 +1468,12 @@
                         placeholder="e.g. You are a senior java developer..."
                         style="resize: vertical; min-height: 50px; font-family: monospace;"></textarea>
                 </div>
+                <div id="genericProviderContainer" style="display: none; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">AI Provider</label>
+                    <select id="genericProviderId" class="dropdown">
+                        <option value="">-- None --</option>
+                    </select>
+                </div>
                 <label
                     style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
                     <input type="checkbox" id="genericEnabled" checked
@@ -1607,6 +1654,11 @@
             // Hide the AI Notes button when switching modules
             const aiNotesBtn = document.getElementById('aiNotesBtn');
             if (aiNotesBtn) aiNotesBtn.style.display = 'none';
+
+            const storageInd = document.getElementById('storageIndicator');
+            if (storageInd) {
+                storageInd.style.display = (mod === 'explorer') ? 'flex' : 'none';
+            }
 
             if (mod === 'dashboard') {
                 document.getElementById('view-dashboard').classList.add('active');
@@ -3086,6 +3138,7 @@
         let dlpPatternsList = [];
         let rolesList = [];
         let featuresList = [];
+        let aiProvidersList = [];
 
         
         async function loadRolesConfig() {
@@ -3355,7 +3408,8 @@
             formats: { col: '', dir: '' },
             models: { col: '', dir: '' },
             personas: { col: '', dir: '' },
-            dlp_patterns: { col: '', dir: '' }
+            dlp_patterns: { col: '', dir: '' },
+            aiproviders: { col: '', dir: '' }
         };
         
         function renderSortArrow(context, colKey) {
@@ -3407,6 +3461,7 @@
                 ['formats', 'Artefact Types', 'Artefact Types'],
                 ['personas', 'Personas', 'Personas'],
                 ['models', 'AI Models', 'AI Models'],
+                ['aiproviders', 'AI Providers', 'AI Models'],
                 ['dlp_patterns', 'DLP Patterns', 'DLP Patterns'],
                 ['settings', 'Settings', 'Settings'],
                 ['audit', 'Audit Logs', 'Audit Logs']
@@ -3692,6 +3747,7 @@
             if (context === 'settings') { return renderSettings(container); }
             if (context === 'users') { return loadAndRenderUsers(container); }
             if (context === 'roles') { return renderRoles(container); }
+            if (context === 'aiproviders') { return loadAndRenderAiProviders(container); }
 
             container.innerHTML = `<div style="color: #666; font-size: 13px; padding: 16px;">Loading data...</div>`;
 
@@ -3701,8 +3757,12 @@
                     formatsList = await res.json();
                     renderFormatsAdminTable(container);
                 } else if (context === 'models') {
-                    const res = await fetch('/api/models');
-                    modelsList = await res.json();
+                    const [resModels, resProviders] = await Promise.all([
+                        fetch('/api/models'),
+                        fetch('/api/ai_providers')
+                    ]);
+                    modelsList = await resModels.json();
+                    aiProvidersList = await resProviders.json();
                     renderGenericAdminTable(container, 'model', modelsList);
                 } else if (context === 'personas') {
                     const res = await fetch('/api/personas');
@@ -3902,21 +3962,25 @@
                         <tr>
                             <th style="cursor:pointer;" onclick="toggleSort('${contextKey}', 'id')">ID${renderSortArrow(contextKey, 'id')}</th>
                             <th style="cursor:pointer;" onclick="toggleSort('${contextKey}', 'name')">Name${renderSortArrow(contextKey, 'name')}</th>
+                            ${type === 'model' ? `<th style="cursor:pointer;" onclick="toggleSort('${contextKey}', 'provider_name')">Provider${renderSortArrow(contextKey, 'provider_name')}</th>` : ''}
                             <th style="cursor:pointer;" onclick="toggleSort('${contextKey}', 'enabled')">Status${renderSortArrow(contextKey, 'enabled')}</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody id="${bodyId}">
             `;
+            const colSpan = type === 'model' ? 5 : 4;
             if (list.length === 0) {
-                html += `<tr><td colspan="4" style="text-align:center; color:#74777f;">No records found.</td></tr>`;
+                html += `<tr><td colspan="${colSpan}" style="text-align:center; color:#74777f;">No records found.</td></tr>`;
             } else {
                 list.forEach(item => {
                     const statusBadge = item.enabled ? '<span class="badge badge-done">Enabled</span>' : '<span class="badge badge-paused">Disabled</span>';
+                    const providerCol = type === 'model' ? `<td><span class="badge badge-queued">${escapeHtml(item.provider_name || 'Not Set')}</span></td>` : '';
                     html += `
                         <tr>
                             <td>${item.id}</td>
                             <td style="font-weight:bold;">${escapeHtml(item.name)}</td>
+                            ${providerCol}
                             <td>${statusBadge}</td>
                             <td style="white-space: nowrap;">
                                 <button class="btn-sm" style="background:#eef1f6;" onclick="openGenericModal('${type}', ${item.id})">Edit</button>
@@ -3926,6 +3990,146 @@
                 });
             }
             container.innerHTML = html + `</tbody></table>`;
+        }
+
+        // ==========================================
+        // AI Providers CRUD
+        // ==========================================
+        async function loadAndRenderAiProviders(container) {
+            container.innerHTML = `<h3>AI Providers</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading AI Providers...</div>`;
+            try {
+                const res = await fetch('/api/ai_providers');
+                aiProvidersList = await res.json();
+                renderAiProvidersTable(container);
+            } catch (e) {
+                container.innerHTML = `<h3>AI Providers</h3><div class="badge badge-error">Failed to load AI Providers.</div>`;
+            }
+        }
+
+        function renderAiProvidersTable(container) {
+            const context = 'aiproviders';
+            const sort = activeSorts[context];
+            if (sort.col) {
+                aiProvidersList.sort((a, b) => {
+                    let valA = a[sort.col] || '';
+                    let valB = b[sort.col] || '';
+                    if (typeof valA === 'string') {
+                        return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    } else {
+                        return sort.dir === 'asc' ? (valA === valB ? 0 : valA ? 1 : -1) : (valB === valA ? 0 : valB ? 1 : -1);
+                    }
+                });
+            }
+
+            let html = `
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+                    <h3 style="margin: 0;">AI Providers</h3>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="text" id="searchAiProvidersInput" placeholder="Search..." class="text-input" 
+                               style="width: 200px; padding: 6px 12px; font-size: 13px;" 
+                               oninput="filterTableRows('searchAiProvidersInput', 'aiProvidersTableBody')" />
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white;" onclick="openAiProviderModal()">+ Add Provider</button>
+                    </div>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="cursor:pointer;" onclick="toggleSort('${context}', 'name')">Name${renderSortArrow(context, 'name')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${context}', 'provider_type')">Type${renderSortArrow(context, 'provider_type')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${context}', 'is_active')">Active${renderSortArrow(context, 'is_active')}</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="aiProvidersTableBody">
+            `;
+            if (aiProvidersList.length === 0) {
+                html += `<tr><td colspan="4" style="text-align:center; color:#74777f;">No AI Providers found.</td></tr>`;
+            } else {
+                aiProvidersList.forEach(item => {
+                    const badgeType = item.is_active ? 'badge-done' : 'badge-paused';
+                    const activeText = item.is_active ? 'Active' : 'Inactive';
+                    html += `
+                        <tr>
+                            <td><b>${escapeHtml(item.name)}</b></td>
+                            <td><span class="badge badge-queued">${escapeHtml(item.provider_type)}</span></td>
+                            <td><span class="badge ${badgeType}">${activeText}</span></td>
+                            <td>
+                                <button class="btn-sm" style="background:#eef1f6;" onclick="openAiProviderModal(${item.id})">Edit</button>
+                                ${!item.is_active ? `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteAiProvider(${item.id})">Delete</button>` : ''}
+                            </td>
+                        </tr>`;
+                });
+            }
+            container.innerHTML = html + `</tbody></table>`;
+        }
+
+        function openAiProviderModal(id = null) {
+            const modal = document.getElementById('aiProviderEditorModal');
+            document.getElementById('aiProviderModalTitle').innerText = id ? 'Edit AI Provider' : 'Add AI Provider';
+            document.getElementById('editAiProviderId').value = id || "";
+
+            if (id) {
+                const item = aiProvidersList.find(x => x.id === id);
+                document.getElementById('aiProviderName').value = item.name;
+                document.getElementById('aiProviderType').value = item.provider_type;
+                document.getElementById('aiProviderApiKey').value = item.api_key || "";
+                document.getElementById('aiProviderOrgId').value = item.org_id || "";
+                document.getElementById('aiProviderBaseUrl').value = item.base_url || "";
+                document.getElementById('aiProviderActive').checked = item.is_active;
+            } else {
+                document.getElementById('aiProviderName').value = "";
+                document.getElementById('aiProviderType').value = "gemini";
+                document.getElementById('aiProviderApiKey').value = "";
+                document.getElementById('aiProviderOrgId').value = "";
+                document.getElementById('aiProviderBaseUrl').value = "";
+                document.getElementById('aiProviderActive').checked = false;
+            }
+            modal.style.display = 'flex';
+        }
+
+        async function saveAiProvider() {
+            const id = document.getElementById('editAiProviderId').value;
+            const payload = {
+                name: document.getElementById('aiProviderName').value.trim(),
+                provider_type: document.getElementById('aiProviderType').value,
+                api_key: document.getElementById('aiProviderApiKey').value.trim(),
+                org_id: document.getElementById('aiProviderOrgId').value.trim(),
+                base_url: document.getElementById('aiProviderBaseUrl').value.trim(),
+                is_active: document.getElementById('aiProviderActive').checked
+            };
+            if (id) payload.id = parseInt(id);
+
+            if (!payload.name) return alert("Name is required.");
+
+            try {
+                const res = await fetch('/api/ai_providers', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await res.json();
+                if (res.status === 200) {
+                    document.getElementById('aiProviderEditorModal').style.display = 'none';
+                    loadAndRenderAiProviders(document.getElementById('adminContent'));
+                } else {
+                    alert("Error: " + result.error);
+                }
+            } catch (e) { alert("Network error."); }
+        }
+
+        async function deleteAiProvider(id) {
+            if (confirm('Are you sure you want to delete this AI Provider?')) {
+                try {
+                    const res = await fetch(`/api/ai_providers?id=${id}`, { method: 'DELETE' });
+                    if (res.status === 200) {
+                        aiProvidersList = aiProvidersList.filter(x => x.id !== id);
+                        renderAiProvidersTable(document.getElementById('adminContent'));
+                    } else {
+                        const result = await res.json();
+                        alert("Error: " + result.error);
+                    }
+                } catch (e) { alert("Network error."); }
+            }
         }
 
         function openGenericModal(type, id = null) {
@@ -3939,16 +4143,29 @@
             if (type === 'persona') spContainer.style.display = 'flex';
             else spContainer.style.display = 'none';
 
+            // Show/hide and populate the Provider dropdown for models
+            const providerContainer = document.getElementById('genericProviderContainer');
+            if (type === 'model') {
+                providerContainer.style.display = 'flex';
+                const sel = document.getElementById('genericProviderId');
+                sel.innerHTML = '<option value="">-- None --</option>' +
+                    aiProvidersList.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+            } else {
+                providerContainer.style.display = 'none';
+            }
+
             const list = type === 'model' ? modelsList : personasList;
             if (id) {
                 const item = list.find(x => x.id === id);
                 document.getElementById('genericName').value = item.name;
                 document.getElementById('genericEnabled').checked = item.enabled;
                 if (type === 'persona') document.getElementById('genericSystemPrompt').value = item.system_prompt || '';
+                if (type === 'model' && item.provider_id) document.getElementById('genericProviderId').value = item.provider_id;
             } else {
                 document.getElementById('genericName').value = "";
                 document.getElementById('genericEnabled').checked = true;
                 document.getElementById('genericSystemPrompt').value = "";
+                if (type === 'model') document.getElementById('genericProviderId').value = '';
             }
             modal.style.display = 'flex';
         }
@@ -4090,6 +4307,10 @@
             };
             if (type === 'persona') {
                 payload.system_prompt = document.getElementById('genericSystemPrompt').value.trim();
+            }
+            if (type === 'model') {
+                const provVal = document.getElementById('genericProviderId').value;
+                payload.provider_id = provVal ? parseInt(provVal) : null;
             }
             if (id) payload.id = parseInt(id);
 

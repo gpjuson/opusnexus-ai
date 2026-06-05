@@ -88,6 +88,8 @@ class ModelConfig(db.Model):
     name = db.Column(db.String(100), nullable=False)
     enabled = db.Column(db.Boolean, default=True)
     is_default = db.Column(db.Boolean, default=False)
+    provider_id = db.Column(db.Integer, db.ForeignKey('ai_provider.id', ondelete='SET NULL'), nullable=True)
+    provider = db.relationship('AiProvider', backref=db.backref('models', lazy='dynamic'))
 
 class PersonaConfig(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -192,6 +194,12 @@ with app.app_context():
 
     try:
         db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN inactivity_timeout_minutes INTEGER DEFAULT 30"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE model_config ADD COLUMN provider_id INTEGER REFERENCES ai_provider(id)"))
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -1002,8 +1010,8 @@ def manage_ai_providers():
             return jsonify({"error": "Name and Provider Type are required"}), 400
             
         if is_active:
-            # Set all other providers to inactive
-            AiProvider.query.update({AiProvider.is_active: False})
+            # Removed the mutually exclusive active constraint to allow multiple active providers
+            pass
         provider.is_active = is_active
         
         try:
@@ -1041,7 +1049,13 @@ def manage_models():
     if request.method == 'GET':
         models = ModelConfig.query.all()
         return jsonify([
-            {"id": m.id, "name": m.name, "enabled": m.enabled} for m in models
+            {
+                "id": m.id, 
+                "name": m.name, 
+                "enabled": m.enabled,
+                "provider_id": m.provider_id,
+                "provider_name": m.provider.name if m.provider else None
+            } for m in models
         ])
         
     if request.method == 'POST':
@@ -1058,6 +1072,12 @@ def manage_models():
             
         model.name = data.get('name', model.name if model_id else '')
         model.enabled = data.get('enabled', model.enabled if model_id else True)
+        
+        provider_id_val = data.get('provider_id')
+        if provider_id_val:
+            model.provider_id = int(provider_id_val)
+        elif is_create:
+            model.provider_id = None
         
         if not model.name:
             return jsonify({"error": "Name is required"}), 400
@@ -1391,7 +1411,16 @@ def convert_code():
     """
     
     try:
-        active_provider = AiProvider.query.filter_by(is_active=True).first()
+        model_obj = ModelConfig.query.filter_by(name=model_choice).first()
+        if model_obj and model_obj.provider:
+            active_provider = model_obj.provider
+        else:
+            # Fallback to the first active provider if the model has no provider assigned
+            active_provider = AiProvider.query.filter_by(is_active=True).first()
+            
+        if active_provider and not active_provider.is_active:
+            return jsonify({"error": f"The selected AI Provider '{active_provider.name}' is inactive."}), 400
+            
         provider_type = active_provider.provider_type if active_provider else 'gemini'
         api_key = active_provider.api_key if active_provider else ""
         org_id = active_provider.org_id if active_provider else ""

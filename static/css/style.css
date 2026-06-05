@@ -52,7 +52,28 @@ th { background-color: #f3f4f9; font-weight: bold; }
     .nav-rail { width: 100%; height: auto; flex-direction: row; justify-content: space-around; padding: 8px 0; border-right: none; border-bottom: 1px solid var(--md-sys-color-outline); }
     .main-wrapper { flex-direction: column; height: auto; overflow: visible; }
     .splitter { display: none !important; }
-    #inputPane { width: 100% !important; }
+    
+    /* Layouts overrides */
+    #inputPane, #outputPane, #rightPanel { width: 100% !important; max-width: 100% !important; }
+    .paneContainer { flex-direction: column !important; }
+    
+    /* Admin Layout Overrides */
+    .admin-layout { flex-direction: column !important; gap: 16px !important; }
+    .admin-sidebar { width: 100% !important; flex-shrink: 0; border-right: none !important; border-bottom: 1px solid #e0e2ec; padding-bottom: 16px; margin-right: 0 !important; }
+    
+    /* Document Analyst overrides */
+    .app-body { flex-direction: column !important; overflow-y: visible !important; height: auto !important; }
+    .left-panel { width: 100% !important; border-right: none !important; border-bottom: 1px solid var(--md-sys-color-outline); }
+    .right-panel { flex: 1 1 auto !important; width: 100% !important; }
+    #leftPanelResizer { display: none !important; }
+    
+    /* Center Content wrapping */
+    .center-content { width: 100% !important; padding: 16px !important; }
+    .action-header { flex-direction: column !important; align-items: stretch !important; gap: 12px !important; }
+    
+    /* Topnav overrides for mobile */
+    .topnav { flex-direction: column !important; align-items: stretch !important; padding: 12px 16px !important; gap: 12px !important; }
+    .topnav-left, .topnav-right { flex-wrap: wrap !important; justify-content: space-between !important; gap: 12px !important; }
 }
 
 .hidden { display: none !important; }
