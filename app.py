@@ -1010,8 +1010,11 @@ def manage_ai_providers():
             return jsonify({"error": "Name and Provider Type are required"}), 400
             
         if is_active:
-            # Removed the mutually exclusive active constraint to allow multiple active providers
-            pass
+            # Enforce single active provider globally
+            if provider_id:
+                AiProvider.query.filter(AiProvider.id != provider_id).update({'is_active': False})
+            else:
+                AiProvider.query.update({'is_active': False})
         provider.is_active = is_active
         
         try:
@@ -1411,15 +1414,17 @@ def convert_code():
     """
     
     try:
+        # First verify if at least one AI provider is enabled globally
+        any_active = AiProvider.query.filter_by(is_active=True).first()
+        if not any_active:
+            return jsonify({"error": "No AI is currently available/enabled."}), 400
+            
         model_obj = ModelConfig.query.filter_by(name=model_choice).first()
         if model_obj and model_obj.provider:
             active_provider = model_obj.provider
         else:
             # Fallback to the first active provider if the model has no provider assigned
-            active_provider = AiProvider.query.filter_by(is_active=True).first()
-            
-        if active_provider and not active_provider.is_active:
-            return jsonify({"error": f"The selected AI Provider '{active_provider.name}' is inactive."}), 400
+            active_provider = any_active
             
         provider_type = active_provider.provider_type if active_provider else 'gemini'
         api_key = active_provider.api_key if active_provider else ""

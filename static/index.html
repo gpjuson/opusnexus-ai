@@ -721,8 +721,19 @@
                 padding: 4px;
             }
 
+            .topnav {
+                padding: 10px;
+                height: auto;
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+
+            .topnav-right {
+                flex-wrap: wrap;
+            }
+
             .main-wrapper {
-                flex-direction: column;
+                flex-direction: column-reverse;
                 height: auto;
                 overflow: visible;
             }
@@ -747,6 +758,46 @@
                 padding: 16px;
                 height: auto;
                 box-sizing: border-box;
+            }
+
+            /* Fixes for Explorer and Admin */
+            #view-explorer {
+                flex-direction: column !important;
+                overflow-y: auto !important;
+            }
+            #explorerTreePanel {
+                width: 100% !important;
+                max-width: none !important;
+                border-right: none !important;
+                border-bottom: 1px solid #e0e2ec !important;
+                height: auto;
+                max-height: 250px;
+            }
+
+            #view-admin > div {
+                flex-direction: column !important;
+                overflow-y: auto !important;
+            }
+            #adminSidebar {
+                width: 100% !important;
+                flex-direction: row !important;
+                flex-wrap: wrap;
+                border-right: none;
+                border-bottom: 1px solid #e0e2ec;
+                padding-bottom: 12px;
+            }
+            #adminSidebar .nav-item {
+                flex: 1 1 auto;
+                text-align: center;
+                justify-content: center;
+            }
+
+            /* Make sure table containers can scroll horizontally on mobile */
+            #explorerTable, .module-view table {
+                min-width: 500px; /* Force minimum width to trigger scroll instead of squishing */
+            }
+            #explorerTableContainer, #adminContentArea {
+                overflow-x: auto !important;
             }
 
             .action-header {
@@ -1117,7 +1168,7 @@
                     </div>
 
                     <!-- File Table -->
-                    <div style="flex:1; overflow-y:auto; padding:16px;">
+                    <div id="explorerTableContainer" style="flex:1; overflow-y:auto; overflow-x:auto; padding:16px;">
                         <table id="explorerTable" style="width:100%;">
                             <thead>
                                 <tr>
@@ -4391,42 +4442,7 @@
                             <input type="number" id="settingMaxAttempts" class="text-input" value="${data.max_failed_login_attempts || 3}">
                         </div>
                     </div>
-                    <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; border: 1px solid #e0e2ec; margin-bottom: 16px; max-width: 600px;">
-                        <h4 style="margin: 0 0 12px 0; font-size:14px;">AI Connection Settings</h4>
-                        
-                        <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px;">
-                            <label style="font-size: 12px; font-weight: bold;">Active AI Provider</label>
-                            <select id="settingActiveAiProvider" class="dropdown">
-                                <option value="gemini" ${data.active_ai_provider === 'gemini' ? 'selected' : ''}>Google Gemini (Vertex AI / AI Studio)</option>
-                                <option value="chatgpt" ${data.active_ai_provider === 'chatgpt' ? 'selected' : ''}>OpenAI ChatGPT</option>
-                                <option value="claude" ${data.active_ai_provider === 'claude' ? 'selected' : ''}>Anthropic Claude</option>
-                                <option value="copilot" ${data.active_ai_provider === 'copilot' ? 'selected' : ''}>GitHub / M365 Copilot (Custom)</option>
-                            </select>
-                        </div>
 
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                            <div style="display: flex; flex-direction: column; gap: 4px;">
-                                <label style="font-size: 12px; font-weight: bold;">Gemini API Key</label>
-                                <input type="password" id="settingGeminiKey" class="text-input" value="${escapeHtml(data.gemini_api_key || '')}" placeholder="Optional for Vertex, Required for AI Studio">
-                            </div>
-                            <div style="display: flex; flex-direction: column; gap: 4px;">
-                                <label style="font-size: 12px; font-weight: bold;">Copilot API Key</label>
-                                <input type="password" id="settingCopilotKey" class="text-input" value="${escapeHtml(data.copilot_api_key || '')}">
-                            </div>
-                            <div style="display: flex; flex-direction: column; gap: 4px;">
-                                <label style="font-size: 12px; font-weight: bold;">ChatGPT API Key</label>
-                                <input type="password" id="settingChatgptKey" class="text-input" value="${escapeHtml(data.chatgpt_api_key || '')}">
-                            </div>
-                            <div style="display: flex; flex-direction: column; gap: 4px;">
-                                <label style="font-size: 12px; font-weight: bold;">ChatGPT Organization ID</label>
-                                <input type="text" id="settingChatgptOrg" class="text-input" value="${escapeHtml(data.chatgpt_org_id || '')}" placeholder="Optional">
-                            </div>
-                            <div style="display: flex; flex-direction: column; gap: 4px; grid-column: span 2;">
-                                <label style="font-size: 12px; font-weight: bold;">Claude API Key</label>
-                                <input type="password" id="settingClaudeKey" class="text-input" value="${escapeHtml(data.claude_api_key || '')}">
-                            </div>
-                        </div>
-                    </div>
                     <button class="btn-primary" style="width: auto; max-width: 160px; flex: none;" onclick="saveSettings()">Save Settings</button>
                 `;
             } catch(e) {
@@ -4439,12 +4455,6 @@
             const diskLimit = document.getElementById('diskLimitSetting').value;
             const threads = document.getElementById('threadSetting').value;
             const attempts = document.getElementById('settingMaxAttempts').value;
-            const geminiKey = document.getElementById('settingGeminiKey') ? document.getElementById('settingGeminiKey').value : '';
-            const copilotKey = document.getElementById('settingCopilotKey') ? document.getElementById('settingCopilotKey').value : '';
-            const chatgptKey = document.getElementById('settingChatgptKey') ? document.getElementById('settingChatgptKey').value : '';
-            const chatgptOrg = document.getElementById('settingChatgptOrg') ? document.getElementById('settingChatgptOrg').value : '';
-            const claudeKey = document.getElementById('settingClaudeKey') ? document.getElementById('settingClaudeKey').value : '';
-            const activeAiProvider = document.getElementById('settingActiveAiProvider') ? document.getElementById('settingActiveAiProvider').value : 'gemini';
 
             try {
                 const res = await fetch('/api/settings', {
@@ -4454,13 +4464,7 @@
                         password_expiration_months: months,
                         disk_storage_limit_gb: diskLimit,
                         bulk_threads: threads,
-                        max_failed_login_attempts: attempts,
-                        gemini_api_key: geminiKey,
-                        copilot_api_key: copilotKey,
-                        chatgpt_api_key: chatgptKey,
-                        chatgpt_org_id: chatgptOrg,
-                        claude_api_key: claudeKey,
-                        active_ai_provider: activeAiProvider
+                        max_failed_login_attempts: attempts
                     })
                 });
                 if (res.status === 200) {

@@ -379,6 +379,45 @@
         .empty-state {
             text-align: center; color: var(--outline); padding: 24px; font-size: 13px;
         }
+
+        /* Mobile Responsiveness */
+        @media screen and (max-width: 900px) {
+            .app-body {
+                flex-direction: column !important;
+                height: auto;
+                overflow-y: auto;
+            }
+            .left-panel {
+                width: 100% !important;
+                height: auto;
+                border-right: none !important;
+                border-bottom: 1px solid #e0e2ec !important;
+                flex: none;
+            }
+            #leftPanelResizer {
+                display: none !important;
+            }
+            .right-panel {
+                width: 100% !important;
+                height: auto;
+                flex: none;
+                overflow: visible;
+            }
+            .topnav {
+                padding: 10px;
+                height: auto;
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+            .preview-pane, .chat-pane {
+                height: 400px;
+                min-height: 400px;
+            }
+            .right-inner {
+                flex-direction: column;
+                height: auto;
+            }
+        }
     </style>
 </head>
 <body>
