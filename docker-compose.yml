@@ -14,3 +14,4 @@ services:
       - ./sources:/app/sources
       # Optional: Mount your source code for hot-reloading (if you change CMD to use flask run)
       # - .:/app
+      - ~/.config/gcloud:/root/.config/gcloud
