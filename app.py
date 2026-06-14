@@ -9,6 +9,13 @@ import google.cloud.dlp_v2
 from werkzeug.utils import safe_join
 from datetime import datetime, timedelta
 import re
+import json
+import uuid
+import glob
+import smtplib
+from email.message import EmailMessage
+from itsdangerous import URLSafeTimedSerializer
+from itsdangerous.exc import BadSignature, SignatureExpired
 
 app = Flask(__name__, static_folder='static', static_url_path='')
 app.secret_key = os.environ.get('SECRET_KEY', 'super_secret_key_change_in_prod')
@@ -47,6 +54,7 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_login_at = db.Column(db.DateTime, nullable=True)
     password_changed_at = db.Column(db.DateTime, default=datetime.utcnow)
+    failed_login_attempts = db.Column(db.Integer, default=0)
     roles = db.relationship('Role', secondary='user_roles', backref=db.backref('users', lazy='dynamic'))
 
 class UserRoles(db.Model):
@@ -59,6 +67,7 @@ class GlobalSettings(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     password_expiration_months = db.Column(db.Integer, default=6)
     inactivity_timeout_minutes = db.Column(db.Integer, default=30)
+    max_failed_login_attempts = db.Column(db.Integer, default=5)
     # The following fields are deprecated in favor of AiProvider model
     gemini_api_key = db.Column(db.String(255), nullable=True)
     copilot_api_key = db.Column(db.String(255), nullable=True)
@@ -123,8 +132,18 @@ class UserPrompt(db.Model):
     description = db.Column(db.String(255), nullable=False)
     config_json = db.Column(db.Text, nullable=False) 
 
+
+
 with app.app_context():
     db.create_all()
+    
+    # Clean up removed features
+    try:
+        db.session.execute(db.text("DROP TABLE IF EXISTS saved_profile"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
     
     # Alter table if needed to add columns safely (handling existing databases)
     try:
@@ -141,6 +160,18 @@ with app.app_context():
     try:
         db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN default_model VARCHAR(100)"))
         db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN default_persona VARCHAR(100)"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN failed_login_attempts INTEGER DEFAULT 0"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN max_failed_login_attempts INTEGER DEFAULT 5"))
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -470,39 +501,49 @@ def login():
     username = data.get('username')
     password = data.get('password')
     user = User.query.filter_by(username=username).first()
-    if user and check_password_hash(user.password_hash, password):
-        settings = GlobalSettings.query.first()
-        exp_months = settings.password_expiration_months if settings else 6
-        if user.password_changed_at:
-            exp_date = user.password_changed_at + timedelta(days=exp_months * 30)
-            if datetime.utcnow() > exp_date:
-                log_audit(username, "Login Failed", "Password expired")
-                return jsonify({"error": "Password expired. Please contact an administrator."}), 403
-
-        user.last_login_at = datetime.utcnow()
-        db.session.commit()
-
-        session['username'] = username
-        session['fullname'] = user.fullname or ''
-        session['control_panel_position'] = user.control_panel_position or 'right'
-        session['roles'] = [role.name for role in user.roles]
-        features = set()
-        for role in user.roles:
-            for feature in role.features:
-                features.add(feature.name)
-        session['features'] = list(features)
-
-        log_audit(username, "Login Successful")
-        return jsonify({
-            "status": "success", 
-            "roles": session['roles'], 
-            "features": session['features'],
-            "fullname": session['fullname'],
-            "control_panel_position": session['control_panel_position']
-        })
-    
     if user:
-        log_audit(username, "Login Failed", "Invalid password")
+        settings = GlobalSettings.query.first()
+        max_attempts = settings.max_failed_login_attempts if settings and settings.max_failed_login_attempts else 5
+        
+        if user.failed_login_attempts >= max_attempts:
+            log_audit(username, "Login Blocked", f"Account locked due to {user.failed_login_attempts} failed login attempts")
+            return jsonify({"error": f"Account locked. Maximum failed login attempts ({max_attempts}) exceeded. Please contact an administrator."}), 403
+
+        if check_password_hash(user.password_hash, password):
+            exp_months = settings.password_expiration_months if settings else 6
+            if user.password_changed_at:
+                exp_date = user.password_changed_at + timedelta(days=exp_months * 30)
+                if datetime.utcnow() > exp_date:
+                    log_audit(username, "Login Failed", "Password expired")
+                    return jsonify({"error": "Password expired. Please contact an administrator."}), 403
+
+            user.last_login_at = datetime.utcnow()
+            user.failed_login_attempts = 0
+            db.session.commit()
+
+            session['username'] = username
+            session['fullname'] = user.fullname or ''
+            session['control_panel_position'] = user.control_panel_position or 'right'
+            session['roles'] = [role.name for role in user.roles]
+            features = set()
+            for role in user.roles:
+                for feature in role.features:
+                    features.add(feature.name)
+            session['features'] = list(features)
+
+            log_audit(username, "Login Successful")
+            return jsonify({
+                "status": "success", 
+                "roles": session['roles'], 
+                "features": session['features'],
+                "fullname": session['fullname'],
+                "control_panel_position": session['control_panel_position']
+            })
+        
+        user.failed_login_attempts += 1
+        db.session.commit()
+        log_audit(username, "Login Failed", f"Invalid password (Attempt {user.failed_login_attempts}/{max_attempts})")
+        
     return jsonify({"error": "Invalid credentials"}), 401
 
 @app.route('/api/logout', methods=['POST'])
@@ -555,6 +596,7 @@ def manage_users():
             "created_at": u.created_at.isoformat() if u.created_at else None,
             "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
             "password_changed_at": u.password_changed_at.isoformat() if u.password_changed_at else None,
+            "failed_login_attempts": u.failed_login_attempts,
             "roles": [r.id for r in u.roles]
         } for u in users])
 
@@ -650,6 +692,27 @@ def manage_users():
             db.session.rollback()
             return jsonify({"error": str(e)}), 500
 
+@app.route('/api/users/reset-failed-logins', methods=['POST'])
+def reset_failed_logins():
+    is_admin = 'User Management' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
+    if not is_admin: return jsonify({"error": "Unauthorized"}), 403
+    
+    data = request.json
+    user_id = data.get('id')
+    if not user_id: return jsonify({"error": "User ID is required"}), 400
+    
+    user = User.query.get(user_id)
+    if not user: return jsonify({"error": "User not found"}), 404
+    
+    user.failed_login_attempts = 0
+    try:
+        db.session.commit()
+        log_audit(session.get('username'), "Reset Failed Logins", f"Reset failed logins for {user.username}")
+        return jsonify({"status": "success"})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 500
+
 @app.route('/api/forgot-password', methods=['POST'])
 def forgot_password():
     data = request.json or {}
@@ -660,25 +723,87 @@ def forgot_password():
     # Secure lookup: standard response to prevent user enumeration
     user = User.query.filter_by(email=email).first()
     if user:
-        # Generate mock password reset link
-        reset_token = "mock_token_" + re.sub(r'[^a-zA-Z0-9]', '', user.username)
-        reset_link = f"http://{request.host}/login.html?reset={reset_token}"
+        # Generate real password reset link with a secure token
+        serializer = URLSafeTimedSerializer(app.secret_key)
+        reset_token = serializer.dumps(user.email, salt='password-reset-salt')
+        reset_link = f"http://{request.host}/reset-password.html?token={reset_token}"
         
-        # Log to stdout console
-        print(f"\n==================================================")
-        print(f"[MOCK EMAIL SERVICE] Password reset requested for {user.username}")
-        print(f"To: {email}")
-        print(f"Link: {reset_link}")
-        print(f"==================================================\n")
+        # Send actual email
+        smtp_server = os.environ.get('SMTP_SERVER')
+        smtp_port = os.environ.get('SMTP_PORT', '587')
+        smtp_username = os.environ.get('SMTP_USERNAME')
+        smtp_password = os.environ.get('SMTP_PASSWORD')
+        mail_sender = os.environ.get('MAIL_DEFAULT_SENDER', 'noreply@opusnexus.ai')
+
+        if smtp_server and smtp_username and smtp_password:
+            try:
+                msg = EmailMessage()
+                msg['Subject'] = 'Password Reset Request'
+                msg['From'] = mail_sender
+                msg['To'] = email
+                msg.set_content(f"You requested a password reset. Click the link below to set a new password:\n\n{reset_link}\n\nIf you did not request this, please ignore this email.")
+
+                with smtplib.SMTP(smtp_server, int(smtp_port)) as server:
+                    server.starttls()
+                    server.login(smtp_username, smtp_password)
+                    server.send_message(msg)
+                print(f"[EMAIL SERVICE] Sent password reset email to {email}")
+            except Exception as e:
+                print(f"[EMAIL SERVICE] Failed to send email to {email}: {e}")
+        else:
+            # Fallback to console logging if SMTP is not configured
+            print(f"\n==================================================")
+            print(f"[MOCK EMAIL SERVICE] Password reset requested for {user.username}")
+            print(f"To: {email}")
+            print(f"Link: {reset_link}")
+            print(f"==================================================\n")
         
         # Log to Audit Log
-        log_audit(user.username, "Password Reset Requested", f"Reset link sent to {email}")
+        log_audit(user.username, "Password Reset Requested", f"Reset link generated for {email}")
     else:
         print(f"\n==================================================")
         print(f"[MOCK EMAIL SERVICE] Password reset requested for unregistered email: {email}")
         print(f"==================================================\n")
         
     return jsonify({"status": "success", "message": "If your email is registered in our system, a password reset link has been sent."})
+
+@app.route('/api/reset-password', methods=['POST'])
+def reset_password():
+    data = request.json or {}
+    token = data.get('token')
+    new_password = data.get('new_password')
+    
+    if not token or not new_password:
+        return jsonify({"error": "Token and new password are required."}), 400
+        
+    serializer = URLSafeTimedSerializer(app.secret_key)
+    try:
+        # Token valid for 1 hour (3600 seconds)
+        email = serializer.loads(token, salt='password-reset-salt', max_age=3600)
+    except SignatureExpired:
+        return jsonify({"error": "The password reset link has expired."}), 400
+    except BadSignature:
+        return jsonify({"error": "Invalid password reset link."}), 400
+        
+    user = User.query.filter_by(email=email).first()
+    if not user:
+        return jsonify({"error": "User not found."}), 404
+        
+    is_valid, msg = check_password_complexity(new_password)
+    if not is_valid:
+        return jsonify({"error": msg}), 400
+        
+    from werkzeug.security import generate_password_hash
+    user.password_hash = generate_password_hash(new_password)
+    user.password_changed_at = datetime.utcnow()
+    
+    try:
+        db.session.commit()
+        log_audit(user.username, "Password Reset Successful", "User successfully reset their password via email link.")
+        return jsonify({"status": "success", "message": "Password has been successfully reset."})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 500
 
 @app.route('/api/user/preferences', methods=['GET', 'POST'])
 def user_preferences():
@@ -817,7 +942,8 @@ def manage_settings():
     if request.method == 'GET':
         return jsonify({
             "password_expiration_months": settings.password_expiration_months,
-            "inactivity_timeout_minutes": settings.inactivity_timeout_minutes
+            "inactivity_timeout_minutes": settings.inactivity_timeout_minutes,
+            "max_failed_login_attempts": settings.max_failed_login_attempts
         })
     
     if request.method == 'POST':
@@ -826,6 +952,8 @@ def manage_settings():
             settings.password_expiration_months = int(data.get('password_expiration_months', 6))
         if 'inactivity_timeout_minutes' in data:
             settings.inactivity_timeout_minutes = int(data.get('inactivity_timeout_minutes', 30))
+        if 'max_failed_login_attempts' in data:
+            settings.max_failed_login_attempts = int(data.get('max_failed_login_attempts', 5))
         
         try:
             db.session.commit()
@@ -871,6 +999,9 @@ def get_config():
         models = ModelConfig.query.all()
         personas = PersonaConfig.query.all()
         
+        active_provider = AiProvider.query.filter_by(is_active=True).first()
+        active_provider_id = active_provider.id if active_provider else None
+
         return jsonify({
             "formats": [
                 {
@@ -887,7 +1018,9 @@ def get_config():
                 } for f in formats
             ],
             "models": [
-                {"id": m.id, "name": m.name, "enabled": m.enabled} for m in models
+                {"id": m.id, "name": m.name, "enabled": m.enabled} 
+                for m in models 
+                if active_provider_id is None or m.provider_id == active_provider_id
             ],
             "personas": [
                 {"id": p.id, "name": p.name, "enabled": p.enabled} for p in personas
@@ -895,6 +1028,8 @@ def get_config():
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
 
 # --- FORMATS CRUD ENDPOINTS ---
 @app.route('/api/formats', methods=['GET', 'POST', 'DELETE'])
@@ -1395,6 +1530,16 @@ def convert_code():
     Apply these extra instructions: {instructions}
     """
 
+    chat_history = data.get('chat_history', [])
+    if chat_history and isinstance(chat_history, list):
+        prompt += "\nPREVIOUS CHAT CONTEXT:\n"
+        for msg in chat_history:
+            role = msg.get('role', 'user').upper()
+            content = msg.get('content', '')
+            if role != 'SYSTEM':
+                prompt += f"{role}: {content}\n"
+        prompt += "\nPlease respect the context and instructions from the chat history above.\n"
+
     if template_content:
         prompt += f"\nOUTPUT TEMPLATE:\nYou must format your converted output to strictly match this template's design, style, structure, or content requirements:\n{template_content}\n"
 
@@ -1414,17 +1559,10 @@ def convert_code():
     """
     
     try:
-        # First verify if at least one AI provider is enabled globally
-        any_active = AiProvider.query.filter_by(is_active=True).first()
-        if not any_active:
+        # Enforce using the active AI Provider for conversion
+        active_provider = AiProvider.query.filter_by(is_active=True).first()
+        if not active_provider:
             return jsonify({"error": "No AI is currently available/enabled."}), 400
-            
-        model_obj = ModelConfig.query.filter_by(name=model_choice).first()
-        if model_obj and model_obj.provider:
-            active_provider = model_obj.provider
-        else:
-            # Fallback to the first active provider if the model has no provider assigned
-            active_provider = any_active
             
         provider_type = active_provider.provider_type if active_provider else 'gemini'
         api_key = active_provider.api_key if active_provider else ""

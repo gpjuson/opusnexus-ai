@@ -1,0 +1,16 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      # Add any API keys or other environment variables your app needs below:
+      # - GEMINI_API_KEY=your_api_key_here
+    volumes:
+      - ./instance:/app/instance
+      - ./sources:/app/sources
+      # Optional: Mount your source code for hot-reloading (if you change CMD to use flask run)
+      # - .:/app

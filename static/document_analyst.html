@@ -118,8 +118,8 @@
         }
         .left-panel-header .material-symbols-outlined { color: var(--primary); font-size: 20px; }
         .left-panel-body {
-            flex: 1; overflow-y: auto; padding: 16px 20px;
-            display: flex; flex-direction: column; gap: 16px;
+            flex: 1; overflow: hidden; padding: 16px 20px;
+            display: flex; flex-direction: column;
         }
 
         /* Right panel */
@@ -144,8 +144,7 @@
         /* ── FORM ELEMENTS ── */
         .config-group { display: flex; flex-direction: column; gap: 6px; }
         .config-group label {
-            font-size: 12px; font-weight: 700; color: #1a1c1e; text-transform: uppercase;
-            letter-spacing: 0.4px;
+            font-size: 12px; font-weight: 700; color: #1a1c1e;
         }
         .dropdown, .text-input {
             padding: 9px 12px; border: 1px solid #c4c6cf; border-radius: 8px;
@@ -460,11 +459,24 @@
             <span class="material-symbols-outlined">tune</span>
             Control Panel
         </div>
-        <div class="left-panel-body" id="leftPanelBody">
+        <div class="left-panel-body" id="leftPanelBody" style="padding-bottom: 0;">
 
-            <!-- Sources (first) -->
+            <div style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 16px;">
+            <!-- AI Model -->
             <div class="config-group">
-                <label>Sources</label>
+                <label>AI Model</label>
+                <select class="dropdown" id="modelSelect" aria-label="Select AI Model"></select>
+            </div>
+
+            <!-- Target Output Format -->
+            <div class="config-group">
+                <label>Target Output Format</label>
+                <select class="dropdown" id="targetDocSelect" aria-label="Select Target Document"></select>
+            </div>
+
+            <!-- References -->
+            <div class="config-group">
+                <label>References</label>
                 <div class="upload-zone" id="uploadZone"
                     onclick="document.getElementById('sourceFileInput').click()"
                     ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)"
@@ -483,54 +495,17 @@
                 <div class="file-chips" id="fileChips"></div>
             </div>
 
-            <!-- Target Output Format -->
-            <div class="config-group">
-                <label>Target Output Format</label>
-                <select class="dropdown" id="targetDocSelect" aria-label="Select Target Document"></select>
-            </div>
-
-            <!-- Persona -->
-            <div class="config-group">
-                <label>Persona</label>
-                <select class="dropdown" id="personaSelect" aria-label="Select Persona"></select>
-            </div>
-
-            <!-- AI Model -->
-            <div class="config-group">
-                <label>AI Model</label>
-                <select class="dropdown" id="modelSelect" aria-label="Select AI Model"></select>
-            </div>
-
             <div class="generate-bar" style="border-top: none; padding: 12px 0 0 0; background: transparent;">
                 <button class="btn-primary" id="generateBtn" onclick="generateDocument()" style="width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px;">
                     <span class="material-symbols-outlined">auto_awesome</span>
                     Generate Document
                 </button>
             </div>
+            
+            </div> <!-- End scrolling container -->
 
-            <!-- Settings Profiles Listbox -->
-            <hr style="width: 100%; border: 0.5px solid #e0e2ec; margin: 16px 0;">
-            <h4 style="margin:0; font-size: 14px; margin-bottom: 8px;">Settings Profiles</h4>
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-                <div style="position: relative;">
-                    <span class="material-symbols-outlined" style="position:absolute; left:7px; top:50%; transform:translateY(-50%); font-size:15px; color:#aaa; pointer-events:none;">search</span>
-                    <input type="text" id="daProfileSearch" class="text-input"
-                        style="padding: 5px 8px 5px 28px; font-size: 12px; width: 100%; box-sizing: border-box;"
-                        placeholder="Search profiles..."
-                        oninput="renderDaProfileList()"
-                    >
-                </div>
-                <div id="daProfileListbox"
-                    style="border: 1px solid #dde1ea; border-radius: 8px; background: #f8f9fc; overflow-y: auto; max-height: 160px; min-height: 60px;"
-                >
-                    <!-- populated by JS -->
-                </div>
-                <div style="display: flex; gap: 4px;">
-                    <button class="btn-secondary btn-sm" style="flex:1; padding: 5px 6px; font-size:11px; gap:4px;" onclick="daProfileSave()" title="Save current settings">
-                        <span class="material-symbols-outlined" style="font-size:13px;">save</span> Save
-                    </button>
-                </div>
-            </div>
+            <div style="flex-shrink: 0; padding-bottom: 16px; display: flex; flex-direction: column;">
+            </div> <!-- End fixed bottom container -->
 
         </div><!-- /left-panel-body -->
     </aside>
@@ -549,6 +524,9 @@
                     <div class="pane-card-header">
                         <span>Document Preview</span>
                         <div style="display:flex; gap:4px; align-items:center;">
+                            <button class="btn-icon" id="copyBtn" onclick="copyPreviewToClipboard()" title="Copy to Clipboard">
+                                <span class="material-symbols-outlined">content_copy</span>
+                            </button>
                             <button class="btn-icon" id="saveServerBtn" onclick="saveToServer()" title="Save to server" style="color:var(--primary);">
                                 <span class="material-symbols-outlined">save</span>
                             </button>
@@ -614,25 +592,30 @@
                 <span class="fmt-label">TXT</span>
                 <span class="fmt-badge">Plain Text</span>
             </div>
-            <div class="fmt-card" onclick="downloadAs('csv')" id="dlCsv">
-                <span class="fmt-icon">📊</span>
-                <span class="fmt-label">CSV</span>
-                <span class="fmt-badge">Spreadsheet</span>
+            <div class="fmt-card" onclick="downloadAs('rtf')" id="dlRtf">
+                <span class="fmt-icon">📝</span>
+                <span class="fmt-label">RTF</span>
+                <span class="fmt-badge">Rich Text</span>
             </div>
-            <div class="fmt-card coming-soon" id="dlDocx" title="Coming soon">
+            <div class="fmt-card" onclick="downloadAs('gdoc')" id="dlGdoc">
+                <span class="fmt-icon">📘</span>
+                <span class="fmt-label">Google Docs</span>
+                <span class="fmt-badge">Online</span>
+            </div>
+            <div class="fmt-card" onclick="downloadAs('docx')" id="dlDocx">
                 <span class="fmt-icon">📝</span>
                 <span class="fmt-label">DOCX</span>
-                <span class="fmt-badge coming-soon">Coming Soon</span>
+                <span class="fmt-badge">MS Word</span>
             </div>
-            <div class="fmt-card coming-soon" id="dlXlsx" title="Coming soon">
-                <span class="fmt-icon">📈</span>
-                <span class="fmt-label">XLSX</span>
-                <span class="fmt-badge coming-soon">Coming Soon</span>
-            </div>
-            <div class="fmt-card coming-soon" id="dlPdf" title="Coming soon">
+            <div class="fmt-card" onclick="downloadAs('pdf')" id="dlPdf">
                 <span class="fmt-icon">🔴</span>
                 <span class="fmt-label">PDF</span>
-                <span class="fmt-badge coming-soon">Coming Soon</span>
+                <span class="fmt-badge">Document</span>
+            </div>
+            <div class="fmt-card" onclick="downloadAs('html')" id="dlHtml">
+                <span class="fmt-icon">🌐</span>
+                <span class="fmt-label">HTML</span>
+                <span class="fmt-badge">Web Page</span>
             </div>
         </div>
         <div style="display:flex; justify-content:flex-end;">
@@ -677,8 +660,7 @@ async function init() {
             }
         }
 
-        await loadConfig(authData.default_model || '');
-        renderDaProfileList();
+        await loadConfig();
         setupResizer();
     } catch (e) {
         console.error('Init error:', e);
@@ -725,7 +707,7 @@ function setupResizer() {
     }
 }
 
-async function loadConfig(defaultModel) {
+async function loadConfig() {
     try {
         const res = await fetch('/api/config');
         const data = await res.json();
@@ -733,84 +715,28 @@ async function loadConfig(defaultModel) {
         appConfig.models = data.models || [];
         appConfig.personas = data.personas || [];
 
-        populatePersonas();
-        populateModels(defaultModel);
+        populateModels();
         populateTargetDocs();
     } catch (e) {
         console.error('Config load error:', e);
     }
-
-    // Also try loading user preferences for default model
-    try {
-        const prefRes = await fetch('/api/user/preferences');
-        if (prefRes.ok) {
-            const prefs = await prefRes.json();
-            if (prefs.default_model) {
-                const modelSel = document.getElementById('modelSelect');
-                for (let i = 0; i < modelSel.options.length; i++) {
-                    if (modelSel.options[i].value === prefs.default_model) {
-                        modelSel.selectedIndex = i;
-                        break;
-                    }
-                }
-            }
-            if (prefs.default_persona) {
-                const personaSel = document.getElementById('personaSelect');
-                for (let i = 0; i < personaSel.options.length; i++) {
-                    if (personaSel.options[i].value === prefs.default_persona) {
-                        personaSel.selectedIndex = i;
-                        break;
-                    }
-                }
-            }
-            if (prefs.control_panel_position) {
-                currentPanelPosition = prefs.control_panel_position;
-                const appBody = document.querySelector('.app-body');
-                const leftPanel = document.getElementById('leftPanel');
-                if (currentPanelPosition === 'right') {
-                    appBody.style.flexDirection = 'row-reverse';
-                    leftPanel.style.borderRight = 'none';
-                    leftPanel.style.borderLeft = '1px solid #e0e2ec';
-                } else {
-                    appBody.style.flexDirection = 'row';
-                    leftPanel.style.borderRight = '1px solid #e0e2ec';
-                    leftPanel.style.borderLeft = 'none';
-                }
-            }
-        }
-    } catch (e) {}
 }
 
 function isEnabled(x) {
     return x && (x.enabled === true || String(x.enabled) === 'true' || x.enabled === 1 || String(x.enabled) === '1');
 }
 
-function populatePersonas() {
-    const sel = document.getElementById('personaSelect');
-    const personas = appConfig.personas.filter(isEnabled);
-    sel.innerHTML = personas.map(p => `<option value="${escHtml(p.name)}">${escHtml(p.name)}</option>`).join('');
-    // Default to Analyst
-    for (let i = 0; i < sel.options.length; i++) {
-        if (sel.options[i].value.toLowerCase().includes('analyst')) { sel.selectedIndex = i; break; }
-    }
-}
-
-function populateModels(defaultModel) {
+function populateModels() {
     const sel = document.getElementById('modelSelect');
     const models = appConfig.models.filter(isEnabled);
     sel.innerHTML = models.map(m => `<option value="${escHtml(m.name)}">${escHtml(m.name)}</option>`).join('');
-    if (defaultModel) {
-        for (let i = 0; i < sel.options.length; i++) {
-            if (sel.options[i].value === defaultModel) { sel.selectedIndex = i; break; }
-        }
-    }
 }
 
 function populateTargetDocs() {
     const sel = document.getElementById('targetDocSelect');
     // Show all enabled formats that can be used as a target
     const targets = appConfig.formats.filter(f =>
-        isEnabled(f) && (f.usage === 'target' || f.usage === 'both')
+        isEnabled(f) && (f.usage === 'target' || f.usage === 'both') && (f.type === 'doc' || f.type === 'both')
     );
     sel.innerHTML = '<option value="">-- Select Target Document --</option>' +
         targets.map(f => `<option value="${escHtml(f.name)}">${escHtml(f.name)}</option>`).join('');
@@ -905,144 +831,6 @@ function removeSource(id) {
     if (chipEl) chipEl.remove();
 }
 
-// ── SETTINGS PROFILES (listbox) ──
-let daSelectedProfileId = null;
-
-function daGetProfiles() {
-    try { return JSON.parse(localStorage.getItem(LS_PROFILES_KEY)) || []; } catch { return []; }
-}
-function daSaveProfiles(profiles) { localStorage.setItem(LS_PROFILES_KEY, JSON.stringify(profiles)); }
-
-function renderDaProfileList() {
-    const box = document.getElementById('daProfileListbox');
-    if (!box) return;
-    const query = (document.getElementById('daProfileSearch')?.value || '').toLowerCase();
-    const profiles = daGetProfiles().filter(p => p.name.toLowerCase().includes(query));
-
-    if (profiles.length === 0) {
-        box.innerHTML = `<div style="padding:12px; text-align:center; color:#aaa; font-size:12px;">No profiles saved yet.</div>`;
-        daSelectedProfileId = null;
-        return;
-    }
-
-    box.innerHTML = profiles.map(p => {
-        const isSelected = p.id === daSelectedProfileId;
-        const selBg = isSelected ? 'var(--primary, #4f6af5)' : 'transparent';
-        const selColor = isSelected ? 'white' : '#1a1b1f';
-        const btnColor = isSelected ? 'rgba(255,255,255,0.85)' : '#555';
-        return `<div style="
-            display:flex; align-items:center;
-            padding: 6px 8px; cursor: pointer; font-size: 12px; border-bottom: 1px solid #eef0f5;
-            background: ${selBg}; color: ${selColor};
-            user-select: none; transition: background 0.12s;
-        ">
-            <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
-                onclick="daProfileSelect(${p.id})"
-                onmouseover="if(${p.id} !== daSelectedProfileId) this.parentElement.style.background='#eef1f6'"
-                onmouseout="if(${p.id} !== daSelectedProfileId) this.parentElement.style.background='transparent'"
-            >${escHtml(p.name)}</span>
-            <span class="material-symbols-outlined" title="Rename"
-                style="font-size:14px; padding:2px 4px; cursor:pointer; color:${btnColor}; flex-shrink:0;"
-                onclick="event.stopPropagation(); daProfileRenameById(${p.id})">edit</span>
-            <span class="material-symbols-outlined" title="Delete"
-                style="font-size:14px; padding:2px 4px; cursor:pointer; color:${isSelected ? 'rgba(255,180,180,0.9)' : '#ba1a1a'}; flex-shrink:0;"
-                onclick="event.stopPropagation(); daProfileDeleteById(${p.id})">delete</span>
-        </div>`;
-    }).join('');
-}
-
-function daProfileSelect(id) {
-    daSelectedProfileId = id;
-    const p = daGetProfiles().find(x => x.id === id);
-    if (!p) return;
-    if (p.persona) { const sel = document.getElementById('personaSelect'); if (sel) { for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.persona) { sel.selectedIndex = i; break; } } } }
-    if (p.model)   { const sel = document.getElementById('modelSelect');   if (sel) { for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.model)   { sel.selectedIndex = i; break; } } } }
-    if (p.targetDoc) { const sel = document.getElementById('targetDocSelect'); if (sel) { for (let i = 0; i < sel.options.length; i++) { if (sel.options[i].value === p.targetDoc) { sel.selectedIndex = i; break; } } } }
-    renderDaProfileList();
-}
-
-function daProfileSave() {
-    // If a profile is currently selected, update it in-place
-    if (daSelectedProfileId !== null) {
-        const profiles = daGetProfiles();
-        const existing = profiles.find(p => p.id === daSelectedProfileId);
-        if (existing) {
-            existing.persona = document.getElementById('personaSelect')?.value || '';
-            existing.model = document.getElementById('modelSelect')?.value || '';
-            existing.targetDoc = document.getElementById('targetDocSelect')?.value || '';
-            existing.date = new Date().toLocaleDateString();
-            daSaveProfiles(profiles);
-            renderDaProfileList();
-            return;
-        }
-    }
-    // No profile loaded — ask for a name
-    const name = prompt('Enter a name for this settings profile:');
-    if (!name || !name.trim()) return;
-    const trimmed = name.trim();
-    const profiles = daGetProfiles();
-    const existing = profiles.find(p => p.name.toLowerCase() === trimmed.toLowerCase());
-    if (existing) {
-        if (!confirm(`A profile named "${existing.name}" already exists. Overwrite it?`)) return;
-        existing.persona = document.getElementById('personaSelect')?.value || '';
-        existing.model = document.getElementById('modelSelect')?.value || '';
-        existing.targetDoc = document.getElementById('targetDocSelect')?.value || '';
-        existing.date = new Date().toLocaleDateString();
-        daSaveProfiles(profiles);
-        daSelectedProfileId = existing.id;
-    } else {
-        const profile = {
-            id: Date.now(),
-            name: trimmed,
-            date: new Date().toLocaleDateString(),
-            persona: document.getElementById('personaSelect')?.value || '',
-            model: document.getElementById('modelSelect')?.value || '',
-            targetDoc: document.getElementById('targetDocSelect')?.value || ''
-        };
-        profiles.push(profile);
-        daSaveProfiles(profiles);
-        daSelectedProfileId = profile.id;
-    }
-    renderDaProfileList();
-}
-
-function daProfileRenameById(id) {
-    const profiles = daGetProfiles();
-    const p = profiles.find(x => x.id === id);
-    if (!p) return;
-    const newName = prompt('Rename profile:', p.name);
-    if (!newName || !newName.trim() || newName.trim() === p.name) return;
-    p.name = newName.trim();
-    daSaveProfiles(profiles);
-    renderDaProfileList();
-}
-
-function daProfileDeleteById(id) {
-    const profiles = daGetProfiles();
-    const p = profiles.find(x => x.id === id);
-    if (!p) return;
-    if (!confirm(`Delete profile "${p.name}"?`)) return;
-    daSaveProfiles(profiles.filter(x => x.id !== id));
-    if (daSelectedProfileId === id) daSelectedProfileId = null;
-    renderDaProfileList();
-}
-
-function daProfileRename() {
-    if (!daSelectedProfileId) { alert('Please select a profile first.'); return; }
-    daProfileRenameById(daSelectedProfileId);
-}
-
-function daProfileDelete() {
-    if (!daSelectedProfileId) { alert('Please select a profile first.'); return; }
-    daProfileDeleteById(daSelectedProfileId);
-}
-
-// Legacy stubs kept for safety
-function saveProfile() { daProfileSave(); }
-function openLoadProfileModal() {}
-function openDeleteProfileModal() {}
-function loadProfile() {}
-function deleteProfile() {}
 
 // ── GENERATE DOCUMENT ──
 async function generateDocument() {
@@ -1051,7 +839,7 @@ async function generateDocument() {
     if (sourcesData.length === 0) { alert('Please upload at least one Reference Source.'); return; }
 
     const model = document.getElementById('modelSelect').value;
-    const persona = document.getElementById('personaSelect').value;
+    const persona = '';
 
     const combinedSourceText = sourcesData.map(s => `--- Source: ${s.name} ---\n${s.content}`).join('\n\n');
 
@@ -1169,7 +957,7 @@ async function sendChatMessage() {
     appendChatTyping(typingId);
 
     const model = document.getElementById('modelSelect').value;
-    const persona = document.getElementById('personaSelect').value;
+    const persona = '';
 
     const payload = {
         username: currentUsername,
@@ -1258,6 +1046,43 @@ function renderChatEmpty() {
 }
 
 // ── DOWNLOAD ──
+async function copyPreviewToClipboard() {
+    if (!currentPreviewText) {
+        alert("No preview content to copy.");
+        return;
+    }
+    
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = currentPreviewText;
+    const textContent = tempDiv.innerText;
+
+    try {
+        const clipboardItem = new ClipboardItem({
+            'text/html': new Blob([currentPreviewText], { type: 'text/html' }),
+            'text/plain': new Blob([textContent], { type: 'text/plain' })
+        });
+        await navigator.clipboard.write([clipboardItem]);
+        alert("Copied to clipboard!");
+    } catch (e) {
+        try {
+            tempDiv.style.position = 'absolute';
+            tempDiv.style.left = '-9999px';
+            document.body.appendChild(tempDiv);
+            const selection = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(tempDiv);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            document.execCommand('copy');
+            selection.removeAllRanges();
+            document.body.removeChild(tempDiv);
+            alert("Copied to clipboard!");
+        } catch (err) {
+            alert("Failed to copy to clipboard.");
+        }
+    }
+}
+
 function openDownloadModal() {
     if (!currentPreviewText) { alert('No document has been generated yet.'); return; }
     openModal('downloadModal');
@@ -1270,7 +1095,6 @@ function downloadAs(format) {
     let blob, mimeType;
 
     if (format === 'txt') {
-        // Strip HTML tags for plain text, removing style and script blocks entirely first
         const cleanContent = content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
                                     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
         const tmp = document.createElement('div');
@@ -1278,17 +1102,26 @@ function downloadAs(format) {
         const plain = tmp.innerText || tmp.textContent || cleanContent;
         blob = new Blob([plain], { type: 'text/plain' });
         filename += '.txt';
-        mimeType = 'text/plain';
-    } else if (format === 'csv') {
+    } else if (format === 'html') {
+        blob = new Blob([content], { type: 'text/html' });
+        filename += '.html';
+    } else if (format === 'rtf') {
         const cleanContent = content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
                                     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
         const tmp = document.createElement('div');
         tmp.innerHTML = cleanContent;
         const plain = tmp.innerText || tmp.textContent || cleanContent;
-        const csvContent = plain.split('\n').map(l => `"${l.replace(/"/g, '""')}"`).join('\n');
-        blob = new Blob([csvContent], { type: 'text/csv' });
-        filename += '.csv';
-        mimeType = 'text/csv';
+        blob = new Blob([plain], { type: 'application/rtf' });
+        filename += '.rtf';
+    } else if (format === 'docx') {
+        blob = new Blob([content], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+        filename += '.docx';
+    } else if (format === 'pdf') {
+        blob = new Blob([content], { type: 'application/pdf' });
+        filename += '.pdf';
+    } else if (format === 'gdoc') {
+        blob = new Blob([content], { type: 'application/vnd.google-apps.document' });
+        filename += '.gdoc';
     }
 
     const a = document.createElement('a');

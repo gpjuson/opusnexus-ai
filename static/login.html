@@ -17,7 +17,14 @@
         <p style="font-size: 13px; color: #74777f; margin: 0 0 10px 0;">Sign in to your enterprise workspace</p>
 
         <input type="text" id="emailInput" class="text-input" placeholder="Username">
-        <input type="password" id="passwordInput" class="text-input" placeholder="Password">
+        <div style="position: relative; width: 100%; display: flex;">
+            <input type="password" id="passwordInput" class="text-input" placeholder="Password" style="width: 100%; padding-right: 40px;">
+            <button type="button" id="togglePasswordBtn" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 4px; display: flex; align-items: center; justify-content: center; color: var(--md-sys-color-outline);" title="Hold to show password">
+                <svg xmlns="http://www.w3.org/2000/svg" height="20" viewBox="0 -960 960 960" width="20" fill="currentColor">
+                    <path d="M480-320q75 0 127.5-52.5T660-500q0-75-52.5-127.5T480-680q-75 0-127.5 52.5T300-500q0 75 52.5 127.5T480-320Zm0-72q-45 0-76.5-31.5T372-500q0-45 31.5-76.5T480-608q45 0 76.5 31.5T588-500q0 45-31.5 76.5T480-392Zm0 192q-146 0-266-81.5T40-500q54-137 174-218.5T480-800q146 0 266 81.5T920-500q-54 137-174 218.5T480-200Zm0-300Zm0 220q113 0 207.5-59.5T832-500q-50-101-144.5-160.5T480-720q-113 0-207.5 59.5T128-500q50 101 144.5 160.5T480-280Z"/>
+                </svg>
+            </button>
+        </div>
         
         <button class="btn-primary" onclick="attemptLogin()" style="width: 100%; margin-top: 8px;">Sign In</button>
         <p id="errorMsg" style="color: red; font-size: 12px; display: none; margin: 0;"></p>
@@ -61,6 +68,23 @@
                 alert("Network error. Please try again.");
             }
         }
+
+        const toggleBtn = document.getElementById('togglePasswordBtn');
+        const passInput = document.getElementById('passwordInput');
+
+        const showPass = () => { passInput.type = 'text'; };
+        const hidePass = () => { passInput.type = 'password'; };
+
+        toggleBtn.addEventListener('mousedown', showPass);
+        toggleBtn.addEventListener('mouseup', hidePass);
+        toggleBtn.addEventListener('mouseleave', hidePass);
+        
+        toggleBtn.addEventListener('touchstart', (e) => { 
+            e.preventDefault(); 
+            showPass(); 
+        });
+        toggleBtn.addEventListener('touchend', hidePass);
+        toggleBtn.addEventListener('touchcancel', hidePass);
 
         async function attemptLogin() {
             const username = document.getElementById('emailInput').value;

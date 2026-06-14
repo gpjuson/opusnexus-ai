@@ -151,7 +151,7 @@
             flex-direction: column;
             gap: 20px;
             transition: 0.3s;
-            overflow-y: auto;
+            overflow: hidden;
             flex-shrink: 0;
         }
 
@@ -921,16 +921,16 @@
                 style="display:none; padding: 7px 14px; border-radius:100px;">
                 <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span> Dashboard
             </button>
-            <button class="btn-icon" id="panelToggleBtn" onclick="toggleRightColumn()" title="Toggle Control Panel" style="margin-left: 4px;">
-                <span class="material-symbols-outlined">menu_open</span>
-            </button>
-            <div class="nav-divider"></div>
+            <div class="nav-divider" id="backToDashDivider" style="display:none;"></div>
             <div class="brand">
                 <div class="brand-icon"><span class="material-symbols-outlined" id="appIcon">code_blocks</span></div>
                 <span class="brand-name" id="appTitle">Unified Converter</span>
             </div>
         </div>
         <div class="topnav-right">
+            <button class="btn-icon" id="panelToggleBtn" onclick="toggleRightColumn()" title="Toggle Control Panel">
+                <span class="material-symbols-outlined">menu_open</span>
+            </button>
             <a id="userGuideHelpBtn" href="user_guide.html#dashboard" target="_blank" class="btn-icon" title="View User Guide" style="text-decoration:none;">
                 <span class="material-symbols-outlined">help</span>
             </a>
@@ -957,12 +957,12 @@
                 </div>
             </div>
 
-            <div id="view-shared" class="module-view">
+            <div id="view-shared" class="module-view" style="flex-direction: column;">
                 <div class="action-header" style="display:none;">
                     <!-- Target Format moved to control panel -->
                 </div>
 
-                <div class="workspace" id="mainWorkspace">
+                <div class="workspace" id="mainWorkspace" style="flex: 1;">
                     <div class="pane" id="inputPane"
                         ondragover="event.preventDefault(); event.stopPropagation(); this.style.borderColor='var(--md-sys-color-primary)'; this.style.background='#f0f8ff';"
                         ondragleave="this.style.borderColor=''; this.style.background='';"
@@ -993,44 +993,44 @@
 
                     <div class="pane-splitter" id="paneSplitter" title="Drag to resize"></div>
 
-                    <div id="rightPaneWrapper" style="flex: 1; display: flex; flex-direction: column; overflow: hidden; gap: 12px;">
-                        <div class="pane output-pane" id="outputPane">
-                            <div class="pane-header">
-                                <span>Preview</span>
-                                <div class="icon-action-group" style="display: flex; align-items: center; gap: 8px;">
-                                    <span class="material-symbols-outlined" title="Save to server" id="saveConverterServerBtn"
-                                        onclick="saveConverterOutputToServer()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">save</span>
-                                    <span class="material-symbols-outlined" id="aiNotesBtn" title="View AI Notes"
-                                        onclick="openAiNotesModal()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">assignment</span>
-                                    <span class="material-symbols-outlined" title="Download Generated Output"
-                                        onclick="downloadGeneratedOutput()" style="color:#a0aabb; cursor:pointer;">download</span>
-                                </div>
+                    <div class="pane output-pane" id="outputPane">
+                        <div class="pane-header">
+                            <span>Preview</span>
+                            <div class="icon-action-group" style="display: flex; align-items: center; gap: 8px;">
+                                <span class="material-symbols-outlined" title="Save to server" id="saveConverterServerBtn"
+                                    onclick="saveConverterOutputToServer()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">save</span>
+                                <span class="material-symbols-outlined" id="aiNotesBtn" title="View AI Notes"
+                                    onclick="openAiNotesModal()" style="color:var(--md-sys-color-primary); cursor:pointer; display:none;">assignment</span>
+                                <span class="material-symbols-outlined" title="Copy to Clipboard"
+                                    onclick="copyPreviewToClipboard()" style="color:#a0aabb; cursor:pointer;">content_copy</span>
+                                <span class="material-symbols-outlined" title="Download Generated Output"
+                                    onclick="downloadGeneratedOutput()" style="color:#a0aabb; cursor:pointer;">download</span>
                             </div>
-                            <pre id="codeOutput">Awaiting processing...</pre>
-                            <div id="htmlOutput" class="html-output" style="display:none;"></div>
                         </div>
+                        <pre id="codeOutput">Awaiting processing...</pre>
+                        <div id="htmlOutput" class="html-output" style="display:none;"></div>
+                    </div>
+                </div>
 
-                        <!-- Chat Pane (bottom) -->
-                        <div class="chat-pane" id="chatPane">
-                            <div class="pane-card">
-                                <div class="pane-header" style="padding: 10px 16px; background: #f3f4f9; border-bottom: 1px solid #e0e2ec; font-size: 13px; font-weight: 700; color: #44474e;">
-                                    <span>Refine with AI</span>
-                                    <span style="font-size:11px; color:var(--md-sys-color-outline); font-weight:400;">Suggest changes, adjust format, or ask questions</span>
-                                </div>
-                                <div class="chat-thread" id="chatThread">
-                                    <div class="chat-empty" id="chatEmpty">
-                                        Generate code first, then chat here to refine it.
-                                    </div>
-                                </div>
-                                <div class="chat-input-bar">
-                                    <textarea id="chatInput" placeholder="e.g. Add error handling..." rows="1"
-                                        onkeydown="handleChatKey(event)"
-                                        oninput="autoResize(this)"></textarea>
-                                    <button class="send-btn" id="sendBtn" onclick="sendChatMessage()" title="Send" disabled>
-                                        <span class="material-symbols-outlined">send</span>
-                                    </button>
-                                </div>
+                <!-- Chat Pane (bottom) -->
+                <div class="chat-pane" id="chatPane">
+                    <div class="pane-card">
+                        <div class="pane-header" style="padding: 10px 16px; background: #f3f4f9; border-bottom: 1px solid #e0e2ec; font-size: 13px; font-weight: 700; color: #44474e;">
+                            <span>Refine with AI</span>
+                            <span style="font-size:11px; color:var(--md-sys-color-outline); font-weight:400;">Suggest changes, adjust format, or ask questions</span>
+                        </div>
+                        <div class="chat-thread" id="chatThread">
+                            <div class="chat-empty" id="chatEmpty">
+                                Generate code first, then chat here to refine it.
                             </div>
+                        </div>
+                        <div class="chat-input-bar">
+                            <textarea id="chatInput" placeholder="e.g. Add error handling..." rows="1"
+                                onkeydown="handleChatKey(event)"
+                                oninput="autoResize(this)"></textarea>
+                            <button class="send-btn" id="sendBtn" onclick="sendChatMessage()" title="Send" disabled>
+                                <span class="material-symbols-outlined">send</span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1043,10 +1043,6 @@
                     <!-- Upper Row, Left Column -->
                     <div class="pane"
                         style="flex: 1; min-width: 300px; padding: 16px; display: flex; flex-direction: column; gap: 16px;">
-                        <div class="config-group">
-                            <label>Saved Settings</label>
-                            <select class="dropdown" id="bulkPromptSelect" onchange="handleBulkSettingsChange(this.value)"></select>
-                        </div>
                         <div class="config-group">
                             <label>Target Format</label>
                             <select class="dropdown" id="bulkTarget"></select>
@@ -1087,8 +1083,6 @@
                             <button class="btn-secondary" style="flex: 1;" onclick="addBulkFromServer()"><span
                                     class="material-symbols-outlined" style="font-size:18px;">folder</span> Server
                                 Files</button>
-                            <button class="btn-info" style="flex: 1;" onclick="showSupportedTypes()" title="View supported file types"><span
-                                    class="material-symbols-outlined" style="font-size:18px;">info</span> File Types</button>
                         </div>
 
                         <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()" style="flex: none;"><span
@@ -1113,7 +1107,6 @@
                                 <tr>
                                     <th>Ref ID</th>
                                     <th>Filename</th>
-                                    <th>Settings</th>
                                     <th>Target Format</th>
                                     <th>Status</th>
                                     <th>Elapsed</th>
@@ -1142,12 +1135,6 @@
                     <div style="padding: 8px 8px 8px; display: flex; gap: 6px;">
                         <button class="btn-sm" style="flex:1; background:var(--md-sys-color-primary); color:white; font-size:11px; padding:5px 6px; gap:4px;" onclick="explorerNewFolder()" title="New Folder">
                             <span class="material-symbols-outlined" style="font-size:14px;">create_new_folder</span> New
-                        </button>
-                        <button class="btn-sm" style="flex:1; background:#eef1f6; font-size:11px; padding:5px 6px; gap:4px;" onclick="explorerRenameFolder()" title="Rename selected folder">
-                            <span class="material-symbols-outlined" style="font-size:14px;">edit</span> Rename
-                        </button>
-                        <button class="btn-sm" style="flex:1; background:#fff0f0; color:#ba1a1a; font-size:11px; padding:5px 6px; gap:4px;" onclick="explorerDeleteFolder()" title="Delete selected folder">
-                            <span class="material-symbols-outlined" style="font-size:14px;">delete</span> Del
                         </button>
                     </div>
                     <div id="explorerTreeContainer" style="flex:1; overflow-y: auto; padding: 0 4px 12px;"></div>
@@ -1211,11 +1198,26 @@
             onmouseleave="this.style.background='transparent'"
         ></div>
         <div class="right-column" id="rightCol">
-            <h3 style="margin:0; font-size: 18px; border-bottom: 1px solid #e0e2ec; padding-bottom: 8px;">Control Panel
-            </h3>
+            <h3 style="margin:0; font-size: 18px; border-bottom: 1px solid #e0e2ec; padding-bottom: 8px;">Control Panel</h3>
+
+            <div style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding-right: 4px; margin-right: -4px;">
+            <div class="config-group">
+                <label>AI Model</label>
+                <select class="dropdown" id="globalModel"></select>
+            </div>
+
+            <div class="config-group" style="display: none;">
+                <label>Persona</label>
+                <select class="dropdown" id="globalPersona"></select>
+            </div>
 
             <div class="config-group">
-                <label>Sources</label>
+                <label>Target Output Format</label>
+                <select class="dropdown" id="globalTarget"></select>
+            </div>
+
+            <div class="config-group">
+                <label>References</label>
                 <div class="bulk-dropzone" style="padding: 16px 12px; margin-top: 4px; cursor: pointer; text-align: center; color: var(--outline);"
                     onclick="document.getElementById('refUploader').click()"
                     ondragover="event.preventDefault(); event.stopPropagation(); this.style.borderColor='var(--md-sys-color-primary)'; this.style.background='#f0f8ff';"
@@ -1230,23 +1232,8 @@
                     style="margin: 8px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;">
                 </ul>
             </div>
-
-            <div class="config-group">
-                <label>Target Output Format</label>
-                <select class="dropdown" id="globalTarget"></select>
-            </div>
-
-            <div class="config-group">
-                <label>AI Model</label>
-                <select class="dropdown" id="globalModel"></select>
-            </div>
-
-            <div class="config-group" style="display: none;">
-                <label>Persona</label>
-                <select class="dropdown" id="globalPersona"></select>
-            </div>
-
-            <div class="generate-bar" style="border-top: none; padding: 12px 0 0 0;">
+            
+            <div class="generate-bar" style="border-top: none; padding: 12px 0 0 0; margin-top: 0;">
                 <button class="btn-primary" id="processBtn" onclick="executeProcess()" style="width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px;">
                     <span class="material-symbols-outlined">memory</span> Execute Process
                 </button>
@@ -1255,30 +1242,10 @@
                 </button>
             </div>
 
+            </div> <!-- End scrolling area -->
 
-            <hr style="width: 100%; border: 0.5px solid #e0e2ec; margin: 16px 0;">
-            <h4 style="margin:0; font-size: 14px; margin-bottom: 8px;">Settings Profiles</h4>
-            <!-- Settings Profiles Listbox -->
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-                <div style="position: relative;">
-                    <span class="material-symbols-outlined" style="position:absolute; left:7px; top:50%; transform:translateY(-50%); font-size:15px; color:#aaa; pointer-events:none;">search</span>
-                    <input type="text" id="converterProfileSearch" class="text-input"
-                        style="padding: 5px 8px 5px 28px; font-size: 12px; width: 100%; box-sizing: border-box;"
-                        placeholder="Search profiles..."
-                        oninput="renderConverterProfileList()"
-                    >
-                </div>
-                <div id="converterProfileListbox"
-                    style="border: 1px solid #dde1ea; border-radius: 8px; background: #f8f9fc; overflow-y: auto; max-height: 160px; min-height: 60px;"
-                >
-                    <!-- populated by JS -->
-                </div>
-                <div style="display: flex; gap: 4px;">
-                    <button class="btn-secondary btn-sm" style="flex:1; padding: 5px 6px; font-size:11px; gap:4px;" onclick="converterProfileSave()" title="Save current settings">
-                        <span class="material-symbols-outlined" style="font-size:13px;">save</span> Save
-                    </button>
-                </div>
-            </div>
+            <div style="flex-shrink: 0; display: flex; flex-direction: column;">
+            </div> <!-- End fixed bottom area -->
         </div>
     </div>
 
@@ -1414,19 +1381,6 @@
         </div>
     </div>
 
-    <div class="modal-overlay" id="promptModalOverlay">
-        <div class="modal" style="width: 400px;">
-            <div
-                style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 12px;">
-                <h3 style="margin: 0; font-size:16px;" id="promptModalTitle">Settings Profiles</h3>
-                <span class="material-symbols-outlined" style="cursor:pointer;"
-                    onclick="closePromptModal()">close</span>
-            </div>
-            <ul class="prompt-list" id="promptList"
-                style="margin: 14px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto;">
-            </ul>
-        </div>
-    </div>
 
     <div class="modal-overlay" id="formatEditorModal">
         <div class="modal" style="width: 500px;">
@@ -1606,6 +1560,8 @@
 
                 // Set header fullname
                 document.getElementById('userFullnameText').innerText = authData.fullname || authData.username;
+
+                await loadConfig();
 
                 // Show/hide save to server button based on features
                 const saveServerBtn = document.getElementById('saveConverterServerBtn');
@@ -1938,7 +1894,7 @@
                 targetSelect.innerHTML = validTargets.map(i => `<option value="${i.name}">${i.name}</option>`).join('');
             }
             if (document.getElementById('bulkTarget')) {
-                document.getElementById('bulkTarget').innerHTML = `<option value="">-- Select Target Format --</option>` + createOptions(appData.formats.filter(f => isEnabled(f) && f.usage !== 'input'));
+                document.getElementById('bulkTarget').innerHTML = `<option value="">-- Select Target Format --</option>` + createOptions(appData.formats.filter(f => isEnabled(f) && f.usage !== 'input' && f.type === 'code'));
             }
 
             document.getElementById('globalModel').innerHTML = createOptions(appData.models);
@@ -2040,9 +1996,32 @@
         let converterSelectedProfileId = null;
 
         function ccGetProfiles() {
-            try { return JSON.parse(localStorage.getItem(CC_PROFILES_KEY)) || []; } catch { return []; }
+            return appData.prompts.map(p => ({
+                id: p.id,
+                name: p.name,
+                settings: p.config_json
+            }));
         }
-        function ccSaveProfiles(profiles) { localStorage.setItem(CC_PROFILES_KEY, JSON.stringify(profiles)); }
+
+        async function ccSaveProfileApi(id, name, settings) {
+            try {
+                const res = await fetch('/api/profiles', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, name, settings })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    converterSelectedProfileId = data.id;
+                    await loadProfiles();
+                } else {
+                    const data = await res.json();
+                    alert("Failed to save profile: " + data.error);
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
 
         function renderConverterProfileList() {
             const box = document.getElementById('converterProfileListbox');
@@ -2052,7 +2031,6 @@
 
             if (profiles.length === 0) {
                 box.innerHTML = `<div style="padding:12px; text-align:center; color:#aaa; font-size:12px;">No profiles saved yet.</div>`;
-                converterSelectedProfileId = null;
                 return;
             }
 
@@ -2097,80 +2075,65 @@
             renderConverterProfileList();
         }
 
-        function converterProfileSave() {
-            // If a profile is currently selected, update it in-place without prompting
+        async function converterProfileSave() {
+            const currentSettings = {
+                globalModel: document.getElementById('globalModel')?.value || '',
+                globalTarget: document.getElementById('globalTarget')?.value || '',
+                globalPersona: document.getElementById('globalPersona')?.value || '',
+                aiInstructions: document.getElementById('aiInstructions')?.value || '',
+                chatHistory: typeof chatHistory !== 'undefined' ? chatHistory : [], // Save chat history
+                refList: Array.from(document.querySelectorAll('#refList li span')).map(s => s.innerText).filter(Boolean)
+            };
+
             if (converterSelectedProfileId !== null) {
-                const profiles = ccGetProfiles();
-                const existing = profiles.find(p => p.id === converterSelectedProfileId);
+                const existing = appData.prompts.find(p => p.id === converterSelectedProfileId);
                 if (existing) {
-                    existing.settings = {
-                        globalModel: document.getElementById('globalModel')?.value || '',
-                        globalTarget: document.getElementById('globalTarget')?.value || '',
-                        globalPersona: document.getElementById('globalPersona')?.value || '',
-                        aiInstructions: document.getElementById('aiInstructions')?.value || '',
-                        refList: Array.from(document.querySelectorAll('#refList li span')).map(s => s.innerText).filter(Boolean)
-                    };
-                    ccSaveProfiles(profiles);
-                    renderConverterProfileList();
+                    await ccSaveProfileApi(existing.id, existing.name, currentSettings);
                     return;
                 }
             }
-            // No profile loaded — ask for a name
+            
             const key = prompt('Enter a name for this Settings Profile:');
             if (!key || !key.trim()) return;
             const trimmed = key.trim();
-            const profiles = ccGetProfiles();
-            const existing = profiles.find(p => p.name.toLowerCase() === trimmed.toLowerCase());
+            const existing = appData.prompts.find(p => p.name.toLowerCase() === trimmed.toLowerCase());
+            
             if (existing) {
                 if (!confirm(`A profile named "${existing.name}" already exists. Overwrite it?`)) return;
-                // Overwrite
-                existing.settings = {
-                    globalModel: document.getElementById('globalModel')?.value || '',
-                    globalTarget: document.getElementById('globalTarget')?.value || '',
-                    globalPersona: document.getElementById('globalPersona')?.value || '',
-                    aiInstructions: document.getElementById('aiInstructions')?.value || '',
-                    refList: Array.from(document.querySelectorAll('#refList li span')).map(s => s.innerText).filter(Boolean)
-                };
-                ccSaveProfiles(profiles);
-                converterSelectedProfileId = existing.id;
+                await ccSaveProfileApi(existing.id, existing.name, currentSettings);
             } else {
-                const profile = {
-                    id: Date.now(),
-                    name: trimmed,
-                    settings: {
-                        globalModel: document.getElementById('globalModel')?.value || '',
-                        globalTarget: document.getElementById('globalTarget')?.value || '',
-                        globalPersona: document.getElementById('globalPersona')?.value || '',
-                        aiInstructions: document.getElementById('aiInstructions')?.value || '',
-                        refList: Array.from(document.querySelectorAll('#refList li span')).map(s => s.innerText).filter(Boolean)
-                    }
-                };
-                profiles.push(profile);
-                ccSaveProfiles(profiles);
-                converterSelectedProfileId = profile.id;
+                await ccSaveProfileApi(null, trimmed, currentSettings);
             }
-            renderConverterProfileList();
         }
 
-        function converterProfileRenameById(id) {
+        async function converterProfileRenameById(id) {
             const profiles = ccGetProfiles();
             const p = profiles.find(x => x.id === id);
             if (!p) return;
             const newName = prompt('Rename profile:', p.name);
             if (!newName || !newName.trim() || newName.trim() === p.name) return;
-            p.name = newName.trim();
-            ccSaveProfiles(profiles);
-            renderConverterProfileList();
+            await ccSaveProfileApi(p.id, newName.trim(), p.settings);
         }
 
-        function converterProfileDeleteById(id) {
+        async function converterProfileDeleteById(id) {
             const profiles = ccGetProfiles();
             const p = profiles.find(x => x.id === id);
             if (!p) return;
             if (!confirm(`Delete profile "${p.name}"?`)) return;
-            ccSaveProfiles(profiles.filter(x => x.id !== id));
-            if (converterSelectedProfileId === id) converterSelectedProfileId = null;
-            renderConverterProfileList();
+            try {
+                const res = await fetch('/api/profiles', {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id })
+                });
+                if (res.ok) {
+                    if (converterSelectedProfileId === id) converterSelectedProfileId = null;
+                    await loadProfiles();
+                } else {
+                    const data = await res.json();
+                    alert("Failed to delete: " + data.error);
+                }
+            } catch (e) { console.error(e); }
         }
 
         // Keep old names as stubs for the bottom toolbar buttons
@@ -2212,8 +2175,8 @@
                     `<button class="btn-sm btn-select" style="cursor:pointer;" onclick="selectPrompt(${p.id})">Select</button>`;
                 li.innerHTML = `
                     <div style="display:flex; flex-direction:column; gap:2px; flex: 1;">
-                        <span style="font-weight:bold; font-size:13px; color:#1a1b1f;">${escapeHtml(p.key)}</span>
-                        <span style="font-size:11px; color:#555; max-height: 40px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">${escapeHtml(p.desc)}</span>
+                        <span style="font-weight:bold; font-size:13px; color:#1a1b1f;">${escapeHtml(p.name)}</span>
+                        <span style="font-size:11px; color:#555; max-height: 40px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;">${escapeHtml(p.config_json?.aiInstructions || '')}</span>
                     </div>
                     ${btnHtml}
                 `;
@@ -2225,23 +2188,23 @@
             const p = appData.prompts.find(x => x.id === id);
             if (!p) return;
 
-            document.getElementById('aiInstructions').value = p.desc || '';
+            document.getElementById('aiInstructions').value = p.config_json?.aiInstructions || '';
 
-            if (p.settings) {
-                if (p.settings.globalModel) document.getElementById('globalModel').value = p.settings.globalModel;
-                if (p.settings.globalPersona) document.getElementById('globalPersona').value = p.settings.globalPersona;
-                if (p.settings.dlpCheckbox !== undefined) document.getElementById('dlpCheckbox').checked = p.settings.dlpCheckbox;
-                if (p.settings.outputDelivery) {
-                    document.getElementById('outputDelivery').value = p.settings.outputDelivery;
-                    document.getElementById('serverOutPath').style.display = p.settings.outputDelivery === 'server' ? 'block' : 'none';
+            if (p.config_json) {
+                if (p.config_json.globalModel) document.getElementById('globalModel').value = p.config_json.globalModel;
+                if (p.config_json.globalPersona) document.getElementById('globalPersona').value = p.config_json.globalPersona;
+                if (p.config_json.dlpCheckbox !== undefined) document.getElementById('dlpCheckbox').checked = p.config_json.dlpCheckbox;
+                if (p.config_json.outputDelivery) {
+                    document.getElementById('outputDelivery').value = p.config_json.outputDelivery;
+                    document.getElementById('serverOutPath').style.display = p.config_json.outputDelivery === 'server' ? 'block' : 'none';
                 }
-                if (p.settings.serverOutPath) document.getElementById('serverOutPath').value = p.settings.serverOutPath;
-                if (p.settings.outputTemplatePath !== undefined) document.getElementById('outputTemplatePath').value = p.settings.outputTemplatePath;
+                if (p.config_json.serverOutPath) document.getElementById('serverOutPath').value = p.config_json.serverOutPath;
+                if (p.config_json.outputTemplatePath !== undefined) document.getElementById('outputTemplatePath').value = p.config_json.outputTemplatePath;
 
-                if (p.settings.refList) {
+                if (p.config_json.refList) {
                     const ul = document.getElementById('refList');
                     ul.innerHTML = '';
-                    p.settings.refList.forEach(ref => {
+                    p.config_json.refList.forEach(ref => {
                         const li = document.createElement('li');
                         li.style.display = "flex";
                         li.style.alignItems = "center";
@@ -2468,6 +2431,54 @@
             a.click();
         }
 
+        async function copyPreviewToClipboard() {
+            let htmlContent = '';
+            let textContent = '';
+            
+            const htmlEl = document.getElementById('htmlOutput');
+            const codeEl = document.getElementById('codeOutput');
+            
+            if (htmlEl && htmlEl.style.display !== 'none') {
+                htmlContent = htmlEl.innerHTML;
+                textContent = htmlEl.innerText;
+            } else if (codeEl && codeEl.style.display !== 'none' && codeEl.innerText !== 'Awaiting processing...') {
+                htmlContent = `<pre>${codeEl.innerHTML}</pre>`;
+                textContent = codeEl.innerText;
+            } else {
+                alert("No preview content to copy.");
+                return;
+            }
+
+            try {
+                const clipboardItem = new ClipboardItem({
+                    'text/html': new Blob([htmlContent], { type: 'text/html' }),
+                    'text/plain': new Blob([textContent], { type: 'text/plain' })
+                });
+                await navigator.clipboard.write([clipboardItem]);
+                alert("Copied to clipboard!");
+            } catch (e) {
+                // Fallback
+                try {
+                    const tempDiv = document.createElement('div');
+                    tempDiv.innerHTML = htmlContent;
+                    tempDiv.style.position = 'absolute';
+                    tempDiv.style.left = '-9999px';
+                    document.body.appendChild(tempDiv);
+                    const selection = window.getSelection();
+                    const range = document.createRange();
+                    range.selectNodeContents(tempDiv);
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                    document.execCommand('copy');
+                    selection.removeAllRanges();
+                    document.body.removeChild(tempDiv);
+                    alert("Copied to clipboard!");
+                } catch (err) {
+                    alert("Failed to copy to clipboard.");
+                }
+            }
+        }
+
         function downloadGeneratedOutput() {
             const isReview = document.getElementById('globalTarget').value === 'Review only';
             const content = isReview
@@ -2537,11 +2548,10 @@
             if (url) addToQueue(url, "URL");
         }
         function addToQueue(name, type, file = null) {
-            const promptName = document.getElementById('bulkPromptSelect').options[document.getElementById('bulkPromptSelect').selectedIndex]?.text || "None";
             const targetFormat = document.getElementById('bulkTarget').value || "None";
             const entry = {
                 id: "REF" + Math.floor(Math.random() * 100000),
-                name: name, type: type, prompt: promptName, targetFormat: targetFormat, status: 'Queued',
+                name: name, type: type, targetFormat: targetFormat, status: 'Queued',
                 uploadTime: new Date().toLocaleTimeString(), compTime: '-', elapsed: '-'
             };
             if (file) bulkFileMap[entry.id] = file;
@@ -2590,7 +2600,7 @@
                 }
 
                 return `<tr>
-                    <td>${f.id}</td><td>${f.name}</td><td>${f.prompt}</td>
+                    <td>${f.id}</td><td>${f.name}</td>
                     <td>${escapeHtml(f.targetFormat || '-')}</td>
                     <td><span class="badge ${badge}">${f.status}</span></td>
                     <td>${f.elapsed}</td>
@@ -2634,58 +2644,7 @@
             }
         }
 
-        function handleBulkSettingsChange(id) {
-            const bulkTargetSelect = document.getElementById('bulkTarget');
-            const bulkDeliverySelect = document.getElementById('bulkDeliveryType');
-            const bulkServerFolderInput = document.getElementById('bulkServerFolder');
-            
-            // Both fields remain fully editable by the user
-            bulkTargetSelect.disabled = false;
-            bulkDeliverySelect.disabled = false;
-            
-            if (!id) {
-                // If Saved Settings is not specified, clear fields to require explicit selection
-                bulkTargetSelect.value = '';
-                bulkDeliverySelect.value = '';
-                bulkServerFolderInput.style.display = 'none';
-                bulkServerFolderInput.value = '';
-                return;
-            }
-            
-            const p = appData.prompts.find(x => String(x.id) === String(id));
-            if (!p || !p.settings) {
-                bulkTargetSelect.value = '';
-                bulkDeliverySelect.value = '';
-                bulkServerFolderInput.style.display = 'none';
-                bulkServerFolderInput.value = '';
-                return;
-            }
-            
-            // Default Target Format to Saved Settings value if present
-            if (p.settings.globalTarget) {
-                bulkTargetSelect.value = p.settings.globalTarget;
-            } else {
-                // If the selected Saved Settings do not specify a target format, it becomes mandatory (blanked to force selection)
-                bulkTargetSelect.value = '';
-            }
-            
-            // Default Delivery to Saved Settings value if present, else default to 'zip' (Local Zipped Download)
-            if (p.settings.outputDelivery) {
-                const delivery = p.settings.outputDelivery === 'server' ? 'server' : 'zip';
-                bulkDeliverySelect.value = delivery;
-                bulkServerFolderInput.style.display = delivery === 'server' ? 'block' : 'none';
-                if (p.settings.serverOutPath) {
-                    bulkServerFolderInput.value = p.settings.serverOutPath;
-                } else {
-                    bulkServerFolderInput.value = '';
-                }
-            } else {
-                // If the Saved Settings do not contain a value, Delivery is defaulted to Local Zipped Download
-                bulkDeliverySelect.value = 'zip';
-                bulkServerFolderInput.style.display = 'none';
-                bulkServerFolderInput.value = '';
-            }
-        }
+
 
         function clearBulk(type) {
             if (type === 'done') bulkQueue = bulkQueue.filter(f => f.status === 'Queued' || f.status === 'Processing' || f.status === 'Paused');
@@ -2716,36 +2675,15 @@
             const pendingItems = bulkQueue.filter(f => f.status === 'Queued');
             if (pendingItems.length === 0) return alert('No queued items to process.');
 
-            const promptSelect = document.getElementById('bulkPromptSelect');
             const targetFormat = document.getElementById('bulkTarget').value;
             const deliveryType = document.getElementById('bulkDeliveryType').value;
             const serverFolder = document.getElementById('bulkServerFolder').value;
 
-            // VALIDATION: enforce dynamic rules based on whether Saved Settings is specified or not
-            const savedSettingsId = promptSelect.value;
-            if (!savedSettingsId) {
-                // If Saved Settings is not specified, then Target Format and Delivery fields are mandatory
-                if (!targetFormat) {
-                    return alert('Target Format is a mandatory field when Saved Settings is not specified.');
-                }
-                if (!deliveryType) {
-                    return alert('Delivery is a mandatory field when Saved Settings is not specified.');
-                }
-            } else {
-                // If a Saved Settings is selected, check if it had empty values.
-                const p = appData.prompts.find(x => String(x.id) === String(savedSettingsId));
-                const hasSavedTarget = p && p.settings && p.settings.globalTarget;
-                const hasSavedDelivery = p && p.settings && p.settings.outputDelivery;
-
-                if (!hasSavedTarget || !hasSavedDelivery) {
-                    // Target Format becomes mandatory, Delivery was defaulted to zip but cannot be empty
-                    if (!targetFormat) {
-                        return alert('Target Format is a mandatory field because the selected Saved Settings profile does not specify a target format.');
-                    }
-                }
-                if (!deliveryType) {
-                    return alert('Delivery is a mandatory field.');
-                }
+            if (!targetFormat) {
+                return alert('Target Format is a mandatory field.');
+            }
+            if (!deliveryType) {
+                return alert('Delivery is a mandatory field.');
             }
 
             isBulkRunning = true; isBulkPaused = false;
@@ -2757,9 +2695,8 @@
             const persona = document.getElementById('globalPersona').value;
             const enableDlp = document.getElementById('dlpCheckbox').checked;
 
-            // Get AI instructions from the selected saved prompt
-            const selectedPrompt = appData.prompts.find(p => String(p.id) === String(promptSelect.value));
-            const instructions = selectedPrompt ? selectedPrompt.desc : '';
+            const instructions = '';
+            const profileChatHistory = [];
 
             for (let i = 0; i < bulkQueue.length; i++) {
                 if (!isBulkRunning) break;
@@ -2799,6 +2736,7 @@
                         code: code,
                         action: task.targetFormat || targetFormat,
                         instructions: instructions,
+                        chat_history: profileChatHistory,
                         model: model,
                         persona: persona,
                         enableDlp: enableDlp,
@@ -2956,6 +2894,43 @@
                 renderExplorerTree();
                 loadExplorerFolder(node.path);
             };
+            
+            row.ondragover = (e) => {
+                e.preventDefault();
+                row.style.background = 'var(--md-sys-color-primary-container, #e4e7f0)';
+            };
+            row.ondragleave = (e) => {
+                e.preventDefault();
+                row.style.background = isSelected ? 'var(--md-sys-color-primary)' : 'transparent';
+            };
+            row.ondrop = async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                row.style.background = isSelected ? 'var(--md-sys-color-primary)' : 'transparent';
+                const sourcePath = e.dataTransfer.getData('text/plain');
+                if (!sourcePath) return;
+                
+                const fileName = sourcePath.split('/').filter(Boolean).pop();
+                const targetPath = node.path.replace(/\/?$/, '/') + fileName;
+                
+                if (sourcePath === targetPath) return; // Same location
+                
+                try {
+                    const res = await fetch('/api/explorer', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({username: currentUsername, action: 'move', path: sourcePath, new_path: targetPath})
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error);
+                    
+                    await refreshExplorerTree();
+                    await loadExplorerFolder(explorerSelectedFolderPath || '/');
+                    updateDiskSpace();
+                } catch(err) {
+                    alert('Error moving file: ' + err.message);
+                }
+            };
 
             const chevronSpan = document.createElement('span');
             chevronSpan.className = 'material-symbols-outlined';
@@ -3014,7 +2989,7 @@
                 // Show sub-folders in table too (for navigation awareness)
                 const folderRows = folders.map(i => {
                     const subPath = path.replace(/\/?$/, '/') + i.name + '/';
-                    return `<tr>
+                    return `<tr draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${escapeHtml(subPath)}')" style="cursor:pointer;" onclick="explorerSelectedFolderPath='${escapeHtml(subPath)}'; loadExplorerFolder('${escapeHtml(subPath)}');" title="Double click to open (Drag to move)">
                         <td><span class="material-symbols-outlined" style="color:#5c7aff; font-size:20px; vertical-align:middle;">folder</span></td>
                         <td style="font-weight:500;">${escapeHtml(i.name)}</td>
                         <td style="text-align:right; color:#aaa; font-size:12px;">—</td>
@@ -3035,7 +3010,7 @@
                                     txt:'text_snippet', py:'code', java:'code', js:'javascript', sh:'terminal', zip:'folder_zip'};
                     const icon = iconMap[ext] || 'draft';
                     const filePath = path.replace(/\/?$/, '/') + i.name;
-                    return `<tr style="cursor:pointer;" onclick="explorerDownloadFile('${escapeHtml(filePath)}', '${escapeHtml(i.name)}')" title="Click to download">
+                    return `<tr draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${escapeHtml(filePath)}')" style="cursor:pointer;" onclick="explorerDownloadFile('${escapeHtml(filePath)}', '${escapeHtml(i.name)}')" title="Click to download (Drag to move)">
                         <td><span class="material-symbols-outlined" style="color:#74777f; font-size:20px; vertical-align:middle;">${icon}</span></td>
                         <td>
                             <span style="font-size:13px; color: var(--md-sys-color-primary); font-weight:500;">${escapeHtml(i.name)}</span>
@@ -3244,6 +3219,7 @@
                                     <th style="cursor:pointer;" onclick="toggleSort('users', 'created_at')">Created${renderSortArrow('users', 'created_at')}</th>
                                     <th style="cursor:pointer;" onclick="toggleSort('users', 'last_login_at')">Last Login${renderSortArrow('users', 'last_login_at')}</th>
                                     <th style="cursor:pointer;" onclick="toggleSort('users', 'password_changed_at')">Password Changed${renderSortArrow('users', 'password_changed_at')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'failed_login_attempts')">Failed Logins${renderSortArrow('users', 'failed_login_attempts')}</th>
                                     <th>Roles</th>
                                     <th>Actions</th>
                                 </tr>
@@ -3266,9 +3242,11 @@
                             <td>${new Date(u.created_at).toLocaleString()}</td>
                             <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'}</td>
                             <td>${new Date(u.password_changed_at).toLocaleString()}</td>
+                            <td>${u.failed_login_attempts || 0}</td>
                             <td>${roleNames}</td>
                             <td style="white-space: nowrap;">
                                 <button class="btn-sm" style="background:#eef1f6;" onclick='openUserModal(${JSON.stringify(u)})'>Edit</button>
+                                <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="resetFailedLogins(${u.id})" ${!u.failed_login_attempts ? 'disabled opacity="0.5" title="No failed logins"' : ''}><span class="material-symbols-outlined" style="font-size:14px; vertical-align:-3px;">lock_open</span> Reset Logins</button>
                                 ${u.username !== 'admin' ? `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteUser(${u.id})">Delete</button>` : ''}
                             </td>
                         </tr>
@@ -3277,6 +3255,26 @@
                 container.innerHTML = html + `</tbody></table></div>`;
             } catch (e) {
                 container.innerHTML = `<h3>User Management</h3><div class="badge badge-error">Failed to load users.</div>`;
+            }
+        }
+
+        async function resetFailedLogins(id) {
+            if (!confirm('Are you sure you want to reset failed login attempts for this user?')) return;
+            try {
+                const res = await fetch('/api/users/reset-failed-logins', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    showToast('Failed logins reset successfully');
+                    renderUsers(document.getElementById('admin-pane-content'));
+                } else {
+                    alert(data.error);
+                }
+            } catch (e) {
+                alert('An error occurred.');
             }
         }
 
@@ -3559,6 +3557,11 @@
             currentPanelPosition = position || 'right';
             const rightCol = document.getElementById('rightCol');
             const resizer = document.getElementById('rightColResizer');
+            const toggleBtn = document.getElementById('panelToggleBtn');
+            const topnavLeft = document.querySelector('.topnav-left');
+            const topnavRight = document.querySelector('.topnav-right');
+            const divider = document.getElementById('backToDashDivider');
+
             if (!rightCol) return;
 
             if (position === 'left') {
@@ -3566,11 +3569,19 @@
                 if (resizer) resizer.style.order = '-1';
                 rightCol.style.borderLeft = 'none';
                 rightCol.style.borderRight = '1px solid #e0e2ec';
+                if (toggleBtn && topnavLeft && divider) {
+                    toggleBtn.style.marginLeft = '4px';
+                    topnavLeft.insertBefore(toggleBtn, divider);
+                }
             } else {
                 rightCol.style.order = '0';
                 if (resizer) resizer.style.order = '0';
                 rightCol.style.borderLeft = '1px solid #e0e2ec';
                 rightCol.style.borderRight = 'none';
+                if (toggleBtn && topnavRight) {
+                    toggleBtn.style.marginLeft = '0';
+                    topnavRight.prepend(toggleBtn);
+                }
             }
         }
 

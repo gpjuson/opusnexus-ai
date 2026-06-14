@@ -85,15 +85,12 @@
             <h2>Using the Code Converter</h2>
             <p>The Code Converter allows you to convert code snippets or files from one programming language or format to another using AI.</p>
             <ul>
-                <li><strong>Sources:</strong> Along with the Input Source, upload any document (e.g. development standards) or source codes that will be used as basis for creating the converted code.</li>
+                <li><strong>AI Model:</strong> Select from the dropdown the desired AI model to use for the conversion. The list contains only models available under the active AI Provider.</li>
                 <li><strong>Target Output Format:</strong> Select the desired output language or format (e.g., Python, Java, C#, etc.).</li>
-                <li><strong>AI Model:</strong> Select from the dropdown the desired AI model to use for the conversion.</li>
-                <li><strong>Input Source:</strong> Paste your source code into the editor or upload a file.</li>
+                <li><strong>References:</strong> Along with the Input Source, upload any document (e.g. development standards) or source codes that will be used as basis for creating the converted code.</li>
                 <li><strong>Execute Process:</strong> Creates the converted code.</li>
-                <li><strong>Configuration:</strong> Select your Target Platform, Delivery format, and an AI Persona.</li>
-                <li><strong>Conversion:</strong> Click "Generate" to process the code. The AI will output the converted code and any notes/explanations on the right pane.</li>
-                <li><strong>Refine AI:</strong> Use the chat interface to ask follow-up questions or request modifications to the generated code.</li>
-                <li><strong>Settings Profiles:</strong> Use this to save the current settings for later use. Saved profiles can also be used in the Bulk Processor for processing multiple source codes at once.</li>
+                <li><strong>Input Source:</strong> Paste your source code into the editor or upload a file.</li>
+                <li><strong>Refine with AI:</strong> Use the chat interface to ask follow-up questions or request modifications to the generated code. The Refine with AI panel is located at the bottom of the Input Source.</li>
             </ul>
         </section>
 
@@ -101,25 +98,22 @@
             <h2>Using the Document Analyst</h2>
             <p>The Document Analyst module is designed to help you analyze, summarize, and extract information from documents (PDFs, Word documents, etc.).</p>
             <p>Upload a document and use the AI chat interface to interact with its contents. You can ask for summaries, specific data extraction, or general questions about the text.</p>
-            <p>The AI can help generate a document based on the Sources you have specified and your Target Output Format. For example, you can upload a Business Requirements Document as the source and your target as a Functional Specification Document. Clicking the Generate Document will create the new document based on your specifications. Then using the Refine with AI you can make improvements to the generated document.</p>
+            <p>The AI can help generate a document based on the References you have specified and your Target Output Format. For example, you can upload a Business Requirements Document as the reference and your target as a Functional Specification Document. Clicking the Generate Document will create the new document based on your specifications. Then using the Refine with AI you can make improvements to the generated document. You can download the preview in TXT, RTF, Google Docs, DOCX, PDF, and HTML formats.</p>
             <ul>
-                <li><strong>Sources:</strong> Upload your document or paste text directly into the editor.</li>
-                <li><strong>From Server:</strong> Select an AI Persona that best fits your analysis needs.</li>
-                <li><strong>Target Output Format:</strong> Use the chat interface to ask questions, request summaries, or extract specific information from the document.</li>
-                <li><strong>Persona:</strong> Select from the dropdown the desired persona to use for the analysis.</li>
-                <li><strong>AI Model:</strong> Select from the dropdown the desired AI model to use for the analysis.</li>
-                <li><strong>Generate Document:</strong> Create a new document based on the sources and target format you have specified.</li>
+                <li><strong>AI Model:</strong> Select from the dropdown the desired AI model to use for the analysis. The list contains only models available under the active AI Provider.</li>
+                <li><strong>Target Output Format:</strong> Select the desired document format for the output.</li>
+                <li><strong>References:</strong> Upload your document or paste text directly into the editor.</li>
+                <li><strong>Generate Document:</strong> Create a new document based on the references and target format you have specified.</li>
                 <li><strong>Refine with AI:</strong> Use the AI to make improvements to the generated document.</li>
-                <li><strong>Settings Profiles:</strong> Use this to save the current settings for later use. Saved profiles can also be used in the Bulk Processor for processing multiple documents at once.</li>
             </ul>
         </section>
 
         <section id="bulk-processor">
             <h2>Using the Bulk Processor</h2>
-            <p>The Bulk Processor allows you to apply a specific conversion or analysis task to multiple files simultaneously.</p>
+            <p>The Bulk Processor allows you to apply a specific conversion task to multiple files simultaneously.</p>
             <ul>
-                <li>Upload multiple files or a zip archive.</li>
-                <li>Select a saved <strong>Settings Profile</strong> (which defines the target format and persona). These are the profiles saved from Code Converter or Document Analyst.</li>
+                <li>Upload multiple files or a zip archive. Note that the Bulk Processor only supports File Types that are defined in our Artefact Types as type <strong>code</strong> (e.g. Python, Java, C#, etc.).</li>
+                <li>Select your <strong>Target Format</strong> (limited to code formats only).</li>
                 <li>Click process to queue the jobs. You can monitor the progress of each file in the table below.</li>
             </ul>
         </section>
@@ -135,10 +129,10 @@
             <h2>Using the System Administrator</h2>
             <p>The System Administrator module is restricted to users with the Admin role. It provides access to:</p>
             <ul>
-                <li><strong>User Management:</strong> Create, edit, and delete user accounts.</li>
+                <li><strong>User Management:</strong> Create, edit, and delete user accounts. You can view the number of failed login attempts for each user. If a user exceeds the maximum allowed attempts, their account is locked, and an admin can reset their failed login count here.</li>
                 <li><strong>Role Management:</strong> Define roles and assign specific feature permissions.</li>
                 <li><strong>Artefact Types & Personas:</strong> Configure input/target formats and AI personas.</li>
-                <li><strong>AI Models:</strong> Manage the list of available AI models (used as a fallback for models that don't auto-fetch).</li>
+                <li><strong>AI Models:</strong> Manage the list of available AI models.</li>
                 <li><strong>Audit Logs:</strong> View system-wide activity logs for security and compliance.</li>
             </ul>
         </section>
@@ -147,7 +141,7 @@
             <h2>System Settings</h2>
             <p>The Settings tab (found within the System Administration module) allows admins to configure global parameters:</p>
             <ul>
-                <li><strong>Storage & Security:</strong> Define password expiration policies and disk quotas.</li>
+                <li><strong>Storage & Security:</strong> Define password expiration policies, disk quotas, and the Maximum Failed Login Attempts before a user account is locked.</li>
                 <li><strong>AI Connections:</strong> Configure the active AI Provider (Google Gemini, OpenAI ChatGPT, Anthropic Claude, or Copilot) and securely enter the respective API keys. The system will route all AI requests to the active provider.</li>
             </ul>
         </section>

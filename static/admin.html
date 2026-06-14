@@ -422,6 +422,7 @@
                                     <th style="cursor:pointer;" onclick="toggleSort('users', 'created_at')">Created${renderSortArrow('users', 'created_at')}</th>
                                     <th style="cursor:pointer;" onclick="toggleSort('users', 'last_login_at')">Last Login${renderSortArrow('users', 'last_login_at')}</th>
                                     <th style="cursor:pointer;" onclick="toggleSort('users', 'password_changed_at')">Password Changed${renderSortArrow('users', 'password_changed_at')}</th>
+                                    <th style="cursor:pointer;" onclick="toggleSort('users', 'failed_login_attempts')">Failed Logins${renderSortArrow('users', 'failed_login_attempts')}</th>
                                     <th>Roles</th>
                                     <th>Actions</th>
                                 </tr>
@@ -444,9 +445,11 @@
                             <td>${new Date(u.created_at).toLocaleString()}</td>
                             <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'}</td>
                             <td>${new Date(u.password_changed_at).toLocaleString()}</td>
+                            <td>${u.failed_login_attempts || 0}</td>
                             <td>${roleNames}</td>
                             <td style="white-space: nowrap;">
                                 <button class="btn-sm" style="background:#eef1f6;" onclick='openUserModal(${JSON.stringify(u)})'>Edit</button>
+                                <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="resetFailedLogins(${u.id})" ${!u.failed_login_attempts ? 'disabled opacity="0.5" title="No failed logins"' : ''}><span class="material-symbols-outlined" style="font-size:14px; vertical-align:-3px;">lock_open</span> Reset Logins</button>
                                 ${u.username !== 'admin' ? `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteUser(${u.id})">Delete</button>` : ''}
                             </td>
                         </tr>`;
@@ -454,6 +457,26 @@
                 container.innerHTML = html + `</tbody></table></div>`;
             } catch (e) {
                 container.innerHTML = `<h3>User Management</h3><div class="badge badge-error">Failed to load users.</div>`;
+            }
+        }
+
+        async function resetFailedLogins(id) {
+            if (!confirm('Are you sure you want to reset failed login attempts for this user?')) return;
+            try {
+                const res = await fetch('/api/users/reset-failed-logins', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id })
+                });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    // Re-render users
+                    loadAndRenderUsers(document.getElementById('adminContent'));
+                } else {
+                    alert(data.error);
+                }
+            } catch (e) {
+                alert('An error occurred.');
             }
         }
 
@@ -996,6 +1019,10 @@
                             <label style="font-size: 12px; font-weight: bold;">Inactivity Timeout (Minutes)</label>
                             <input type="number" id="settingInactivityTimeout" class="text-input" value="${data.inactivity_timeout_minutes || 30}">
                         </div>
+                        <div style="display: flex; flex-direction: column; gap: 4px; max-width: 250px; margin-top: 12px;">
+                            <label style="font-size: 12px; font-weight: bold;">Max Failed Login Attempts</label>
+                            <input type="number" id="settingMaxAttempts" class="text-input" value="${data.max_failed_login_attempts || 5}">
+                        </div>
                     </div>
                     <button class="btn-primary" onclick="saveSettings()">Save Settings</button>
                 `;
@@ -1007,12 +1034,14 @@
         async function saveSettings() {
             const months = document.getElementById('settingPwdExp').value;
             const timeout = document.getElementById('settingInactivityTimeout').value;
+            const attempts = document.getElementById('settingMaxAttempts').value;
             await fetch('/api/settings', {
                 method: 'POST',
                 headers: {'Content-Type':'application/json'},
                 body: JSON.stringify({
                     password_expiration_months: months,
-                    inactivity_timeout_minutes: timeout
+                    inactivity_timeout_minutes: timeout,
+                    max_failed_login_attempts: attempts
                 })
             });
             alert("Global Settings Applied.");
