@@ -132,6 +132,17 @@ class UserPrompt(db.Model):
     description = db.Column(db.String(255), nullable=False)
     config_json = db.Column(db.Text, nullable=False) 
 
+class SavedChat(db.Model):
+    __tablename__ = 'saved_chat'
+    id = db.Column(db.Integer, primary_key=True)
+    chat_id = db.Column(db.String(100), unique=True, nullable=False)
+    description = db.Column(db.String(255), nullable=False)
+    module = db.Column(db.String(50), nullable=False)
+    messages = db.Column(db.Text, nullable=False)
+    username = db.Column(db.String(100), nullable=True)
+    created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
+
+
 
 
 with app.app_context():
@@ -1104,6 +1115,33 @@ def manage_formats():
         except Exception as e:
             db.session.rollback()
             return jsonify({"error": str(e)}), 500
+
+# --- TEMPLATES LIST ENDPOINT ---
+@app.route('/api/templates/list', methods=['GET'])
+def list_templates():
+    is_auth = 'Admin' in session.get('roles', []) or 'Admin Panel' in session.get('features', []) or 'Artefact Types' in session.get('features', [])
+    if not is_auth:
+        return jsonify({"error": "Unauthorized"}), 403
+    
+    templates_dir = os.path.join(app.root_path, 'static', 'templates')
+    if not os.path.exists(templates_dir):
+        return jsonify({"files": []})
+        
+    template_files = []
+    for root, dirs, files in os.walk(templates_dir):
+        for file in files:
+            if file.startswith('.'):
+                continue
+            full_path = os.path.join(root, file)
+            rel_path = os.path.relpath(full_path, templates_dir)
+            template_files.append({
+                "name": file,
+                "rel_path": rel_path,
+                "size": os.path.getsize(full_path)
+            })
+    template_files.sort(key=lambda x: x['rel_path'].lower())
+    return jsonify({"files": template_files})
+
 # --- AI PROVIDERS CRUD ENDPOINTS ---
 @app.route('/api/ai_providers', methods=['GET', 'POST', 'DELETE'])
 def manage_ai_providers():
@@ -1494,9 +1532,28 @@ def convert_code():
     template_content = data.get('template_content', '')
     source_references = data.get('source_references', [])
     
-    # Determine DLP from the selected artefact type's enable_dlp flag
+    # Determine DLP and load template path if configured
     fmt = FormatConfig.query.filter_by(name=action).first()
     enable_dlp = bool(fmt.enable_dlp) if fmt else False
+
+    if not template_content and fmt and fmt.template_path:
+        # Resolve template path relative to static/templates first, then try as is
+        path_options = [
+            os.path.join(app.root_path, "static", "templates", fmt.template_path),
+            os.path.join(app.root_path, "static/templates", fmt.template_path.lstrip("/")),
+            os.path.join("static", "templates", fmt.template_path),
+            os.path.join("static/templates", fmt.template_path.lstrip("/")),
+            fmt.template_path
+        ]
+        for opt in path_options:
+            if os.path.exists(opt) and os.path.isfile(opt):
+                try:
+                    with open(opt, 'r', encoding='utf-8') as tf:
+                        template_content = tf.read()
+                    break
+                except Exception as e:
+                    print(f"Failed to read template file {opt}: {e}")
+
     
     if input_file_path:
         try:
@@ -1634,8 +1691,92 @@ def convert_code():
             return jsonify({"error": f"Failed to save output document: {str(e)}"}), 500
 
     return jsonify({"status": "success", "scrubbed_input": scrubbed_code, "output_text": output, "ai_notes": notes, "audit_logs": audit_trail})
-
-
+@app.route('/api/saved_chats', methods=['GET', 'POST', 'DELETE'])
+def manage_saved_chats():
+    username = session.get('username') or request.args.get('username') or (request.json.get('username') if (request.is_json and request.json) else None) or 'default_user'
+    
+    if request.method == 'GET':
+        module = request.args.get('module')
+        query = SavedChat.query
+        if module:
+            query = query.filter_by(module=module)
+        chats = query.order_by(SavedChat.created_at.desc()).all()
+        result = []
+        for c in chats:
+            try:
+                msgs = json.loads(c.messages)
+            except Exception:
+                msgs = []
+            result.append({
+                "id": c.chat_id,
+                "description": c.description,
+                "module": c.module,
+                "messages": msgs,
+                "username": c.username
+            })
+        return jsonify(result)
+        
+    elif request.method == 'POST':
+        data = request.json or {}
+        chat_id = data.get('id')
+        description = data.get('description', '')
+        module = data.get('module', '')
+        messages = data.get('messages', [])
+        
+        if not description or not module:
+            return jsonify({"error": "Description and module are required"}), 400
+            
+        messages_str = json.dumps(messages)
+        
+        chat = None
+        if chat_id:
+            chat = SavedChat.query.filter_by(chat_id=chat_id).first()
+            
+        if chat:
+            chat.description = description
+            chat.messages = messages_str
+            chat.username = username
+        else:
+            if not chat_id:
+                import time, random
+                chat_id = f"chat_{int(time.time())}_{random.randint(1000, 9999)}"
+            chat = SavedChat(
+                chat_id=chat_id,
+                description=description,
+                module=module,
+                messages=messages_str,
+                username=username
+            )
+            db.session.add(chat)
+            
+        db.session.commit()
+        return jsonify({
+            "id": chat.chat_id,
+            "description": chat.description,
+            "module": chat.module,
+            "messages": messages,
+            "username": chat.username
+        })
+        
+    elif request.method == 'DELETE':
+        chat_id = request.args.get('id')
+        module = request.args.get('module')
+        
+        if chat_id:
+            chat = SavedChat.query.filter_by(chat_id=chat_id).first()
+            if not chat:
+                return jsonify({"error": "Chat not found"}), 404
+            db.session.delete(chat)
+            db.session.commit()
+            return jsonify({"success": True})
+        elif module:
+            SavedChat.query.filter_by(module=module).delete()
+            db.session.commit()
+            return jsonify({"success": True})
+        else:
+            SavedChat.query.delete()
+            db.session.commit()
+            return jsonify({"success": True})
 
 
 @app.route('/')

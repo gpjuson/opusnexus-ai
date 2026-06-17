@@ -287,6 +287,10 @@
         }
         .chat-message.user .chat-bubble {
             background: var(--primary); color: white; border-bottom-right-radius: 4px;
+            transition: background-color 0.15s, filter 0.15s;
+        }
+        .chat-message.user:hover .chat-bubble {
+            filter: brightness(0.9);
         }
 
         .chat-input-bar {
@@ -502,6 +506,25 @@
                 </button>
             </div>
             
+            <!-- Saved Chat History Section -->
+            <div class="saved-chats-section" style="margin-top: 16px; border-top: 1px solid #e0e2ec; padding-top: 16px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                    <label style="font-size: 12px; font-weight: bold; display: flex; align-items: center; gap: 4px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px; color: var(--primary);">chat</span> Saved Chats
+                    </label>
+                    <button class="btn-secondary btn-sm" id="saveChatBtn" onclick="saveCurrentChat()" style="font-size: 11px; padding: 3px 8px;" disabled>
+                        Save Current
+                    </button>
+                </div>
+                <input type="text" id="searchChatsInput" class="text-input" placeholder="Search saved chats..." oninput="filterSavedChats()" style="padding: 6px 10px; font-size: 12px; margin-bottom: 8px; width: 100%;">
+                <div id="savedChatsList" style="max-height: 150px; overflow-y: auto; border: 1px solid #e0e2ec; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; background: #fafbfc;">
+                    <div class="empty-state" style="font-size: 11px; padding: 12px; color: var(--outline);">No saved chats</div>
+                </div>
+                <button class="btn-secondary btn-sm" onclick="clearAllSavedChats()" style="width: 100%; font-size: 11px; padding: 5px; margin-top: 8px; color: #ba1a1a; display: none;" id="clearAllChatsBtn">
+                    Clear All Chats
+                </button>
+            </div>
+            
             </div> <!-- End scrolling container -->
 
             <div style="flex-shrink: 0; padding-bottom: 16px; display: flex; flex-direction: column;">
@@ -550,11 +573,16 @@
             </div>
 
             <!-- Chat Pane (bottom) -->
-            <div class="chat-pane">
+            <div class="chat-pane" id="chatPane">
                 <div class="pane-card">
                     <div class="pane-card-header">
                         <span>Refine with AI</span>
                         <span style="font-size:11px; color:var(--outline); font-weight:400;">Suggest changes, adjust format, or ask questions</span>
+                    </div>
+                    <!-- Active Chat History Banner -->
+                    <div id="activeChatBanner" style="display: none; align-items: center; justify-content: space-between; background: #e8f0fe; padding: 6px 16px; border-bottom: 1px solid #d0e1fd; font-size: 11px; font-weight: 500; color: #1a73e8;">
+                        <span>Active Chat: <strong id="activeChatName">None</strong></span>
+                        <span class="material-symbols-outlined" style="cursor: pointer; font-size: 16px;" onclick="unloadActiveChat()" title="Unload Context">close</span>
                     </div>
                     <div class="chat-thread" id="chatThread">
                         <div class="chat-empty" id="chatEmpty">
@@ -633,6 +661,7 @@ const LS_PROFILES_KEY = 'da_settings_profiles';
 let currentUsername = '';
 let currentPreviewText = '';
 let chatHistory = [];
+let loadedChatId = null;
 let sourcesData = []; // {name, type, content}
 let abortController = null;
 let isGenerating = false;
@@ -662,6 +691,14 @@ async function init() {
 
         await loadConfig();
         setupResizer();
+        
+        // Initialize saved chats list
+        await initSavedChats();
+        
+        // Sync across tabs
+        window.addEventListener('storage', () => {
+            renderSavedChatsList();
+        });
     } catch (e) {
         console.error('Init error:', e);
         window.location.href = 'login.html';
@@ -848,6 +885,7 @@ async function generateDocument() {
         code: combinedSourceText,
         action: targetDoc,
         instructions: `You are acting as a ${persona}. Generate a complete ${targetDoc} document from the provided reference sources. Format the output as rich HTML suitable for display in a browser preview panel. Use appropriate headings, paragraphs, tables, and lists.`,
+        chat_history: chatHistory, // Send the loaded chat history
         model: model,
         persona: persona,
         template_content: '',
@@ -857,8 +895,13 @@ async function generateDocument() {
     // Update UI to generating state
     isGenerating = true;
     setGeneratingState(true);
-    chatHistory = [];
-    renderChatEmpty();
+    
+    // Reset chat history only if no saved chat is loaded
+    if (loadedChatId === null) {
+        chatHistory = [];
+        renderChatEmpty();
+    }
+    updateSaveChatButtonState();
 
     try {
         abortController = new AbortController();
@@ -879,9 +922,12 @@ async function generateDocument() {
             // Enable chat
             document.getElementById('sendBtn').disabled = false;
             document.getElementById('chatInput').placeholder = 'Suggest changes, adjust format, or ask questions...';
-            chatHistory = [
-                { role: 'system', content: `You are a document generation assistant. The current document content is:\n\n${outputText}\n\nHelp the user refine this document.` }
-            ];
+            if (loadedChatId === null) {
+                chatHistory = [
+                    { role: 'system', content: `You are a document generation assistant. The current document content is:\n\n${outputText}\n\nHelp the user refine this document.` }
+                ];
+            }
+            updateSaveChatButtonState();
         }
     } catch (e) {
         if (e.name !== 'AbortError') alert('Network error: ' + e.message);
@@ -951,6 +997,7 @@ async function sendChatMessage() {
     appendChatMessage('user', msg);
 
     chatHistory.push({ role: 'user', content: msg });
+    updateSaveChatButtonState();
 
     // Show AI typing indicator
     const typingId = 'typing_' + Date.now();
@@ -964,6 +1011,7 @@ async function sendChatMessage() {
         code: currentPreviewText,
         action: document.getElementById('targetDocSelect').value || 'Review only',
         instructions: `You are a document refinement assistant (persona: ${persona}). The user has this document:\n\n${currentPreviewText}\n\nUser request: ${msg}\n\nPlease provide the updated/refined document based on the user's request. Return the full updated document in HTML format.`,
+        chat_history: chatHistory, // Pass complete chat history
         model: model,
         persona: persona,
         template_content: '',
@@ -986,6 +1034,7 @@ async function sendChatMessage() {
                 currentPreviewText = newOutput;
                 showPreview(newOutput);
                 chatHistory.push({ role: 'assistant', content: 'Document updated as requested.' });
+                updateSaveChatButtonState();
                 appendChatMessage('ai', 'I\'ve updated the document preview based on your request. Scroll up to review the changes.');
             } else {
                 appendChatMessage('ai', 'The document has been updated. Please review the preview.');
@@ -1007,12 +1056,29 @@ function appendChatMessage(role, text) {
 
     const div = document.createElement('div');
     div.className = `chat-message ${role}`;
-    div.innerHTML = `
-        <div class="chat-avatar ${role === 'ai' ? 'ai-avatar' : 'user-avatar'}">
-            <span class="material-symbols-outlined">${role === 'ai' ? 'smart_toy' : 'person'}</span>
-        </div>
-        <div class="chat-bubble">${escHtml(text)}</div>
-    `;
+    
+    let avatarHtml = '';
+    if (role === 'ai') {
+        avatarHtml = `<div class="chat-avatar ai-avatar"><span class="material-symbols-outlined">auto_awesome</span></div>`;
+    } else {
+        avatarHtml = `<div class="chat-avatar user-avatar"><span class="material-symbols-outlined">person</span></div>`;
+    }
+
+    const formattedText = text.replace(/\n/g, '<br>');
+    if (role === 'user') {
+        div.style.cursor = 'pointer';
+        div.title = 'Click to re-run this instruction';
+        div.onclick = () => reRunInstruction(text);
+        div.innerHTML = `
+            ${avatarHtml}
+            <div class="chat-bubble">${formattedText}</div>
+        `;
+    } else {
+        div.innerHTML = `
+            ${avatarHtml}
+            <div class="chat-bubble">${formattedText}</div>
+        `;
+    }
     thread.appendChild(div);
     thread.scrollTop = thread.scrollHeight;
 }
@@ -1179,8 +1245,355 @@ function escHtml(str) {
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// --- SAVED CHATS HELPERS ---
+const currentModule = 'document_analyst';
+
+function getSavedChats() {
+    try {
+        return JSON.parse(localStorage.getItem('opusnexus_saved_chats')) || [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function saveSavedChats(chats) {
+    localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
+    window.dispatchEvent(new Event('storage'));
+}
+
+async function initSavedChats() {
+    try {
+        const res = await fetch('/api/saved_chats');
+        if (res.ok) {
+            const chats = await res.json();
+            localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
+        }
+    } catch (e) {
+        console.error("Failed to sync saved chats from DB", e);
+    }
+    renderSavedChatsList();
+}
+
+async function saveCurrentChat() {
+    if (chatHistory.length === 0) return alert("No chat history to save.");
+    
+    const chats = getSavedChats();
+    let defaultName = "";
+    let activeChat = null;
+    
+    if (loadedChatId !== null) {
+        activeChat = chats.find(c => c.id === loadedChatId);
+        if (activeChat) {
+            defaultName = activeChat.description;
+        }
+    }
+    
+    const description = prompt("Enter a brief description for this chat history:", defaultName || "My Refinement Chat");
+    if (description === null) return;
+    const desc = description.trim() || "Saved Chat " + new Date().toLocaleDateString();
+    
+    const isUpdate = activeChat && desc === activeChat.description;
+    const targetId = isUpdate ? activeChat.id : ('chat_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4));
+    const targetModule = 'document_analyst';
+    const targetMessages = chatHistory;
+    
+    try {
+        const res = await fetch('/api/saved_chats', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id: targetId,
+                description: desc,
+                module: targetModule,
+                messages: targetMessages,
+                username: currentUsername
+            })
+        });
+        
+        if (!res.ok) throw new Error(await res.text());
+        const savedChat = await res.json();
+        
+        const updatedChats = getSavedChats();
+        const idx = updatedChats.findIndex(c => c.id === savedChat.id);
+        if (idx !== -1) {
+            updatedChats[idx] = savedChat;
+        } else {
+            updatedChats.push(savedChat);
+        }
+        saveSavedChats(updatedChats);
+        renderSavedChatsList();
+        
+        if (isUpdate) {
+            alert("Active chat history updated successfully!");
+        } else {
+            loadSavedChatById(savedChat.id);
+        }
+    } catch (e) {
+        alert("Failed to save chat: " + e.message);
+    }
+}
+
+async function renameSavedChat(id) {
+    const chats = getSavedChats();
+    const chat = chats.find(c => c.id === id);
+    if (!chat) return;
+    const newDesc = prompt("Rename chat history description:", chat.description);
+    if (newDesc === null || !newDesc.trim()) return;
+    const desc = newDesc.trim();
+    
+    try {
+        const res = await fetch('/api/saved_chats', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id: chat.id,
+                description: desc,
+                module: chat.module,
+                messages: chat.messages,
+                username: currentUsername
+            })
+        });
+        if (!res.ok) throw new Error(await res.text());
+        const savedChat = await res.json();
+        
+        const updatedChats = getSavedChats();
+        const idx = updatedChats.findIndex(c => c.id === id);
+        if (idx !== -1) {
+            updatedChats[idx] = savedChat;
+        }
+        saveSavedChats(updatedChats);
+        renderSavedChatsList();
+        
+        if (loadedChatId === id) {
+            const bannerName = document.getElementById('activeChatName');
+            if (bannerName) bannerName.innerText = desc;
+        }
+    } catch (e) {
+        alert("Failed to rename chat: " + e.message);
+    }
+}
+
+async function deleteSavedChat(id) {
+    if (!confirm("Are you sure you want to delete this saved chat?")) return;
+    
+    try {
+        const res = await fetch(`/api/saved_chats?id=${id}`, {
+            method: 'DELETE'
+        });
+        if (!res.ok) throw new Error(await res.text());
+        
+        const chats = getSavedChats();
+        const updated = chats.filter(c => c.id !== id);
+        saveSavedChats(updated);
+        
+        if (loadedChatId === id) {
+            unloadActiveChat();
+        }
+        renderSavedChatsList();
+    } catch (e) {
+        alert("Failed to delete chat: " + e.message);
+    }
+}
+
+async function clearAllSavedChats() {
+    if (!confirm("Are you sure you want to delete ALL saved chats? This cannot be undone.")) return;
+    
+    try {
+        const res = await fetch(`/api/saved_chats?module=document_analyst`, {
+            method: 'DELETE'
+        });
+        if (!res.ok) throw new Error(await res.text());
+        
+        const chats = getSavedChats();
+        const updated = chats.filter(c => c.module !== 'document_analyst');
+        saveSavedChats(updated);
+        unloadActiveChat();
+        renderSavedChatsList();
+    } catch (e) {
+        alert("Failed to clear saved chats: " + e.message);
+    }
+}
+
+function loadSavedChatById(id) {
+    const chats = getSavedChats();
+    const chat = chats.find(c => c.id === id);
+    if (!chat) return;
+    
+    loadedChatId = chat.id;
+    chatHistory = [...chat.messages];
+    
+    const banner = document.getElementById('activeChatBanner');
+    if (banner) {
+        banner.style.display = 'flex';
+        document.getElementById('activeChatName').innerText = chat.description;
+    }
+    
+    renderChatHistoryMessages();
+    updateSaveChatButtonState();
+    renderSavedChatsList();
+    
+    const chatInput = document.getElementById('chatInput');
+    if (chatInput) {
+        chatInput.placeholder = 'Suggest refinements using this chat history...';
+    }
+    const sendBtn = document.getElementById('sendBtn');
+    if (sendBtn) {
+        sendBtn.disabled = false;
+    }
+}
+
+function unloadActiveChat() {
+    loadedChatId = null;
+    chatHistory = [];
+    
+    const banner = document.getElementById('activeChatBanner');
+    if (banner) {
+        banner.style.display = 'none';
+    }
+    
+    const thread = document.getElementById('chatThread');
+    if (thread) {
+        thread.innerHTML = `
+            <div class="chat-empty" id="chatEmpty">
+                Generate a document first, then chat here to refine it.
+            </div>
+        `;
+    }
+    
+    const chatInput = document.getElementById('chatInput');
+    if (chatInput) {
+        chatInput.placeholder = 'e.g. Change the format to a table...';
+        chatInput.value = '';
+    }
+    const sendBtn = document.getElementById('sendBtn');
+    if (sendBtn) {
+        sendBtn.disabled = true;
+    }
+    updateSaveChatButtonState();
+    renderSavedChatsList();
+}
+
+function reRunInstruction(text) {
+    if (isGenerating) return;
+    const input = document.getElementById('chatInput');
+    if (input) {
+        input.value = text.trim();
+        sendChatMessage();
+    }
+}
+
+function renderChatHistoryMessages() {
+    const thread = document.getElementById('chatThread');
+    if (!thread) return;
+    thread.innerHTML = '';
+    
+    const messagesToRender = chatHistory.filter(msg => msg.role !== 'system');
+    if (messagesToRender.length === 0) {
+        thread.innerHTML = `<div class="chat-empty" id="chatEmpty">No messages in this chat.</div>`;
+        return;
+    }
+    
+    messagesToRender.forEach(msg => {
+        const div = document.createElement('div');
+        const role = msg.role === 'assistant' ? 'ai' : 'user';
+        div.className = `chat-message ${role}`;
+        
+        let avatarHtml = '';
+        if (role === 'ai') {
+            avatarHtml = `<div class="chat-avatar ai-avatar"><span class="material-symbols-outlined">auto_awesome</span></div>`;
+        } else {
+            avatarHtml = `<div class="chat-avatar user-avatar"><span class="material-symbols-outlined">person</span></div>`;
+        }
+
+        const formattedText = msg.content.replace(/\n/g, '<br>');
+        if (role === 'user') {
+            div.style.cursor = 'pointer';
+            div.title = 'Click to re-run this instruction';
+            div.onclick = () => reRunInstruction(msg.content);
+            div.innerHTML = `
+                ${avatarHtml}
+                <div class="chat-bubble">${formattedText}</div>
+            `;
+        } else {
+            div.innerHTML = `
+                ${avatarHtml}
+                <div class="chat-bubble">${formattedText}</div>
+            `;
+        }
+        thread.appendChild(div);
+    });
+    thread.scrollTop = thread.scrollHeight;
+}
+
+function updateSaveChatButtonState() {
+    const btn = document.getElementById('saveChatBtn');
+    if (btn) {
+        btn.disabled = chatHistory.length === 0;
+    }
+}
+
+function renderSavedChatsList() {
+    const listDiv = document.getElementById('savedChatsList');
+    const clearBtn = document.getElementById('clearAllChatsBtn');
+    if (!listDiv) return;
+    
+    const chats = getSavedChats();
+    let filtered = chats.filter(c => c.module === 'document_analyst');
+    
+    const searchInput = document.getElementById('searchChatsInput');
+    const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+    if (query) {
+        filtered = filtered.filter(c => c.description.toLowerCase().includes(query));
+    }
+    
+    if (filtered.length === 0) {
+        listDiv.innerHTML = '<div class="empty-state" style="font-size: 11px; padding: 12px; color: var(--outline);">No saved chats</div>';
+        if (clearBtn) clearBtn.style.display = 'none';
+        return;
+    }
+    
+    if (clearBtn) clearBtn.style.display = 'block';
+    
+    listDiv.innerHTML = filtered.map(c => {
+        const isLoaded = loadedChatId === c.id;
+        const activeStyle = isLoaded ? 'border-color: var(--primary); background: #e8f0fe;' : '';
+        const loadLabel = isLoaded ? 'Active' : 'Load';
+        const loadIcon = isLoaded ? 'check' : 'chat';
+        
+        return `
+            <div class="saved-chat-item" style="padding: 6px 8px; border: 1px solid #e0e2ec; border-radius: 6px; background: white; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; transition: all 0.15s; ${activeStyle}">
+                <div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left;">
+                    <span class="material-symbols-outlined" style="font-size: 16px; color: ${isLoaded ? 'var(--primary)' : 'var(--outline)'};">${loadIcon}</span>
+                    <span style="font-weight: ${isLoaded ? '700' : '500'}; color: ${isLoaded ? 'var(--primary)' : 'var(--on-surface)'}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escHtml(c.description)}">${escHtml(c.description)}</span>
+                </div>
+                <div style="display: flex; gap: 2px; align-items: center; flex-shrink: 0;">
+                    <button class="btn-sm" style="background: ${isLoaded ? 'var(--primary)' : '#e0e2ec'}; color: ${isLoaded ? 'white' : '#1a1c1e'}; font-size: 10px; padding: 2px 6px; border-radius: 4px;" onclick="loadSavedChatById('${c.id}')" ${isLoaded ? 'disabled' : ''}>${loadLabel}</button>
+                    <button class="btn-sm" style="background: #eef1f6; color: #44474e; font-size: 10px; padding: 2px 4px; border-radius: 4px;" onclick="renameSavedChat('${c.id}')" title="Rename"><span class="material-symbols-outlined" style="font-size: 12px;">edit</span></button>
+                    <button class="btn-sm" style="background: #fff0f0; color: #ba1a1a; font-size: 10px; padding: 2px 4px; border-radius: 4px;" onclick="deleteSavedChat('${c.id}')" title="Delete"><span class="material-symbols-outlined" style="font-size: 12px;">delete</span></button>
+                </div>
+            </div>
+        `;
+    }).join('');
+    
+    if (!document.getElementById('savedChatStyles')) {
+        const style = document.createElement('style');
+        style.id = 'savedChatStyles';
+        style.innerHTML = `
+            .saved-chat-item:hover {
+                border-color: var(--outline);
+            }
+        `;
+        document.head.appendChild(style);
+    }
+}
+
+function filterSavedChats() {
+    renderSavedChatsList();
+}
+
 // Start app
 init();
+
 </script>
     <script src="js/inactivity.js"></script>
 </body>
