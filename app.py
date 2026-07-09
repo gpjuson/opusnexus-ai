@@ -408,8 +408,17 @@ def get_secure_path(username, rel_path):
     if not is_admin and session.get('username') != username and username != 'default_user':
         raise PermissionError("Access denied to another user's folder.")
         
-    user_dir = get_user_dir(username)
     rel_path = rel_path.lstrip('/') 
+    
+    if rel_path.startswith('static/templates'):
+        base_dir = os.path.abspath('static/templates')
+        sub_path = rel_path[len('static/templates'):].lstrip('/')
+        secure_path = safe_join(base_dir, sub_path)
+        if secure_path is None or not secure_path.startswith(base_dir):
+            raise PermissionError("Directory traversal attempt detected.")
+        return secure_path
+
+    user_dir = get_user_dir(username)
     secure_path = safe_join(user_dir, rel_path)
     if secure_path is None or not secure_path.startswith(user_dir):
         raise PermissionError("Directory traversal attempt detected.")
@@ -1434,7 +1443,31 @@ def explorer_tree():
                 pass
             return tree
 
-        tree = [{"name": "(root)", "path": "/", "children": build_tree(user_dir)}]
+        children = build_tree(user_dir)
+        static_node = next((c for c in children if c['name'] == 'static'), None)
+        static_templates_tree = build_tree(os.path.abspath('static/templates'), 'static/templates')
+        
+        if static_node:
+            templates_node = next((c for c in static_node['children'] if c['name'] == 'templates'), None)
+            if not templates_node:
+                static_node['children'].append({
+                    "name": "templates",
+                    "path": "/static/templates/",
+                    "children": static_templates_tree
+                })
+        else:
+            children.append({
+                "name": "static",
+                "path": "/static/",
+                "children": [{
+                    "name": "templates",
+                    "path": "/static/templates/",
+                    "children": static_templates_tree
+                }]
+            })
+            children.sort(key=lambda x: x['name'].lower())
+
+        tree = [{"name": "(root)", "path": "/", "children": children}]
         return jsonify({"tree": tree})
     except Exception as e:
         return jsonify({"error": str(e)}), 400
@@ -1444,7 +1477,14 @@ def file_explorer():
     username = request.json.get('username', 'default_user') if request.is_json else request.args.get('username', 'default_user')
     
     if request.method == 'GET':
-        rel_path = request.args.get('path', '')
+        rel_path = request.args.get('path', '').strip('/')
+        
+        if rel_path == 'static':
+            return jsonify({
+                "path": request.args.get('path', ''), 
+                "items": [{"name": "templates", "is_dir": True, "size": 0}]
+            })
+            
         try:
             target_dir = get_secure_path(username, rel_path)
             if not os.path.exists(target_dir):
@@ -1454,13 +1494,27 @@ def file_explorer():
             for item in os.listdir(target_dir):
                 item_path = os.path.join(target_dir, item)
                 items.append({"name": item, "is_dir": os.path.isdir(item_path), "size": os.path.getsize(item_path) if not os.path.isdir(item_path) else 0})
-            return jsonify({"path": rel_path, "items": items})
+                
+            if rel_path == '':
+                if not any(i['name'] == 'static' for i in items):
+                    items.append({"name": "static", "is_dir": True, "size": 0})
+                    
+            return jsonify({"path": request.args.get('path', ''), "items": items})
         except Exception as e:
             return jsonify({"error": str(e)}), 400
 
     if request.method == 'POST':
         action = request.json.get('action')
-        rel_path = request.json.get('path', '')
+        rel_path = request.json.get('path', '').strip('/')
+        
+        if rel_path == 'static' or (rel_path.startswith('static/') and not rel_path.startswith('static/templates')):
+            return jsonify({"error": "Cannot modify static directory directly. Only static/templates is allowed."}), 403
+            
+        if action in ['rename', 'move']:
+            new_rel = request.json.get('new_path', '').strip('/')
+            if new_rel == 'static' or (new_rel.startswith('static/') and not new_rel.startswith('static/templates')):
+                return jsonify({"error": "Cannot move to static directory directly. Only static/templates is allowed."}), 403
+
         try:
             target_path = get_secure_path(username, rel_path)
             if action == 'create_folder':
@@ -1481,7 +1535,11 @@ def file_explorer():
 @app.route('/api/explorer_upload', methods=['POST'])
 def explorer_upload():
     username = request.form.get('username', 'default_user')
-    rel_path = request.form.get('path', '')
+    rel_path = request.form.get('path', '').strip('/')
+    
+    if rel_path == 'static' or (rel_path.startswith('static/') and not rel_path.startswith('static/templates')):
+        return jsonify({"error": "Cannot upload to static directory directly. Only static/templates is allowed."}), 403
+        
     if 'file' not in request.files: return jsonify({"error": "No file part"}), 400
     file = request.files['file']
     if file.filename == '': return jsonify({"error": "No selected file"}), 400
@@ -1725,7 +1783,10 @@ def convert_code():
         else:
             model = GenerativeModel(model_choice)
             response = model.generate_content(prompt)
-            output = response.text
+            try:
+                output = response.text
+            except ValueError:
+                output = "".join([part.text for part in response.candidates[0].content.parts])
     except Exception as e:
         if "credentials" in str(e).lower() or "DefaultCredentialsError" in str(e):
             output = f"// MOCK CONVERSION OUT (LOCAL RUN)\n// Input length: {len(scrubbed_code)} characters\n// Model selected: {model_choice}\n===AI_NOTES_SPLIT===\nLocal mock run details:\n- GCP/Vertex AI credentials not configured in local environment.\n- Prompt successfully constructed."

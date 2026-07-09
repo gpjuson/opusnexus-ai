@@ -8,7 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
-    <script src="https://unpkg.com/docx@8.5.0/build/index.umd.min.js"></script>
+    <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
     <style>
         *, *::before, *::after { box-sizing: border-box; }
 
@@ -616,21 +616,22 @@
 
 <!-- Advisor Mode Modal -->
 <div class="modal-overlay" id="advisorModal" style="display: none;">
-    <div class="modal" style="width: 600px; max-width: 90%;">
+    <div class="modal" style="width: 600px; max-width: 90%; display: flex; flex-direction: column; max-height: 90vh;">
         <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px; display: flex; align-items: center; gap: 8px;">
             <span class="material-symbols-outlined" style="color: var(--primary);">explore</span>
-            Advisor Mode - Proposed Plan
+            <span style="flex: 1;">Advisor Mode - Proposed Plan</span>
+            <span class="material-symbols-outlined" style="cursor: pointer; color: #a0aabb; font-size: 20px;" onclick="toggleMaximizeAdvisorModal()" id="advisorMaxBtn" title="Maximize">open_in_full</span>
         </h3>
-        <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 12px;">
-            <div style="font-size: 12px; font-weight: bold; color: #44474e;">AI Plan & Clarifications:</div>
+        <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0;">
+            <div style="font-size: 12px; font-weight: bold; color: #44474e; flex-shrink: 0;">AI Plan & Clarifications:</div>
             <div id="advisorPlanContent" style="max-height: 250px; overflow-y: auto; padding: 12px; border: 1px solid #e0e2ec; border-radius: 8px; background: #fafbfc; font-family: monospace; font-size: 12px; white-space: pre-wrap;"></div>
             
-            <div style="display: flex; flex-direction: column; gap: 4px;">
+            <div style="display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;">
                 <label for="advisorComments" style="font-size: 12px; font-weight: bold; color: #44474e;">Your Comments / Clarifications / Feedback:</label>
                 <textarea id="advisorComments" class="text-input" placeholder="Type comments to plan or answer clarifications here..." rows="4" style="resize: vertical; font-family: inherit; font-size: 13px; padding: 8px 12px; border-radius: 8px; border: 1px solid #c4c6cf;"></textarea>
             </div>
         </div>
-        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; flex-shrink: 0;">
             <button class="btn-secondary" id="advisorDiscardBtn">Discard</button>
             <button class="btn-primary" id="advisorApproveBtn">Approve & Execute</button>
         </div>
@@ -902,6 +903,30 @@ function removeSource(id) {
 
 // ── GENERATE DOCUMENT ──
 let advisorRefinementMsg = '';
+
+function toggleMaximizeAdvisorModal() {
+    const modal = document.querySelector('#advisorModal .modal');
+    const maxBtn = document.getElementById('advisorMaxBtn');
+    const contentDiv = document.getElementById('advisorPlanContent');
+    
+    if (modal.dataset.maximized === 'true') {
+        modal.style.width = '600px';
+        modal.style.height = 'auto';
+        contentDiv.style.flex = 'none';
+        contentDiv.style.maxHeight = '250px';
+        modal.dataset.maximized = 'false';
+        maxBtn.innerText = 'open_in_full';
+        maxBtn.title = 'Maximize';
+    } else {
+        modal.style.width = '95vw';
+        modal.style.height = '95vh';
+        contentDiv.style.flex = '1';
+        contentDiv.style.maxHeight = 'none';
+        modal.dataset.maximized = 'true';
+        maxBtn.innerText = 'close_fullscreen';
+        maxBtn.title = 'Restore';
+    }
+}
 
 function showAdvisorModal(plan, onApprove, onDiscard) {
     const modal = document.getElementById('advisorModal');
