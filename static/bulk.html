@@ -9,8 +9,20 @@
     <style>
         .bulk-dropzone { border: 2px dashed var(--md-sys-color-outline); border-radius: 12px; padding: 30px; text-align: center; color: var(--md-sys-color-outline); cursor: pointer; background: #fafbfc; transition: 0.2s;}
         .bulk-dropzone:hover { background: #f3f4f9; border-color: var(--md-sys-color-primary); color: var(--md-sys-color-primary); }
-        .badge-paused { background: #cbe6ff; color: #004d73; }
         .badge-issues { background: #fff3cd; color: #856404; }
+        .badge-paused { background: #cbe6ff; color: #004d73; }
+        @keyframes bulk-badge-spin { to { transform: rotate(360deg); } }
+        .badge-processing { background: #e3f2fd; color: #0d47a1; display: inline-flex; align-items: center; gap: 4px; }
+        .badge-processing::before {
+            content: '';
+            display: inline-block;
+            width: 10px; height: 10px;
+            border: 2px solid rgba(13,71,161,0.25);
+            border-top-color: #0d47a1;
+            border-radius: 50%;
+            animation: bulk-badge-spin 0.75s linear infinite;
+            flex-shrink: 0;
+        }
     </style>
 </head>
 <body>
@@ -142,7 +154,8 @@
                 let badge = "badge-queued";
                 if(f.status === 'Done') badge = "badge-done";
                 if(f.status === 'Error') badge = "badge-error";
-                if(f.status === 'Issues' || f.status === 'Processing') badge = "badge-issues"; 
+                if(f.status === 'Issues') badge = "badge-issues";
+                if(f.status === 'Processing') badge = "badge-processing"; 
                 if(f.status === 'Paused') badge = "badge-paused";
 
                 return `<tr>

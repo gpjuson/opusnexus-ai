@@ -37,10 +37,26 @@ body { font-family: var(--font-family); background-color: var(--md-sys-color-sur
 table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
 th, td { padding: 12px; text-align: left; border-bottom: 1px solid #e0e2ec; }
 th { background-color: #f3f4f9; font-weight: bold; }
-.badge { padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; display: inline-block; white-space: nowrap; margin-right: 4px;}
+.badge { padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; margin-right: 4px;}
 .badge-done { background: #d3f9d8; color: #0b6623; }
 .badge-error { background: #ffe3e3; color: #c92a2a; }
 .badge-queued { background: #eef1f6; color: #444; }
+.badge-issues { background: #fff3cd; color: #856404; }
+@keyframes badge-spin { to { transform: rotate(360deg); } }
+.badge-processing {
+    background: #e3f2fd; color: #0d47a1;
+    animation: none;
+}
+.badge-processing::before {
+    content: '';
+    display: inline-block;
+    width: 10px; height: 10px;
+    border: 2px solid rgba(13,71,161,0.25);
+    border-top-color: #0d47a1;
+    border-radius: 50%;
+    animation: badge-spin 0.75s linear infinite;
+    flex-shrink: 0;
+}
 
 /* Modals */
 .modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000;}

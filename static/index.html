@@ -1103,8 +1103,18 @@
                                 Files</button>
                         </div>
 
-                        <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()" style="flex: none;"><span
-                                class="material-symbols-outlined">layers</span> Start Batch Job</button>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()" style="flex: 1;">
+                                <span class="material-symbols-outlined">layers</span> Start Batch Job
+                            </button>
+                            <button class="btn-secondary" id="bulkPauseBtn" onclick="pauseBulkProcess()" style="display: none; flex: 1;">
+                                <span class="material-symbols-outlined" id="bulkPauseIcon">pause</span>
+                                <span id="bulkPauseLabel">Pause</span>
+                            </button>
+                            <button class="btn-danger" id="bulkStopBtn" onclick="stopBulkProcess()" style="display: none; flex: none; padding: 0 14px;">
+                                <span class="material-symbols-outlined">stop_circle</span> Stop
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -1120,6 +1130,7 @@
                         </div>
                     </div>
                     <div style="flex: 1; overflow-y: auto; padding: 16px;">
+                        <div id="bulkJobBanner"></div>
                         <table style="margin-top: 0; min-width: 800px;" id="bulkTable">
                             <thead>
                                 <tr>
@@ -1250,7 +1261,13 @@
                     style="margin: 8px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;">
                 </ul>
             </div>
-            
+            <div class="config-group" style="margin-top: 12px; display: flex; align-items: center; gap: 8px;">
+                <input type="checkbox" id="advisorModeCheckbox" style="accent-color: var(--md-sys-color-primary); width: 16px; height: 16px; cursor: pointer;">
+                <label for="advisorModeCheckbox" style="font-size: 13px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                    <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">explore</span> Advisor Mode
+                </label>
+            </div>
+
             <div class="generate-bar" style="border-top: none; padding: 12px 0 0 0; margin-top: 0;">
                 <button class="btn-primary" id="processBtn" onclick="executeProcess()" style="width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px;">
                     <span class="material-symbols-outlined">memory</span> Execute Process
@@ -1283,6 +1300,29 @@
 
             <div style="flex-shrink: 0; display: flex; flex-direction: column;">
             </div> <!-- End fixed bottom area -->
+        </div>
+    </div>
+
+    <!-- Advisor Mode Modal -->
+    <div class="modal-overlay" id="advisorModal" style="display: none;">
+        <div class="modal" style="width: 600px; max-width: 90%;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px; display: flex; align-items: center; gap: 8px;">
+                <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">explore</span>
+                Advisor Mode - Proposed Plan
+            </h3>
+            <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 12px;">
+                <div style="font-size: 12px; font-weight: bold; color: #44474e;">AI Plan & Clarifications:</div>
+                <div id="advisorPlanContent" style="max-height: 250px; overflow-y: auto; padding: 12px; border: 1px solid #e0e2ec; border-radius: 8px; background: #fafbfc; font-family: monospace; font-size: 12px; white-space: pre-wrap;"></div>
+                
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label for="advisorComments" style="font-size: 12px; font-weight: bold; color: #44474e;">Your Comments / Clarifications / Feedback:</label>
+                    <textarea id="advisorComments" class="text-input" placeholder="Type comments to plan or answer clarifications here..." rows="4" style="resize: vertical; font-family: inherit; font-size: 13px; padding: 8px 12px; border-radius: 8px; border: 1px solid #c4c6cf;"></textarea>
+                </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" id="advisorDiscardBtn">Discard</button>
+                <button class="btn-primary" id="advisorApproveBtn">Approve & Execute</button>
+            </div>
         </div>
     </div>
 
@@ -1755,6 +1795,8 @@
                 if (appIcon) appIcon.innerText = "code_blocks";
                 populateDropdowns('code');
                 renderConverterProfileList();
+                // Always re-fetch from server so the list is fresh after login/logout cycles.
+                refreshAndRenderSavedChats();
 
                 const mainInput = document.getElementById('mainInput');
                 mainInput.style.display = 'block';
@@ -1892,6 +1934,28 @@
             }
             event.target.value = '';
         }
+
+        // Clears the Input Source pane — called by the trash icon in the pane header.
+        function clearInput() {
+            // Clear the text area
+            const mainInput = document.getElementById('mainInput');
+            if (mainInput) {
+                mainInput.value = '';
+                mainInput.style.display = 'block';
+            }
+            // Reset the file uploader so the same file can be re-uploaded
+            const fileUploader = document.getElementById('fileUploader');
+            if (fileUploader) fileUploader.value = '';
+            // Hide the drafter file display chip
+            const drafterDisplay = document.getElementById('drafterFileDisplay');
+            if (drafterDisplay) drafterDisplay.style.display = 'none';
+            const drafterFileName = document.getElementById('drafterFileName');
+            if (drafterFileName) { drafterFileName.textContent = ''; drafterFileName.style.display = 'none'; }
+            // Reset the detected input format dropdown
+            const inputFormat = document.getElementById('inputFormat');
+            if (inputFormat) inputFormat.value = '';
+        }
+
         function fetchFromUrl(targetId) {
             const url = prompt("Enter URL or GitHub Link:");
             if (url) {
@@ -2267,7 +2331,7 @@
             if (p.config_json) {
                 if (p.config_json.globalModel) document.getElementById('globalModel').value = p.config_json.globalModel;
                 if (p.config_json.globalPersona) document.getElementById('globalPersona').value = p.config_json.globalPersona;
-                if (p.config_json.dlpCheckbox !== undefined) document.getElementById('dlpCheckbox').checked = p.config_json.dlpCheckbox;
+                if (p.config_json.dlpCheckbox !== undefined) { const dlp = document.getElementById('dlpCheckbox'); if (dlp) dlp.checked = p.config_json.dlpCheckbox; }
                 if (p.config_json.outputDelivery) {
                     document.getElementById('outputDelivery').value = p.config_json.outputDelivery;
                     document.getElementById('serverOutPath').style.display = p.config_json.outputDelivery === 'server' ? 'block' : 'none';
@@ -2312,7 +2376,40 @@
         let isGenerating = false;
         let currentCodeText = '';
 
-        async function executeProcess() {
+        let advisorRefinementMsg = '';
+
+        function showAdvisorModal(plan, onApprove, onDiscard) {
+            const modal = document.getElementById('advisorModal');
+            const contentDiv = document.getElementById('advisorPlanContent');
+            const commentsText = document.getElementById('advisorComments');
+            const approveBtn = document.getElementById('advisorApproveBtn');
+            const discardBtn = document.getElementById('advisorDiscardBtn');
+            
+            if (!modal || !contentDiv) return;
+            
+            contentDiv.innerText = plan;
+            commentsText.value = '';
+            modal.style.display = 'flex';
+            
+            // Clean up old listeners
+            const newApproveBtn = approveBtn.cloneNode(true);
+            approveBtn.parentNode.replaceChild(newApproveBtn, approveBtn);
+            
+            const newDiscardBtn = discardBtn.cloneNode(true);
+            discardBtn.parentNode.replaceChild(newDiscardBtn, discardBtn);
+            
+            newApproveBtn.addEventListener('click', () => {
+                modal.style.display = 'none';
+                onApprove(commentsText.value);
+            });
+            
+            newDiscardBtn.addEventListener('click', () => {
+                modal.style.display = 'none';
+                onDiscard();
+            });
+        }
+
+        async function executeProcess(approvedPlan, userComments) {
             if (isGenerating) return;
             const btn = document.getElementById('processBtn');
             const target = document.getElementById('globalTarget').value;
@@ -2335,6 +2432,9 @@
                 chatInput.style.height = 'auto';
             }
 
+            const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
+            const getPlan = advisorMode && !approvedPlan;
+
             const payload = {
                 username: currentUsername,
                 code: document.getElementById('mainInput').value,
@@ -2346,9 +2446,20 @@
                 source_references: Array.from(document.querySelectorAll('#refList li span')).map(span => span.innerText)
             };
 
-            btn.disabled = true; btn.innerText = "Processing...";
-            if (target === 'Review only') document.getElementById('htmlOutput').innerHTML = "Analyzing...";
-            else document.getElementById('codeOutput').innerText = "Processing...";
+            if (getPlan) {
+                payload.get_plan = true;
+            } else if (advisorMode && approvedPlan) {
+                payload.approved_plan = approvedPlan;
+                payload.user_comments = userComments;
+            }
+
+            btn.disabled = true; 
+            btn.innerText = getPlan ? "Advising..." : "Processing...";
+            if (target === 'Review only') {
+                document.getElementById('htmlOutput').innerHTML = getPlan ? "Generating plan..." : "Analyzing...";
+            } else {
+                document.getElementById('codeOutput').innerText = getPlan ? "Generating plan..." : "Processing...";
+            }
 
             // Show typing
             const typingId = 'typing_' + Date.now();
@@ -2363,43 +2474,78 @@
                 if (res.status !== 200) {
                     alert("Error: " + result.error);
                     appendChatMessage('ai', 'Error generating code.');
-                } else {
-                    aiNotesData = result.ai_notes || "No notes generated.";
-                    
-                    const newOutput = result.output_text || '';
-                    currentCodeText = newOutput;
-                    
-                    if (target === 'Review only') {
-                        document.getElementById('htmlOutput').innerHTML = newOutput;
-                    } else {
-                        document.getElementById('codeOutput').innerText = newOutput;
-                    }
-                    const aiNotesBtn = document.getElementById('aiNotesBtn');
-                    if (aiNotesBtn) aiNotesBtn.style.display = 'inline-block';
-                    
-                    appendChatMessage('ai', 'Generation complete. Review the preview and chat here to refine it.');
-                    chatHistory.push({ role: 'assistant', content: 'Generation complete.' });
-                    updateSaveChatButtonState();
-                    updateDiskSpace();
+                    btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined">memory</span> Execute Process';
+                    isGenerating = false;
+                    return false;
                 }
-            } catch (e) { alert("Network error: " + e); removeTyping(typingId); }
-            btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined">memory</span> Execute Process';
-            isGenerating = false;
+
+                if (getPlan) {
+                    btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined">memory</span> Execute Process';
+                    isGenerating = false;
+                    
+                    showAdvisorModal(result.output_text || '', async (comments) => {
+                        await executeProcess(result.output_text || '', comments);
+                    }, () => {
+                        if (target === 'Review only') {
+                            document.getElementById('htmlOutput').innerHTML = "Awaiting processing...";
+                        } else {
+                            document.getElementById('codeOutput').innerText = "Awaiting processing...";
+                        }
+                    });
+                    return true;
+                }
+
+                aiNotesData = result.ai_notes || "No notes generated.";
+                
+                const newOutput = result.output_text || '';
+                currentCodeText = newOutput;
+                
+                if (target === 'Review only') {
+                    document.getElementById('htmlOutput').innerHTML = newOutput;
+                } else {
+                    document.getElementById('codeOutput').innerText = newOutput;
+                }
+                const aiNotesBtn = document.getElementById('aiNotesBtn');
+                if (aiNotesBtn) aiNotesBtn.style.display = 'inline-block';
+                
+                appendChatMessage('ai', 'Generation complete. Review the preview and chat here to refine it.');
+                chatHistory.push({ role: 'assistant', content: 'Generation complete.' });
+                updateSaveChatButtonState();
+                updateDiskSpace();
+                btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined">memory</span> Execute Process';
+                isGenerating = false;
+                return true;
+            } catch (e) { 
+                alert("Network error: " + e); 
+                removeTyping(typingId); 
+                btn.disabled = false; btn.innerHTML = '<span class="material-symbols-outlined">memory</span> Execute Process';
+                isGenerating = false;
+                return false;
+            }
         }
 
-        async function sendChatMessage() {
+        async function sendChatMessage(approvedPlan, userComments, overrideMsg) {
             const input = document.getElementById('chatInput');
-            const msg = input.value.trim();
+            const msg = (overrideMsg !== undefined) ? overrideMsg : (input ? input.value.trim() : '');
             if (!msg || isGenerating) return;
+
+            const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
+            const getPlan = advisorMode && !approvedPlan;
 
             const sendBtn = document.getElementById('sendBtn');
             sendBtn.disabled = true;
-            input.value = '';
-            input.style.height = 'auto';
 
-            appendChatMessage('user', msg);
-            chatHistory.push({ role: 'user', content: msg });
-            updateSaveChatButtonState();
+            if (getPlan) {
+                advisorRefinementMsg = msg; // Save it for execution phase
+            } else {
+                if (input) {
+                    input.value = '';
+                    input.style.height = 'auto';
+                }
+                appendChatMessage('user', msg);
+                chatHistory.push({ role: 'user', content: msg });
+                updateSaveChatButtonState();
+            }
 
             const typingId = 'typing_' + Date.now();
             appendChatTyping(typingId);
@@ -2416,6 +2562,13 @@
                 source_references: Array.from(document.querySelectorAll('#refList li span')).map(span => span.innerText)
             };
 
+            if (getPlan) {
+                payload.get_plan = true;
+            } else if (advisorMode && approvedPlan) {
+                payload.approved_plan = approvedPlan;
+                payload.user_comments = userComments;
+            }
+
             isGenerating = true;
             try {
                 const res = await fetch('/api/convert', {
@@ -2426,28 +2579,46 @@
 
                 if (!res.ok) {
                     appendChatMessage('ai', 'Sorry, something went wrong. Please try again.');
-                } else {
-                    const newOutput = result.output_text || '';
-                    if (newOutput) {
-                        currentCodeText = newOutput;
-                        if (target === 'Review only') {
-                            document.getElementById('htmlOutput').innerHTML = newOutput;
-                        } else {
-                            document.getElementById('codeOutput').innerText = newOutput;
-                        }
-                        chatHistory.push({ role: 'assistant', content: 'Output updated as requested.' });
-                        updateSaveChatButtonState();
-                        appendChatMessage('ai', 'I\'ve updated the output based on your request.');
-                    } else {
-                        appendChatMessage('ai', 'Output has been updated.');
-                    }
+                    sendBtn.disabled = false;
+                    isGenerating = false;
+                    return false;
                 }
+
+                if (getPlan) {
+                    sendBtn.disabled = false;
+                    isGenerating = false;
+                    showAdvisorModal(result.output_text || '', async (comments) => {
+                        await sendChatMessage(result.output_text || '', comments, advisorRefinementMsg);
+                    }, () => {
+                        // Discarded
+                    });
+                    return true;
+                }
+
+                const newOutput = result.output_text || '';
+                if (newOutput) {
+                    currentCodeText = newOutput;
+                    if (target === 'Review only') {
+                        document.getElementById('htmlOutput').innerHTML = newOutput;
+                    } else {
+                        document.getElementById('codeOutput').innerText = newOutput;
+                    }
+                    chatHistory.push({ role: 'assistant', content: 'Output updated as requested.' });
+                    updateSaveChatButtonState();
+                    appendChatMessage('ai', 'I\'ve updated the output based on your request.');
+                } else {
+                    appendChatMessage('ai', 'Output has been updated.');
+                }
+                sendBtn.disabled = false;
+                isGenerating = false;
+                return true;
             } catch (e) {
                 removeTyping(typingId);
                 appendChatMessage('ai', 'Network error.');
+                sendBtn.disabled = false;
+                isGenerating = false;
+                return false;
             }
-            sendBtn.disabled = false;
-            isGenerating = false;
         }
 
         function handleChatKey(e) {
@@ -2475,6 +2646,36 @@
         }
 
         async function initSavedChats() {
+            // Sync server data into localStorage at startup.
+            // We intentionally do NOT call renderSavedChatsList() here because
+            // currentModule is 'dashboard' at this point — the filter would be wrong.
+            // Rendering happens in switchModule() when the user actually opens a module.
+            let fetchOk = false;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const res = await fetch('/api/saved_chats');
+                    if (res.ok) {
+                        const chats = await res.json();
+                        localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
+                        fetchOk = true;
+                        break;
+                    }
+                } catch (e) {
+                    console.error("Failed to sync saved chats from DB (attempt " + (attempt + 1) + ")", e);
+                }
+                if (attempt === 0) await new Promise(r => setTimeout(r, 400));
+            }
+            // On failure keep any existing localStorage data as a fallback cache.
+            // (Don't clear it — stale data is better than no data.)
+            if (!fetchOk) {
+                console.warn("Could not sync saved chats from server — using cached data if available.");
+            }
+            populateBulkChatHistoryDropdown();
+        }
+
+        // Re-fetches saved chats from the server then renders for the current module.
+        // Call this whenever entering a module that shows the Saved Chats panel.
+        async function refreshAndRenderSavedChats() {
             try {
                 const res = await fetch('/api/saved_chats');
                 if (res.ok) {
@@ -2482,7 +2683,7 @@
                     localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
                 }
             } catch (e) {
-                console.error("Failed to sync saved chats from DB", e);
+                console.error("refreshAndRenderSavedChats fetch failed:", e);
             }
             renderSavedChatsList();
             populateBulkChatHistoryDropdown();
@@ -2490,6 +2691,11 @@
 
         async function saveCurrentChat() {
             if (chatHistory.length === 0) return alert("No chat history to save.");
+            
+            const targetMessages = chatHistory.filter(msg => msg.role === 'user');
+            if (targetMessages.length === 0) {
+                return alert("No refinement instructions in the chat history to save.");
+            }
             
             const chats = getSavedChats();
             let defaultName = "";
@@ -2509,7 +2715,6 @@
             const isUpdate = activeChat && desc === activeChat.description;
             const targetId = isUpdate ? activeChat.id : ('chat_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4));
             const targetModule = isUpdate ? activeChat.module : (currentModule === 'converter' ? 'converter' : 'document_analyst');
-            const targetMessages = chatHistory;
             
             try {
                 const res = await fetch('/api/saved_chats', {
@@ -2629,13 +2834,19 @@
             }
         }
 
-        function loadSavedChatById(id) {
+        async function loadSavedChatById(id) {
             const chats = getSavedChats();
             const chat = chats.find(c => c.id === id);
             if (!chat) return;
             
             loadedChatId = chat.id;
-            chatHistory = [...chat.messages];
+            
+            // Clear current chat history UI to prepare for fresh execution
+            chatHistory = [];
+            const thread = document.getElementById('chatThread');
+            if (thread) {
+                thread.innerHTML = '';
+            }
             
             const banner = document.getElementById('activeChatBanner');
             if (banner) {
@@ -2643,7 +2854,6 @@
                 document.getElementById('activeChatName').innerText = chat.description;
             }
             
-            renderChatHistoryMessages();
             updateSaveChatButtonState();
             renderSavedChatsList();
             
@@ -2655,6 +2865,76 @@
             const sendBtn = document.getElementById('sendBtn');
             if (sendBtn) {
                 sendBtn.disabled = false;
+            }
+            
+            // Filter and extract instructions
+            let instructions = [];
+            try {
+                const res = await fetch('/api/analyze_instructions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ messages: chat.messages })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    instructions = data.instructions || [];
+                } else {
+                    throw new Error("API returned error status");
+                }
+            } catch (e) {
+                console.error("Failed to analyze instructions via API, falling back to simple filter", e);
+                if (Array.isArray(chat.messages)) {
+                    instructions = chat.messages
+                        .filter(m => m && (m.role === 'user' || typeof m === 'string'))
+                        .map(m => typeof m === 'string' ? m : (m.content || ''))
+                        .filter(Boolean);
+                }
+            }
+            
+            if (instructions.length > 0) {
+                // Re-apply immediately in the current session
+                setTimeout(async () => {
+                    await runInstructionsSequence(instructions);
+                }, 100);
+            }
+        }
+
+        async function runInstructionsSequence(instructions) {
+            if (instructions.length === 0) return;
+            
+            // Check if we need to do the initial generation first
+            const target = document.getElementById('globalTarget').value;
+            const outputText = document.getElementById('codeOutput').innerText;
+            const htmlOutputText = document.getElementById('htmlOutput').innerHTML;
+            
+            const isInitialRunNeeded = !currentCodeText || (target === 'Review only' ? htmlOutputText.trim() === "" : outputText === "Awaiting processing...");
+            
+            if (isInitialRunNeeded) {
+                const mainInputVal = document.getElementById('mainInput').value.trim();
+                if (!mainInputVal) {
+                    alert("Please enter input code first before loading and re-applying the chat history.");
+                    unloadActiveChat();
+                    return;
+                }
+                
+                const success = await executeProcess();
+                if (!success) {
+                    unloadActiveChat();
+                    return;
+                }
+            }
+            
+            // Now, run each instruction sequentially
+            for (let i = 0; i < instructions.length; i++) {
+                const inst = instructions[i];
+                const input = document.getElementById('chatInput');
+                if (input) {
+                    input.value = inst;
+                    const success = await sendChatMessage();
+                    if (!success) {
+                        break;
+                    }
+                }
             }
         }
 
@@ -3028,6 +3308,66 @@
             } catch(e) {}
         }
 
+        // Inject bulk spinner CSS once
+        (function injectBulkSpinnerStyles() {
+            if (document.getElementById('bulkSpinnerStyles')) return;
+            const s = document.createElement('style');
+            s.id = 'bulkSpinnerStyles';
+            s.innerHTML = `
+                @keyframes bulk-spin { to { transform: rotate(360deg); } }
+                .bulk-spinner {
+                    display: inline-block;
+                    width: 12px; height: 12px;
+                    border: 2px solid rgba(133,96,4,0.3);
+                    border-top-color: #856404;
+                    border-radius: 50%;
+                    animation: bulk-spin 0.75s linear infinite;
+                    vertical-align: middle;
+                    margin-right: 4px;
+                }
+                @keyframes bulk-pulse { 0%,100%{opacity:1} 50%{opacity:0.45} }
+                #bulkJobBanner {
+                    display: none;
+                    align-items: center;
+                    gap: 10px;
+                    padding: 8px 14px;
+                    background: linear-gradient(90deg,#fff8e1,#fffde7);
+                    border: 1px solid #ffe082;
+                    border-radius: 8px;
+                    font-size: 12px;
+                    color: #795800;
+                    font-weight: 500;
+                    animation: bulk-pulse 2s ease-in-out infinite;
+                    margin-bottom: 10px;
+                }
+                #bulkJobBanner .bj-spinner {
+                    width: 16px; height: 16px;
+                    border: 2px solid rgba(121,88,0,0.25);
+                    border-top-color: #795800;
+                    border-radius: 50%;
+                    animation: bulk-spin 0.8s linear infinite;
+                    flex-shrink: 0;
+                }
+            `;
+            document.head.appendChild(s);
+        })();
+
+        function updateBulkJobBanner() {
+            const banner = document.getElementById('bulkJobBanner');
+            if (!banner) return;
+            const processingItems = bulkQueue.filter(f => f.status === 'Processing');
+            const queuedItems   = bulkQueue.filter(f => f.status === 'Queued');
+            if (isBulkRunning && (processingItems.length > 0 || queuedItems.length > 0)) {
+                const proc = processingItems.length;
+                const rem  = queuedItems.length;
+                banner.style.display = 'flex';
+                banner.innerHTML = `<div class="bj-spinner"></div>
+                    <span>Batch job running &mdash; <strong>${proc}</strong> processing, <strong>${rem}</strong> queued remaining.</span>`;
+            } else {
+                banner.style.display = 'none';
+            }
+        }
+
         function renderBulkTable() {
             const filter = document.getElementById('bulkSearch').value.toLowerCase();
             document.getElementById('bulkCount').innerText = bulkQueue.length;
@@ -3037,7 +3377,7 @@
                 if (f.status === 'Done') badge = "badge-done";
                 if (f.status === 'Error') badge = "badge-error";
                 if (f.status === 'Issues') badge = "badge-issues";
-                if (f.status === 'Processing') badge = "badge-issues";
+                if (f.status === 'Processing') badge = "badge-processing";
                 if (f.status === 'Paused') badge = "badge-paused";
 
                 let actionsHtml = "";
@@ -3073,6 +3413,8 @@
             document.getElementById('btnBulkClear').disabled = !hasCompleted && bulkQueue.length === 0;
             const btnBulkPause = document.getElementById('btnBulkPause');
             if (btnBulkPause) btnBulkPause.disabled = !hasInProgress;
+
+            updateBulkJobBanner();
         }
 
         let currentErrorMsg = "";
@@ -3151,7 +3493,7 @@
 
             const model = document.getElementById('globalModel').value;
             const persona = document.getElementById('globalPersona').value;
-            const enableDlp = document.getElementById('dlpCheckbox').checked;
+            const enableDlp = document.getElementById('dlpCheckbox')?.checked || false;
 
             const instructions = '';
             let profileChatHistory = [];
@@ -3161,6 +3503,28 @@
                 const matched = chats.find(c => String(c.id) === String(selectedChatId));
                 if (matched) {
                     profileChatHistory = matched.messages || [];
+                }
+            }
+
+            let instructionsList = [];
+            if (profileChatHistory.length > 0) {
+                try {
+                    const analyzeRes = await fetch('/api/analyze_instructions', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ messages: profileChatHistory })
+                    });
+                    if (analyzeRes.ok) {
+                        const analyzeData = await analyzeRes.json();
+                        instructionsList = analyzeData.instructions || [];
+                    } else {
+                        throw new Error("Failed to call analyze instructions API");
+                    }
+                } catch (e) {
+                    console.error("Failed to analyze instructions for bulk, falling back", e);
+                    instructionsList = profileChatHistory
+                        .filter(msg => msg.role === 'user')
+                        .map(msg => msg.content);
                 }
             }
 
@@ -3226,11 +3590,10 @@
                     let currentOutput = result.output_text || '';
 
                     // 2. Replay chat history steps sequentially
-                    const userSteps = profileChatHistory.filter(msg => msg.role === 'user');
                     let tempHistory = [];
 
-                    for (let stepIdx = 0; stepIdx < userSteps.length; stepIdx++) {
-                        const userMsg = userSteps[stepIdx].content;
+                    for (let stepIdx = 0; stepIdx < instructionsList.length; stepIdx++) {
+                        const userMsg = instructionsList[stepIdx];
                         tempHistory.push({ role: 'user', content: userMsg });
 
                         const refinementPayload = {
@@ -3286,12 +3649,48 @@
             }
 
             document.getElementById('bulkStartBtn').style.display = 'flex';
+            document.getElementById('bulkPauseBtn').style.display = 'none';
+            document.getElementById('bulkStopBtn').style.display = 'none';
+            // Reset pause button state
+            const pauseIcon = document.getElementById('bulkPauseIcon');
+            const pauseLabel = document.getElementById('bulkPauseLabel');
+            if (pauseIcon) pauseIcon.innerText = 'pause';
+            if (pauseLabel) pauseLabel.innerText = 'Pause';
             isBulkRunning = false;
+            isBulkPaused = false;
+            updateBulkJobBanner();
             updateDiskSpace();
         }
 
-        function pauseBulkProcess() { isBulkPaused = !isBulkPaused; }
-        function stopBulkProcess() { isBulkRunning = false; bulkQueue.forEach(f => { if (f.status === 'Processing') f.status = 'Queued'; }); saveBulkQueue(); renderBulkTable(); }
+        function pauseBulkProcess() {
+            isBulkPaused = !isBulkPaused;
+            const pauseIcon = document.getElementById('bulkPauseIcon');
+            const pauseLabel = document.getElementById('bulkPauseLabel');
+            if (isBulkPaused) {
+                if (pauseIcon) pauseIcon.innerText = 'play_arrow';
+                if (pauseLabel) pauseLabel.innerText = 'Resume';
+            } else {
+                if (pauseIcon) pauseIcon.innerText = 'pause';
+                if (pauseLabel) pauseLabel.innerText = 'Pause';
+            }
+        }
+
+        function stopBulkProcess() {
+            isBulkRunning = false;
+            isBulkPaused = false;
+            bulkQueue.forEach(f => { if (f.status === 'Processing') f.status = 'Queued'; });
+            saveBulkQueue();
+            renderBulkTable();
+            updateBulkJobBanner();
+            // Restore button states
+            document.getElementById('bulkStartBtn').style.display = 'flex';
+            document.getElementById('bulkPauseBtn').style.display = 'none';
+            document.getElementById('bulkStopBtn').style.display = 'none';
+            const pauseIcon = document.getElementById('bulkPauseIcon');
+            const pauseLabel = document.getElementById('bulkPauseLabel');
+            if (pauseIcon) pauseIcon.innerText = 'pause';
+            if (pauseLabel) pauseLabel.innerText = 'Pause';
+        }
 
         function showSupportedTypes() {
             const types = appData.formats

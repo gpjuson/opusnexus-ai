@@ -1581,39 +1581,99 @@ def convert_code():
         scrubbed_code = legacy_code
         audit_trail.append("[SYSTEM] DLP Disabled.")
 
-    prompt = f"""
-    SYSTEM GUARDRAIL: {system_instructions}
-    Act as a {persona}. {'Review the following code/document.' if action == 'Review only' else f'Convert the following input to {action}.'}
-    Apply these extra instructions: {instructions}
-    """
+    get_plan = data.get('get_plan', False)
+    approved_plan = data.get('approved_plan', '')
+    user_comments = data.get('user_comments', '')
 
-    chat_history = data.get('chat_history', [])
-    if chat_history and isinstance(chat_history, list):
-        prompt += "\nPREVIOUS CHAT CONTEXT:\n"
-        for msg in chat_history:
-            role = msg.get('role', 'user').upper()
-            content = msg.get('content', '')
-            if role != 'SYSTEM':
-                prompt += f"{role}: {content}\n"
-        prompt += "\nPlease respect the context and instructions from the chat history above.\n"
+    if get_plan:
+        prompt = f"""
+        SYSTEM GUARDRAIL: {system_instructions}
+        Act as a {persona}.
+        You are in Advisor Mode. The user wants to perform this action: {action}.
+        Instructions/Request: {instructions}
+        
+        Review the input code/document:
+        {scrubbed_code}
+        
+        Create a detailed Proposed Plan and list any clarifications needed.
+        Ensure you ask the user for clarifications if the request is ambiguous.
+        Format your response as a clear, markdown-friendly plan with sections:
+        ### Proposed Plan
+        ...
+        ### Clarifications Needed (if any)
+        ...
+        
+        Do not generate the final code/document yet. Only return the plan/clarifications.
+        """
+        
+        chat_history = data.get('chat_history', [])
+        if chat_history and isinstance(chat_history, list):
+            prompt += "\nPREVIOUS CHAT CONTEXT:\n"
+            for msg in chat_history:
+                role = msg.get('role', 'user').upper()
+                content = msg.get('content', '')
+                if role != 'SYSTEM':
+                    prompt += f"{role}: {content}\n"
+            prompt += "\nPlease respect the context and instructions from the chat history above.\n"
 
-    if template_content:
-        prompt += f"\nOUTPUT TEMPLATE:\nYou must format your converted output to strictly match this template's design, style, structure, or content requirements:\n{template_content}\n"
+        if template_content:
+            prompt += f"\nOUTPUT TEMPLATE:\nYou must format your converted output to strictly match this template's design, style, structure, or content requirements:\n{template_content}\n"
 
-    if source_references:
-        prompt += f"\nSOURCE REFERENCES:\nThe user has provided these reference files/sources for context:\n"
-        for ref in source_references:
-            prompt += f"- {ref}\n"
+        if source_references:
+            prompt += f"\nSOURCE REFERENCES:\nThe user has provided these reference files/sources for context:\n"
+            for ref in source_references:
+                prompt += f"- {ref}\n"
 
-    prompt += f"""
-    CRITICAL OUTPUT FORMAT:
-    You must split your response into exactly two sections using this exact delimiter: '===AI_NOTES_SPLIT==='
-    Before the delimiter: Provide ONLY the raw converted code/document or review HTML markup.
-    After the delimiter: Provide your AI comments and explanations.
-    
-    Input:
-    {scrubbed_code}
-    """
+        prompt += f"""
+        CRITICAL OUTPUT FORMAT:
+        You must split your response into exactly two sections using this exact delimiter: '===AI_NOTES_SPLIT==='
+        Before the delimiter: Provide ONLY the detailed Proposed Plan and Clarifications.
+        After the delimiter: Provide a brief summary of the Advisor Mode plan.
+        """
+    else:
+        prompt = f"""
+        SYSTEM GUARDRAIL: {system_instructions}
+        Act as a {persona}. {'Review the following code/document.' if action == 'Review only' else f'Convert the following input to {action}.'}
+        """
+        
+        if approved_plan:
+            prompt += f"""
+            You must follow this approved implementation plan:
+            {approved_plan}
+            
+            Please incorporate these user comments/adjustments into the execution:
+            {user_comments}
+            """
+
+        prompt += f"\nApply these extra instructions: {instructions}\n"
+
+        chat_history = data.get('chat_history', [])
+        if chat_history and isinstance(chat_history, list):
+            prompt += "\nPREVIOUS CHAT CONTEXT:\n"
+            for msg in chat_history:
+                role = msg.get('role', 'user').upper()
+                content = msg.get('content', '')
+                if role != 'SYSTEM':
+                    prompt += f"{role}: {content}\n"
+            prompt += "\nPlease respect the context and instructions from the chat history above.\n"
+
+        if template_content:
+            prompt += f"\nOUTPUT TEMPLATE:\nYou must format your converted output to strictly match this template's design, style, structure, or content requirements:\n{template_content}\n"
+
+        if source_references:
+            prompt += f"\nSOURCE REFERENCES:\nThe user has provided these reference files/sources for context:\n"
+            for ref in source_references:
+                prompt += f"- {ref}\n"
+
+        prompt += f"""
+        CRITICAL OUTPUT FORMAT:
+        You must split your response into exactly two sections using this exact delimiter: '===AI_NOTES_SPLIT==='
+        Before the delimiter: Provide ONLY the raw converted code/document or review HTML markup.
+        After the delimiter: Provide your AI comments and explanations.
+        
+        Input:
+        {scrubbed_code}
+        """
     
     try:
         # Enforce using the active AI Provider for conversion
@@ -1690,7 +1750,112 @@ def convert_code():
         except Exception as e:
             return jsonify({"error": f"Failed to save output document: {str(e)}"}), 500
 
-    return jsonify({"status": "success", "scrubbed_input": scrubbed_code, "output_text": output, "ai_notes": notes, "audit_logs": audit_trail})
+    return jsonify({"status": "success", "scrubbed_input": scrubbed_code, "output_text": output, "ai_notes": notes, "audit_logs": audit_trail, "is_plan": get_plan})
+
+@app.route('/api/analyze_instructions', methods=['POST'])
+def analyze_instructions():
+    data = request.json or {}
+    messages = data.get('messages', [])
+    if not messages:
+        return jsonify({"instructions": []})
+        
+    chat_text = ""
+    for msg in messages:
+        role = msg.get('role', 'user').upper()
+        content = msg.get('content', '')
+        chat_text += f"{role}: {content}\n"
+        
+    prompt = f"""
+    Analyze the following conversation between a User and an AI Assistant.
+    Identify any instructions the user gave to refine code/documents, and detect if any instructions were subsequently corrected, cancelled, or overridden in the discussion.
+    Produce a consolidated, sequential list of ONLY the final, effective instructions that should be executed to achieve the user's ultimate goal. Do not include instructions that were cancelled or reverted. If a correction was discussed, merge it into the final instruction.
+    
+    Conversation:
+    {chat_text}
+    
+    Output Format:
+    Return ONLY a JSON array of strings containing the final, effective instructions. Do not include markdown code block formatting (e.g. no ```json).
+    Example: ["add logging", "rename user parameter to userId"]
+    """
+    
+    try:
+        active_provider = AiProvider.query.filter_by(is_active=True).first()
+        if not active_provider:
+            return jsonify({"instructions": [msg.get('content', '') for msg in messages if msg.get('role') == 'user']})
+            
+        model_choice = 'gemini-2.5-flash'
+        api_key = active_provider.api_key
+        base_url = active_provider.base_url
+        provider_type = active_provider.provider_type
+        
+        first_model = ModelConfig.query.filter_by(provider_id=active_provider.id).first()
+        if first_model:
+            model_choice = first_model.name
+            
+        import urllib.request
+        import json
+        
+        output = ""
+        if provider_type == 'gemini':
+            url = base_url or "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}".format(model_choice, api_key)
+            headers = {"Content-Type": "application/json"}
+            payload_data = {
+                "contents": [{"parts": [{"text": prompt}]}]
+            }
+            req = urllib.request.Request(url, data=json.dumps(payload_data).encode('utf-8'), headers=headers)
+            with urllib.request.urlopen(req) as response:
+                result = json.loads(response.read().decode('utf-8'))
+                output = result['candidates'][0]['content']['parts'][0]['text']
+        elif provider_type == 'chatgpt':
+            url = base_url or "https://api.openai.com/v1/chat/completions"
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}"
+            }
+            payload_data = {
+                "model": model_choice,
+                "messages": [{"role": "user", "content": prompt}]
+            }
+            req = urllib.request.Request(url, data=json.dumps(payload_data).encode('utf-8'), headers=headers)
+            with urllib.request.urlopen(req) as response:
+                result = json.loads(response.read().decode('utf-8'))
+                output = result['choices'][0]['message']['content']
+        elif provider_type == 'claude':
+            url = base_url or "https://api.anthropic.com/v1/messages"
+            headers = {
+                "Content-Type": "application/json",
+                "x-api-key": api_key,
+                "anthropic-version": "2023-06-01"
+            }
+            payload_data = {
+                "model": model_choice,
+                "max_tokens": 4096,
+                "messages": [{"role": "user", "content": prompt}]
+            }
+            req = urllib.request.Request(url, data=json.dumps(payload_data).encode('utf-8'), headers=headers)
+            with urllib.request.urlopen(req) as response:
+                result = json.loads(response.read().decode('utf-8'))
+                output = result['content'][0]['text']
+        else:
+            output = ""
+            
+        output = output.strip()
+        if output.startswith("```"):
+            lines = output.split('\n')
+            if lines[0].startswith("```"):
+                lines = lines[1:]
+            if lines[-1].strip() == "```":
+                lines = lines[:-1]
+            output = '\n'.join(lines).strip()
+            
+        instructions = json.loads(output)
+        if not isinstance(instructions, list):
+            instructions = []
+        return jsonify({"instructions": instructions})
+    except Exception as e:
+        print("Error in analyze_instructions:", e)
+        return jsonify({"instructions": [msg.get('content', '') for msg in messages if msg.get('role') == 'user']})
+
 @app.route('/api/saved_chats', methods=['GET', 'POST', 'DELETE'])
 def manage_saved_chats():
     username = session.get('username') or request.args.get('username') or (request.json.get('username') if (request.is_json and request.json) else None) or 'default_user'

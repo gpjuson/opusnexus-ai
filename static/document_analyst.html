@@ -8,6 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://unpkg.com/docx@8.5.0/build/index.umd.min.js"></script>
     <style>
         *, *::before, *::after { box-sizing: border-box; }
 
@@ -499,6 +500,13 @@
                 <div class="file-chips" id="fileChips"></div>
             </div>
 
+            <div class="config-group" style="margin-top: 12px; display: flex; align-items: center; gap: 8px;">
+                <input type="checkbox" id="advisorModeCheckbox" style="accent-color: var(--primary); width: 16px; height: 16px; cursor: pointer;">
+                <label for="advisorModeCheckbox" style="font-size: 13px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                    <span class="material-symbols-outlined" style="font-size: 18px; color: var(--primary);">explore</span> Advisor Mode
+                </label>
+            </div>
+
             <div class="generate-bar" style="border-top: none; padding: 12px 0 0 0; background: transparent;">
                 <button class="btn-primary" id="generateBtn" onclick="generateDocument()" style="width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px;">
                     <span class="material-symbols-outlined">auto_awesome</span>
@@ -606,6 +614,29 @@
 
 <!-- ══ MODALS ══ -->
 
+<!-- Advisor Mode Modal -->
+<div class="modal-overlay" id="advisorModal" style="display: none;">
+    <div class="modal" style="width: 600px; max-width: 90%;">
+        <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px; display: flex; align-items: center; gap: 8px;">
+            <span class="material-symbols-outlined" style="color: var(--primary);">explore</span>
+            Advisor Mode - Proposed Plan
+        </h3>
+        <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 12px;">
+            <div style="font-size: 12px; font-weight: bold; color: #44474e;">AI Plan & Clarifications:</div>
+            <div id="advisorPlanContent" style="max-height: 250px; overflow-y: auto; padding: 12px; border: 1px solid #e0e2ec; border-radius: 8px; background: #fafbfc; font-family: monospace; font-size: 12px; white-space: pre-wrap;"></div>
+            
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+                <label for="advisorComments" style="font-size: 12px; font-weight: bold; color: #44474e;">Your Comments / Clarifications / Feedback:</label>
+                <textarea id="advisorComments" class="text-input" placeholder="Type comments to plan or answer clarifications here..." rows="4" style="resize: vertical; font-family: inherit; font-size: 13px; padding: 8px 12px; border-radius: 8px; border: 1px solid #c4c6cf;"></textarea>
+            </div>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <button class="btn-secondary" id="advisorDiscardBtn">Discard</button>
+            <button class="btn-primary" id="advisorApproveBtn">Approve & Execute</button>
+        </div>
+    </div>
+</div>
+
 <!-- Download Modal -->
 <div class="modal-overlay" id="downloadModal">
     <div class="modal" style="width:460px;">
@@ -638,7 +669,7 @@
             <div class="fmt-card" onclick="downloadAs('pdf')" id="dlPdf">
                 <span class="fmt-icon">🔴</span>
                 <span class="fmt-label">PDF</span>
-                <span class="fmt-badge">Document</span>
+                <span class="fmt-badge">Print to PDF</span>
             </div>
             <div class="fmt-card" onclick="downloadAs('html')" id="dlHtml">
                 <span class="fmt-icon">🌐</span>
@@ -870,10 +901,46 @@ function removeSource(id) {
 
 
 // ── GENERATE DOCUMENT ──
-async function generateDocument() {
+let advisorRefinementMsg = '';
+
+function showAdvisorModal(plan, onApprove, onDiscard) {
+    const modal = document.getElementById('advisorModal');
+    const contentDiv = document.getElementById('advisorPlanContent');
+    const commentsText = document.getElementById('advisorComments');
+    const approveBtn = document.getElementById('advisorApproveBtn');
+    const discardBtn = document.getElementById('advisorDiscardBtn');
+    
+    if (!modal || !contentDiv) return;
+    
+    contentDiv.innerText = plan;
+    commentsText.value = '';
+    modal.style.display = 'flex';
+    
+    // Clean up old listeners
+    const newApproveBtn = approveBtn.cloneNode(true);
+    approveBtn.parentNode.replaceChild(newApproveBtn, approveBtn);
+    
+    const newDiscardBtn = discardBtn.cloneNode(true);
+    discardBtn.parentNode.replaceChild(newDiscardBtn, discardBtn);
+    
+    newApproveBtn.addEventListener('click', () => {
+        modal.style.display = 'none';
+        onApprove(commentsText.value);
+    });
+    
+    newDiscardBtn.addEventListener('click', () => {
+        modal.style.display = 'none';
+        onDiscard();
+    });
+}
+
+async function generateDocument(approvedPlan, userComments) {
     const targetDoc = document.getElementById('targetDocSelect').value;
     if (!targetDoc) { alert('Please select a Target Document Type.'); return; }
     if (sourcesData.length === 0) { alert('Please upload at least one Reference Source.'); return; }
+
+    const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
+    const getPlan = advisorMode && !approvedPlan;
 
     const model = document.getElementById('modelSelect').value;
     const persona = '';
@@ -891,6 +958,13 @@ async function generateDocument() {
         template_content: '',
         source_references: sourcesData.map(s => s.name)
     };
+
+    if (getPlan) {
+        payload.get_plan = true;
+    } else if (advisorMode && approvedPlan) {
+        payload.approved_plan = approvedPlan;
+        payload.user_comments = userComments;
+    }
 
     // Update UI to generating state
     isGenerating = true;
@@ -915,22 +989,36 @@ async function generateDocument() {
 
         if (!res.ok) {
             alert('Error: ' + (result.error || 'Unknown error'));
-        } else {
-            const outputText = result.output_text || result.ai_notes || '';
-            currentPreviewText = outputText;
-            showPreview(outputText);
-            // Enable chat
-            document.getElementById('sendBtn').disabled = false;
-            document.getElementById('chatInput').placeholder = 'Suggest changes, adjust format, or ask questions...';
-            if (loadedChatId === null) {
-                chatHistory = [
-                    { role: 'system', content: `You are a document generation assistant. The current document content is:\n\n${outputText}\n\nHelp the user refine this document.` }
-                ];
-            }
-            updateSaveChatButtonState();
+            return false;
         }
+
+        if (getPlan) {
+            isGenerating = false;
+            setGeneratingState(false);
+            showAdvisorModal(result.output_text || '', async (comments) => {
+                await generateDocument(result.output_text || '', comments);
+            }, () => {
+                // Discarded
+            });
+            return true;
+        }
+
+        const outputText = result.output_text || result.ai_notes || '';
+        currentPreviewText = outputText;
+        showPreview(outputText);
+        // Enable chat
+        document.getElementById('sendBtn').disabled = false;
+        document.getElementById('chatInput').placeholder = 'Suggest changes, adjust format, or ask questions...';
+        if (loadedChatId === null) {
+            chatHistory = [
+                { role: 'system', content: `You are a document generation assistant. The current document content is:\n\n${outputText}\n\nHelp the user refine this document.` }
+            ];
+        }
+        updateSaveChatButtonState();
+        return true;
     } catch (e) {
         if (e.name !== 'AbortError') alert('Network error: ' + e.message);
+        return false;
     } finally {
         isGenerating = false;
         setGeneratingState(false);
@@ -984,22 +1072,29 @@ function autoResize(textarea) {
     textarea.style.height = Math.min(textarea.scrollHeight, 80) + 'px';
 }
 
-async function sendChatMessage() {
+async function sendChatMessage(approvedPlan, userComments, overrideMsg) {
     const input = document.getElementById('chatInput');
-    const msg = input.value.trim();
+    const msg = (overrideMsg !== undefined) ? overrideMsg : (input ? input.value.trim() : '');
     if (!msg || isGenerating) return;
+
+    const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
+    const getPlan = advisorMode && !approvedPlan;
 
     const sendBtn = document.getElementById('sendBtn');
     sendBtn.disabled = true;
-    input.value = '';
-    input.style.height = 'auto';
 
-    appendChatMessage('user', msg);
+    if (getPlan) {
+        advisorRefinementMsg = msg; // Save it for execution phase
+    } else {
+        if (input) {
+            input.value = '';
+            input.style.height = 'auto';
+        }
+        appendChatMessage('user', msg);
+        chatHistory.push({ role: 'user', content: msg });
+        updateSaveChatButtonState();
+    }
 
-    chatHistory.push({ role: 'user', content: msg });
-    updateSaveChatButtonState();
-
-    // Show AI typing indicator
     const typingId = 'typing_' + Date.now();
     appendChatTyping(typingId);
 
@@ -1018,6 +1113,13 @@ async function sendChatMessage() {
         source_references: sourcesData.map(s => s.name)
     };
 
+    if (getPlan) {
+        payload.get_plan = true;
+    } else if (advisorMode && approvedPlan) {
+        payload.approved_plan = approvedPlan;
+        payload.user_comments = userComments;
+    }
+
     isGenerating = true;
     try {
         const res = await fetch('/api/convert', {
@@ -1028,24 +1130,41 @@ async function sendChatMessage() {
 
         if (!res.ok) {
             appendChatMessage('ai', 'Sorry, something went wrong. Please try again.');
-        } else {
-            const newOutput = result.output_text || result.ai_notes || '';
-            if (newOutput) {
-                currentPreviewText = newOutput;
-                showPreview(newOutput);
-                chatHistory.push({ role: 'assistant', content: 'Document updated as requested.' });
-                updateSaveChatButtonState();
-                appendChatMessage('ai', 'I\'ve updated the document preview based on your request. Scroll up to review the changes.');
-            } else {
-                appendChatMessage('ai', 'The document has been updated. Please review the preview.');
-            }
+            isGenerating = false;
+            sendBtn.disabled = false;
+            return false;
         }
+
+        if (getPlan) {
+            isGenerating = false;
+            sendBtn.disabled = false;
+            showAdvisorModal(result.output_text || '', async (comments) => {
+                await sendChatMessage(result.output_text || '', comments, advisorRefinementMsg);
+            }, () => {
+                // Discarded
+            });
+            return true;
+        }
+
+        const newOutput = result.output_text || result.ai_notes || '';
+        if (newOutput) {
+            currentPreviewText = newOutput;
+            showPreview(newOutput);
+            chatHistory.push({ role: 'assistant', content: 'Document updated as requested.' });
+            updateSaveChatButtonState();
+            appendChatMessage('ai', 'I\'ve updated the document preview based on your request. Scroll up to review the changes.');
+        } else {
+            appendChatMessage('ai', 'The document has been updated. Please review the preview.');
+        }
+        isGenerating = false;
+        sendBtn.disabled = false;
+        return true;
     } catch (e) {
         removeTyping(typingId);
         appendChatMessage('ai', 'Network error. Please try again.');
-    } finally {
         isGenerating = false;
         sendBtn.disabled = false;
+        return false;
     }
 }
 
@@ -1158,7 +1277,7 @@ function downloadAs(format) {
     if (!currentPreviewText) return;
     const content = currentPreviewText;
     let filename = 'Document_Analyst_' + Date.now();
-    let blob, mimeType;
+    let blob;
 
     if (format === 'txt') {
         const cleanContent = content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
@@ -1180,16 +1299,19 @@ function downloadAs(format) {
         blob = new Blob([plain], { type: 'application/rtf' });
         filename += '.rtf';
     } else if (format === 'docx') {
-        blob = new Blob([content], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-        filename += '.docx';
+        closeModal('downloadModal');
+        downloadAsDocx(content, filename + '.docx');
+        return;
     } else if (format === 'pdf') {
-        blob = new Blob([content], { type: 'application/pdf' });
-        filename += '.pdf';
+        closeModal('downloadModal');
+        printAsPdf(content, filename);
+        return;
     } else if (format === 'gdoc') {
         blob = new Blob([content], { type: 'application/vnd.google-apps.document' });
         filename += '.gdoc';
     }
 
+    if (!blob) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = filename;
@@ -1197,6 +1319,167 @@ function downloadAs(format) {
     URL.revokeObjectURL(a.href);
     closeModal('downloadModal');
 }
+
+// ── DOCX EXPORT ──
+// Builds a real .docx (OOXML) file from the HTML preview using docx.js.
+// docx.js is loaded via CDN — wrapping HTML in a Blob with docx MIME type
+// only produces a corrupt file that Word cannot open.
+async function downloadAsDocx(htmlContent, filename) {
+    if (typeof docx === 'undefined') {
+        alert('DOCX library is still loading. Please try again in a moment.');
+        return;
+    }
+
+    const clean = htmlContent
+        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
+
+    const tmp = document.createElement('div');
+    tmp.innerHTML = clean;
+
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = docx;
+    const children = [];
+
+    function nodeToDocxParagraphs(node) {
+        for (const el of node.childNodes) {
+            if (el.nodeType === Node.TEXT_NODE) {
+                const text = el.textContent.trim();
+                if (text) children.push(new Paragraph({ children: [new TextRun(text)] }));
+                continue;
+            }
+            const tag = el.tagName ? el.tagName.toUpperCase() : '';
+            const text = el.innerText || el.textContent || '';
+
+            if (tag === 'H1') {
+                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_1 }));
+            } else if (tag === 'H2') {
+                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_2 }));
+            } else if (tag === 'H3') {
+                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_3 }));
+            } else if (tag === 'H4' || tag === 'H5' || tag === 'H6') {
+                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_4 }));
+            } else if (tag === 'P') {
+                const runs = [];
+                for (const child of el.childNodes) {
+                    const cTag = child.tagName ? child.tagName.toUpperCase() : '';
+                    const cText = child.textContent || '';
+                    if (!cText.trim()) continue;
+                    if (cTag === 'STRONG' || cTag === 'B') {
+                        runs.push(new TextRun({ text: cText, bold: true }));
+                    } else if (cTag === 'EM' || cTag === 'I') {
+                        runs.push(new TextRun({ text: cText, italics: true }));
+                    } else if (cTag === 'U') {
+                        runs.push(new TextRun({ text: cText, underline: {} }));
+                    } else {
+                        runs.push(new TextRun(cText));
+                    }
+                }
+                if (runs.length === 0 && text.trim()) runs.push(new TextRun(text.trim()));
+                if (runs.length > 0) children.push(new Paragraph({ children: runs }));
+            } else if (tag === 'UL' || tag === 'OL') {
+                for (const li of el.querySelectorAll('li')) {
+                    children.push(new Paragraph({
+                        children: [new TextRun('• ' + (li.innerText || li.textContent || '').trim())],
+                        indent: { left: 720 }
+                    }));
+                }
+            } else if (tag === 'TABLE') {
+                for (const row of el.querySelectorAll('tr')) {
+                    const cells = Array.from(row.querySelectorAll('td, th'))
+                        .map(c => (c.innerText || c.textContent || '').trim());
+                    if (cells.length) {
+                        children.push(new Paragraph({ children: [new TextRun(cells.join('  |  '))] }));
+                    }
+                }
+                children.push(new Paragraph({ children: [new TextRun('')] }));
+            } else if (tag === 'BR') {
+                children.push(new Paragraph({ children: [new TextRun('')] }));
+            } else if (tag === 'HR') {
+                children.push(new Paragraph({
+                    children: [new TextRun('\u2500'.repeat(60))],
+                    alignment: AlignmentType.CENTER
+                }));
+            } else if (el.childNodes && el.childNodes.length) {
+                nodeToDocxParagraphs(el);
+            } else if (text.trim()) {
+                children.push(new Paragraph({ children: [new TextRun(text.trim())] }));
+            }
+        }
+    }
+
+    nodeToDocxParagraphs(tmp);
+    if (children.length === 0) {
+        children.push(new Paragraph({ children: [new TextRun(tmp.innerText || tmp.textContent || '')] }));
+    }
+
+    try {
+        const doc = new Document({ sections: [{ children }] });
+        const buffer = await Packer.toBlob(doc);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(buffer);
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(a.href);
+    } catch (e) {
+        console.error('DOCX generation failed:', e);
+        alert('Failed to generate DOCX: ' + e.message);
+    }
+}
+
+// ── PDF EXPORT ──
+// Opens the HTML preview in a print-formatted new window and triggers
+// window.print(). The browser's native PDF engine produces a valid PDF —
+// no server or third-party library required.
+function printAsPdf(htmlContent, baseFilename) {
+    const isHtml = htmlContent.trim().startsWith('<') || htmlContent.includes('</');
+    const bodyContent = isHtml ? htmlContent : htmlContent
+        .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+        .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+        .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/\n{2,}/g, '</p><p>')
+        .replace(/^/, '<p>')
+        .replace(/$/, '</p>');
+
+    const printWindow = window.open('', '_blank', 'width=900,height=700');
+    if (!printWindow) {
+        alert('Please allow pop-ups for this site to export as PDF.');
+        return;
+    }
+    printWindow.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>${baseFilename}</title>
+  <style>
+    @page { margin: 20mm 25mm; }
+    body { font-family: 'Calibri', 'Arial', sans-serif; font-size: 11pt; line-height: 1.6; color: #1a1a1a; background: white; margin: 0; padding: 0; }
+    h1 { font-size: 20pt; margin: 0 0 12pt; color: #1a1c1e; }
+    h2 { font-size: 15pt; margin: 18pt 0 8pt; color: #2c3e50; }
+    h3 { font-size: 13pt; margin: 14pt 0 6pt; color: #2c3e50; }
+    p  { margin: 0 0 8pt; }
+    table { width: 100%; border-collapse: collapse; margin: 12pt 0; font-size: 10pt; }
+    th, td { border: 1px solid #ccc; padding: 6pt 8pt; text-align: left; }
+    th { background: #f3f4f9; font-weight: bold; }
+    ul, ol { margin: 0 0 8pt 18pt; }
+    li { margin-bottom: 4pt; }
+    hr { border: none; border-top: 1px solid #ccc; margin: 16pt 0; }
+    pre, code { font-family: 'Courier New', monospace; font-size: 9pt; background: #f5f5f5; padding: 2pt 4pt; border-radius: 2pt; }
+    pre { padding: 8pt; overflow-x: auto; white-space: pre-wrap; }
+    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  </style>
+</head>
+<body>${bodyContent}</body>
+</html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => {
+        printWindow.print();
+        setTimeout(() => printWindow.close(), 1000);
+    }, 400);
+}
+
 
 async function saveToServer() {
     if (!currentPreviewText) return alert('No document has been generated yet.');
@@ -1269,13 +1552,21 @@ async function initSavedChats() {
             localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
         }
     } catch (e) {
-        console.error("Failed to sync saved chats from DB", e);
+        console.error('Failed to sync saved chats from DB:', e);
+        // Keep existing localStorage data as fallback — stale is better than empty.
     }
+    // currentModule is always 'document_analyst' in this page, so filter is always correct.
     renderSavedChatsList();
 }
 
+
 async function saveCurrentChat() {
     if (chatHistory.length === 0) return alert("No chat history to save.");
+    
+    const targetMessages = chatHistory.filter(msg => msg.role === 'user');
+    if (targetMessages.length === 0) {
+        return alert("No refinement instructions in the chat history to save.");
+    }
     
     const chats = getSavedChats();
     let defaultName = "";
@@ -1295,7 +1586,6 @@ async function saveCurrentChat() {
     const isUpdate = activeChat && desc === activeChat.description;
     const targetId = isUpdate ? activeChat.id : ('chat_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4));
     const targetModule = 'document_analyst';
-    const targetMessages = chatHistory;
     
     try {
         const res = await fetch('/api/saved_chats', {
@@ -1414,13 +1704,19 @@ async function clearAllSavedChats() {
     }
 }
 
-function loadSavedChatById(id) {
+async function loadSavedChatById(id) {
     const chats = getSavedChats();
     const chat = chats.find(c => c.id === id);
     if (!chat) return;
     
     loadedChatId = chat.id;
-    chatHistory = [...chat.messages];
+    
+    // Clear current chat history UI to prepare for fresh execution
+    chatHistory = [];
+    const thread = document.getElementById('chatThread');
+    if (thread) {
+        thread.innerHTML = '';
+    }
     
     const banner = document.getElementById('activeChatBanner');
     if (banner) {
@@ -1428,7 +1724,6 @@ function loadSavedChatById(id) {
         document.getElementById('activeChatName').innerText = chat.description;
     }
     
-    renderChatHistoryMessages();
     updateSaveChatButtonState();
     renderSavedChatsList();
     
@@ -1439,6 +1734,71 @@ function loadSavedChatById(id) {
     const sendBtn = document.getElementById('sendBtn');
     if (sendBtn) {
         sendBtn.disabled = false;
+    }
+    
+    // Filter and extract instructions
+    let instructions = [];
+    try {
+        const res = await fetch('/api/analyze_instructions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messages: chat.messages })
+        });
+        if (res.ok) {
+            const data = await res.json();
+            instructions = data.instructions || [];
+        } else {
+            throw new Error("API returned error status");
+        }
+    } catch (e) {
+        console.error("Failed to analyze instructions via API, falling back to simple filter", e);
+        if (Array.isArray(chat.messages)) {
+            instructions = chat.messages
+                .filter(m => m && (m.role === 'user' || typeof m === 'string'))
+                .map(m => typeof m === 'string' ? m : (m.content || ''))
+                .filter(Boolean);
+        }
+    }
+    
+    if (instructions.length > 0) {
+        // Re-apply immediately in the current session
+        setTimeout(async () => {
+            await runInstructionsSequence(instructions);
+        }, 100);
+    }
+}
+
+async function runInstructionsSequence(instructions) {
+    if (instructions.length === 0) return;
+    
+    // Check if we need to do the initial generation first
+    const isInitialRunNeeded = !currentPreviewText;
+    
+    if (isInitialRunNeeded) {
+        if (sourcesData.length === 0) {
+            alert('Please upload at least one Reference Source first before loading and re-applying the chat history.');
+            unloadActiveChat();
+            return;
+        }
+        
+        const success = await generateDocument();
+        if (!success) {
+            unloadActiveChat();
+            return;
+        }
+    }
+    
+    // Now, run each instruction sequentially
+    for (let i = 0; i < instructions.length; i++) {
+        const inst = instructions[i];
+        const input = document.getElementById('chatInput');
+        if (input) {
+            input.value = inst;
+            const success = await sendChatMessage();
+            if (!success) {
+                break;
+            }
+        }
     }
 }
 
