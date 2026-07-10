@@ -112,9 +112,10 @@
             <h2>Using the Bulk Processor</h2>
             <p>The Bulk Processor allows you to apply a specific conversion task to multiple files simultaneously.</p>
             <ul>
-                <li>Upload multiple files or a zip archive. Note that the Bulk Processor only supports File Types that are defined in our Artefact Types as type <strong>code</strong> (e.g. Python, Java, C#, etc.).</li>
-                <li>Select your <strong>Target Format</strong> (limited to code formats only).</li>
-                <li>Click process to queue the jobs. You can monitor the progress of each file in the table below.</li>
+                <li>Upload multiple files or a zip archive. The Bulk Processor supports both <strong>code</strong> (e.g. Python, Java, C#, etc.) and <strong>documents</strong> (e.g. DOCX, PDF, XLSX, CSV, TXT).</li>
+                <li>Select your <strong>Target Format</strong>.</li>
+                <li>Optionally, specify <strong>Preprocess</strong> or <strong>Postprocess Scripts</strong> to execute custom logic (e.g., Python or Shell scripts) before or after the AI processes each file. Ensure your scripts accept the `--file <tmp_file_path>` argument and modify the file in place.</li>
+                <li>Click process to queue the jobs. You can monitor the progress, pause, or cancel jobs from the table below. Click the info icon next to any failed jobs to view the error logs.</li>
             </ul>
         </section>
 

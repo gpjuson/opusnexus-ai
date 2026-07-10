@@ -1589,6 +1589,8 @@ def convert_code():
     instructions = data.get('instructions', '')
     template_content = data.get('template_content', '')
     source_references = data.get('source_references', [])
+    preprocess_script = data.get('preprocess_script', '')
+    postprocess_script = data.get('postprocess_script', '')
     
     # Determine DLP and load template path if configured
     fmt = FormatConfig.query.filter_by(name=action).first()
@@ -1622,6 +1624,27 @@ def convert_code():
 
     if not legacy_code:
         return jsonify({"error": "No input content provided."}), 400
+
+    import subprocess
+    import tempfile
+
+    if preprocess_script:
+        try:
+            with tempfile.NamedTemporaryFile(mode='w+', delete=False, suffix=".tmp") as tmp:
+                tmp.write(legacy_code)
+                tmp_path = tmp.name
+            
+            cmd = f"{preprocess_script} --file {tmp_path}"
+            result = subprocess.run(cmd, shell=True, text=True, capture_output=True)
+            
+            if result.returncode != 0:
+                return jsonify({"error": f"Preprocess script failed:\n{result.stderr}"}), 500
+            
+            with open(tmp_path, 'r', encoding='utf-8') as f:
+                legacy_code = f.read()
+            # Not deleting tmp_path to allow later audit
+        except Exception as e:
+            return jsonify({"error": f"Failed to execute preprocess script: {str(e)}"}), 500
 
     is_valid, err_msg = validate_user_instructions(instructions)
     if not is_valid: return jsonify({"error": err_msg}), 403
@@ -1798,6 +1821,26 @@ def convert_code():
         parts = output.split('===AI_NOTES_SPLIT===')
         output = parts[0].strip()
         notes = parts[1].strip()
+
+    if postprocess_script:
+        import subprocess
+        import tempfile
+        try:
+            with tempfile.NamedTemporaryFile(mode='w+', delete=False, suffix=".tmp") as tmp:
+                tmp.write(output)
+                tmp_path = tmp.name
+            
+            cmd = f"{postprocess_script} --file {tmp_path}"
+            result = subprocess.run(cmd, shell=True, text=True, capture_output=True)
+            
+            if result.returncode != 0:
+                return jsonify({"error": f"Postprocess script failed:\n{result.stderr}"}), 500
+            
+            with open(tmp_path, 'r', encoding='utf-8') as f:
+                output = f.read()
+            # Not deleting tmp_path to allow later audit
+        except Exception as e:
+            return jsonify({"error": f"Failed to execute postprocess script: {str(e)}"}), 500
 
     if output_file_path:
         if (get_dir_size(get_user_dir(username)) + len(output.encode('utf-8'))) > MAX_DISK_SPACE_BYTES:

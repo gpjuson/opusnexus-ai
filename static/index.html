@@ -298,6 +298,36 @@
         }
 
         textarea.code-area,
+        pre {
+            white-space: pre;
+            overflow: auto;
+        }
+
+        .code-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            background: transparent;
+            position: relative;
+            min-height: 0;
+        }
+
+        .line-numbers {
+            padding: 16px 8px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 13px;
+            line-height: 1.5;
+            color: #a0aabb;
+            background: transparent;
+            text-align: right;
+            user-select: none;
+            overflow: hidden;
+            min-width: 40px;
+            border-right: 1px solid #e0e2ec;
+            white-space: pre;
+        }
+
+        textarea.code-area,
         pre,
         .html-output {
             flex: 1;
@@ -306,6 +336,7 @@
             border: none;
             font-family: 'Courier New', Courier, monospace;
             font-size: 13px;
+            line-height: 1.5;
             resize: none;
             overflow: auto;
             outline: none;
@@ -986,8 +1017,11 @@
                         </div>
                         <input type="file" id="fileUploader" style="display: none;"
                             onchange="handleFileUpload(event, 'mainInput')">
-                        <textarea id="mainInput" class="code-area" placeholder="Paste code or document here..."
-                            oninput="detectAndSetInputFormat()"></textarea>
+                        <div class="code-container" id="mainInputContainer">
+                            <div class="line-numbers" id="mainInputLines">1</div>
+                            <textarea id="mainInput" class="code-area" placeholder="Paste code or document here..."
+                                oninput="detectAndSetInputFormat(); updateLineNumbers(this, 'mainInputLines')" onscroll="syncScroll(this, 'mainInputLines')"></textarea>
+                        </div>
                         <div id="drafterFileDisplay" class="drafter-file-display" style="display:none;">
                             <span class="material-symbols-outlined">description</span>
                             <div>Upload a document to get started</div>
@@ -1011,7 +1045,10 @@
                                     onclick="downloadGeneratedOutput()" style="color:var(--md-sys-color-primary); cursor:pointer;">download</span>
                             </div>
                         </div>
-                        <pre id="codeOutput">Awaiting processing...</pre>
+                        <div class="code-container" id="codeOutputContainer">
+                            <div class="line-numbers" id="codeOutputLines">1</div>
+                            <pre id="codeOutput" onscroll="syncScroll(this, 'codeOutputLines')">Awaiting processing...</pre>
+                        </div>
                         <div id="htmlOutput" class="html-output" style="display:none;"></div>
                     </div>
                 </div>
@@ -1074,6 +1111,13 @@
                                 <option value="">-- No Chat History --</option>
                             </select>
                             <span style="font-size: 11px; color: var(--outline);">Apply refinements from a saved chat history to all batch files</span>
+                        </div>
+                        <div class="config-group" style="margin-top: 8px;">
+                            <label style="font-size: 12px; font-weight: bold; display: flex; align-items: center; gap: 4px;">
+                                <span class="material-symbols-outlined" style="font-size: 16px; color: var(--md-sys-color-primary);">terminal</span> Scripts (Optional)
+                            </label>
+                            <input type="text" id="bulkPreprocessScript" class="text-input" placeholder="Preprocess Command (e.g., python pre.py)" style="margin-bottom: 8px;">
+                            <input type="text" id="bulkPostprocessScript" class="text-input" placeholder="Postprocess Command (e.g., bash post.sh)">
                         </div>
                         <div
                             style="font-weight: bold; margin-top: auto; padding-top: 16px; border-top: 1px solid #e0e2ec;">
@@ -1633,6 +1677,52 @@
     </div>
 
     <script>
+        // Line numbers synchronization
+        function updateLineNumbers(el, targetId) {
+            const linesDiv = document.getElementById(targetId);
+            if (!linesDiv || !el) return;
+            const val = el.value !== undefined ? el.value : el.innerText;
+            const lines = val.split('\n').length;
+            let numbers = '';
+            for (let i = 1; i <= lines; i++) {
+                numbers += i + '\n';
+            }
+            if (linesDiv.innerText !== numbers) {
+                linesDiv.innerText = numbers;
+            }
+        }
+
+        function syncScroll(el, targetId) {
+            const linesDiv = document.getElementById(targetId);
+            if (linesDiv) {
+                linesDiv.scrollTop = el.scrollTop;
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const mainInput = document.getElementById('mainInput');
+            if (mainInput) {
+                const originalSet = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+                Object.defineProperty(mainInput, 'value', {
+                    set(val) {
+                        originalSet.call(this, val);
+                        updateLineNumbers(this, 'mainInputLines');
+                    },
+                    get() {
+                        return Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').get.call(this);
+                    }
+                });
+                updateLineNumbers(mainInput, 'mainInputLines');
+            }
+            
+            const codeOut = document.getElementById('codeOutput');
+            if (codeOut) {
+                const observer = new MutationObserver(() => updateLineNumbers(codeOut, 'codeOutputLines'));
+                observer.observe(codeOut, { childList: true, characterData: true, subtree: true });
+                updateLineNumbers(codeOut, 'codeOutputLines');
+            }
+        });
+
         const appData = {
             formats: [],
             personas: [],
@@ -2055,11 +2145,14 @@
 
         function handleMatrixChange() {
             const target = document.getElementById('globalTarget').value;
+            const codeOutputContainer = document.getElementById('codeOutputContainer');
             if (target === 'Review only') {
-                document.getElementById('codeOutput').style.display = 'none';
+                if (codeOutputContainer) codeOutputContainer.style.display = 'none';
+                else document.getElementById('codeOutput').style.display = 'none';
                 document.getElementById('htmlOutput').style.display = 'block';
             } else {
-                document.getElementById('codeOutput').style.display = 'block';
+                if (codeOutputContainer) codeOutputContainer.style.display = 'flex';
+                else document.getElementById('codeOutput').style.display = 'block';
                 document.getElementById('htmlOutput').style.display = 'none';
             }
         }
@@ -2766,11 +2859,17 @@
                 }
                 saveSavedChats(updatedChats);
                 renderSavedChatsList();
-                
                 if (isUpdate) {
                     alert("Active chat history updated successfully!");
                 } else {
-                    loadSavedChatById(savedChat.id);
+                    loadedChatId = savedChat.id;
+                    const banner = document.getElementById('activeChatBanner');
+                    if (banner) {
+                        banner.style.display = 'flex';
+                        const bannerName = document.getElementById('activeChatName');
+                        if (bannerName) bannerName.innerText = savedChat.description;
+                    }
+                    alert("Chat saved successfully!");
                 }
             } catch (e) {
                 alert("Failed to save chat: " + e.message);
@@ -3570,10 +3669,28 @@
                     const fileObj = bulkFileMap[task.id];
                     if (fileObj) {
                         code = await new Promise((resolve, reject) => {
-                            const reader = new FileReader();
-                            reader.onload = e => resolve(e.target.result);
-                            reader.onerror = reject;
-                            reader.readAsText(fileObj);
+                            const name = fileObj.name.toLowerCase();
+                            if (name.endsWith('.docx') && typeof mammoth !== 'undefined') {
+                                const reader = new FileReader();
+                                reader.onload = function(loadEvent) {
+                                    mammoth.extractRawText({arrayBuffer: loadEvent.target.result})
+                                        .then(res => resolve(res.value))
+                                        .catch(() => {
+                                            const r2 = new FileReader();
+                                            r2.onload = e2 => resolve(e2.target.result);
+                                            r2.readAsText(fileObj);
+                                        });
+                                };
+                                reader.onerror = reject;
+                                reader.readAsArrayBuffer(fileObj);
+                            } else if (name.endsWith('.xlsx') || name.endsWith('.pdf')) {
+                                resolve(`[Binary file: ${fileObj.name} — will be processed server-side]`);
+                            } else {
+                                const reader = new FileReader();
+                                reader.onload = e => resolve(e.target.result);
+                                reader.onerror = reject;
+                                reader.readAsText(fileObj);
+                            }
                         });
                     } else if (task.type === 'Server') {
                         // For server files, send path to backend and let it read
@@ -3598,7 +3715,9 @@
                         enableDlp: enableDlp,
                         output_file_path: outputPath,
                         template_content: '',
-                        source_references: []
+                        source_references: [],
+                        preprocess_script: document.getElementById('bulkPreprocessScript') ? document.getElementById('bulkPreprocessScript').value.trim() : '',
+                        postprocess_script: document.getElementById('bulkPostprocessScript') ? document.getElementById('bulkPostprocessScript').value.trim() : ''
                     };
 
                     let res = await fetch('/api/convert', {

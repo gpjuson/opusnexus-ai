@@ -1362,7 +1362,7 @@ async function downloadAsDocx(htmlContent, filename) {
     const tmp = document.createElement('div');
     tmp.innerHTML = clean;
 
-    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = docx;
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, BorderStyle } = docx;
     const children = [];
 
     function nodeToDocxParagraphs(node) {
@@ -1409,14 +1409,42 @@ async function downloadAsDocx(htmlContent, filename) {
                     }));
                 }
             } else if (tag === 'TABLE') {
+                const tableRows = [];
                 for (const row of el.querySelectorAll('tr')) {
-                    const cells = Array.from(row.querySelectorAll('td, th'))
-                        .map(c => (c.innerText || c.textContent || '').trim());
-                    if (cells.length) {
-                        children.push(new Paragraph({ children: [new TextRun(cells.join('  |  '))] }));
+                    const tableCells = [];
+                    for (const c of row.querySelectorAll('td, th')) {
+                        const cellText = (c.innerText || c.textContent || '').trim();
+                        // Bold for th tags
+                        const isHeader = c.tagName.toUpperCase() === 'TH';
+                        const textRunObj = isHeader ? new TextRun({ text: cellText, bold: true }) : new TextRun(cellText);
+                        tableCells.push(
+                            new TableCell({
+                                children: [new Paragraph({ children: [textRunObj] })],
+                                margins: { top: 100, bottom: 100, left: 100, right: 100 }
+                            })
+                        );
+                    }
+                    if (tableCells.length > 0) {
+                        tableRows.push(new TableRow({ children: tableCells }));
                     }
                 }
-                children.push(new Paragraph({ children: [new TextRun('')] }));
+                if (tableRows.length > 0) {
+                    children.push(
+                        new Table({
+                            rows: tableRows,
+                            width: { size: 100, type: WidthType.PERCENTAGE },
+                            borders: {
+                                top: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
+                                bottom: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
+                                left: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
+                                right: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
+                                insideHorizontal: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
+                                insideVertical: { style: BorderStyle.SINGLE, size: 1, color: "000000" }
+                            }
+                        })
+                    );
+                    children.push(new Paragraph({ children: [new TextRun('')] })); // Spacer after table
+                }
             } else if (tag === 'BR') {
                 children.push(new Paragraph({ children: [new TextRun('')] }));
             } else if (tag === 'HR') {
@@ -1637,11 +1665,17 @@ async function saveCurrentChat() {
         }
         saveSavedChats(updatedChats);
         renderSavedChatsList();
-        
         if (isUpdate) {
             alert("Active chat history updated successfully!");
         } else {
-            loadSavedChatById(savedChat.id);
+            loadedChatId = savedChat.id;
+            const banner = document.getElementById('activeChatBanner');
+            if (banner) {
+                banner.style.display = 'flex';
+                const bannerName = document.getElementById('activeChatName');
+                if (bannerName) bannerName.innerText = savedChat.description;
+            }
+            alert("Chat saved successfully!");
         }
     } catch (e) {
         alert("Failed to save chat: " + e.message);
