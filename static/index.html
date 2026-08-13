@@ -1018,7 +1018,7 @@
                                     onclick="document.getElementById('fileUploader').click()">upload_file</span>
                             </div>
                         </div>
-                        <input type="file" id="fileUploader" style="display: none;"
+                        <input type="file" id="fileUploader" style="display: none;" accept=".csv,.txt,.docx,.DOCX,.doc,.DOC,.xlsx,.XLSX,.pdf,.PDF,.py,.java,.js,.ts,.c,.cpp,.cs,.h,.sh,.ksh,.sql,.xml,.json,.b,.bp"
                             onchange="handleFileUpload(event, 'mainInput')">
                         <div class="code-container" id="mainInputContainer">
                             <div class="line-numbers" id="mainInputLines">1</div>
@@ -1087,106 +1087,75 @@
 
 
 
-            <div id="view-bulk" class="module-view">
-                <div style="display: flex; gap: 24px; flex-wrap: wrap;">
-                    <!-- Upper Row, Left Column -->
-                    <div class="pane"
-                        style="flex: 1; min-width: 300px; padding: 16px; display: flex; flex-direction: column; gap: 16px;">
-                        <div class="config-group">
-                            <label>Target Format</label>
-                            <select class="dropdown" id="bulkTarget"></select>
-                        </div>
-                        <div class="config-group">
-                            <label>Delivery</label>
-                            <select class="dropdown" id="bulkDeliveryType"
-                                onchange="document.getElementById('bulkServerFolder').style.display = this.value === 'server' ? 'block' : 'none'">
-                                <option value="zip">Local Zipped Download</option>
-                                <option value="server">Save to Server Folder</option>
-                            </select>
-                            <input type="text" id="bulkServerFolder" class="text-input"
-                                placeholder="Server folder path..." style="display:none; margin-top: 8px;">
-                        </div>
-                        <div class="config-group" style="margin-top: 8px;">
-                            <label style="font-size: 12px; font-weight: bold; display: flex; align-items: center; gap: 4px;">
-                                <span class="material-symbols-outlined" style="font-size: 16px; color: var(--md-sys-color-primary);">chat</span> Apply Chat History (Optional)
-                            </label>
-                            <select class="dropdown" id="bulkChatHistorySelect">
-                                <option value="">-- No Chat History --</option>
-                            </select>
-                            <span style="font-size: 11px; color: var(--outline);">Apply refinements from a saved chat history to all batch files</span>
-                        </div>
-                        <div class="config-group" style="margin-top: 8px;">
-                            <label style="font-size: 12px; font-weight: bold; display: flex; align-items: center; gap: 4px;">
-                                <span class="material-symbols-outlined" style="font-size: 16px; color: var(--md-sys-color-primary);">terminal</span> Scripts (Optional)
-                            </label>
-                            <input type="text" id="bulkPreprocessScript" class="text-input" placeholder="Preprocess Command (e.g., python pre.py)" style="margin-bottom: 8px;">
-                            <input type="text" id="bulkPostprocessScript" class="text-input" placeholder="Postprocess Command (e.g., bash post.sh)">
-                        </div>
-                        <div
-                            style="font-weight: bold; margin-top: auto; padding-top: 16px; border-top: 1px solid #e0e2ec;">
-                            Queue Files: <span id="bulkCount" style="color: var(--md-sys-color-primary);">0</span>
-                        </div>
-                    </div>
-
-                    <!-- Upper Row, Right Column -->
-                    <div class="pane"
-                        style="flex: 1; min-width: 300px; padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+            <div id="view-bulk" class="module-view" style="flex-direction: column;">
+                <div class="pane" style="padding: 16px; margin-bottom: 16px; flex: none;">
+                    <div style="display: flex; gap: 16px; align-items: stretch;">
                         <div class="bulk-dropzone"
-                            style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;"
+                            style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 40px; cursor: pointer;"
                             id="bulkDropzone"
                             onclick="document.getElementById('bulkFileUploader').click()"
                             ondragover="event.preventDefault(); event.stopPropagation(); this.style.borderColor='var(--md-sys-color-primary)'; this.style.background='#f0f8ff';"
                             ondragleave="this.style.borderColor=''; this.style.background='';"
                             ondrop="event.preventDefault(); event.stopPropagation(); this.style.borderColor=''; this.style.background=''; handleBulkDrop(event);">
-                            <span class="material-symbols-outlined" style="font-size: 32px;">cloud_upload</span><br>
-                            Click or Drag &amp; Drop files here
+                            <span class="material-symbols-outlined" style="font-size: 40px; margin-bottom: 8px;">cloud_upload</span>
+                            <span style="font-weight: 500; font-size: 15px;">Click or Drag &amp; Drop files here</span>
+                            <span style="font-size: 13px; color: var(--outline); margin-top: 4px;">Queue local files for batch processing</span>
                         </div>
                         <input type="file" id="bulkFileUploader" style="display: none;" multiple
                             onchange="handleBulkUploadLocal(event)">
 
-                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                            <button class="btn-secondary" style="flex: 1;" onclick="addBulkFromServer()"><span
-                                    class="material-symbols-outlined" style="font-size:18px;">folder</span> Server
-                                Files</button>
-                        </div>
-
-                        <div style="display: flex; gap: 8px; align-items: center;">
-                            <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()" style="flex: 1;">
-                                <span class="material-symbols-outlined">layers</span> Start Batch Job
-                            </button>
-                            <button class="btn-secondary" id="bulkPauseBtn" onclick="pauseBulkProcess()" style="display: none; flex: 1;">
-                                <span class="material-symbols-outlined" id="bulkPauseIcon">pause</span>
-                                <span id="bulkPauseLabel">Pause</span>
-                            </button>
-                            <button class="btn-danger" id="bulkStopBtn" onclick="stopBulkProcess()" style="display: none; flex: none; padding: 0 14px;">
-                                <span class="material-symbols-outlined">stop_circle</span> Stop
+                        <div style="display: flex;">
+                            <button class="btn-secondary" onclick="openServerBrowserModalForQueue()" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px; min-width: 180px; gap: 8px; border: 1px dashed var(--md-sys-color-outline); background: transparent;">
+                                <span class="material-symbols-outlined" style="font-size:32px;">folder</span>
+                                <span style="font-weight: 500;">Select Server Files</span>
                             </button>
                         </div>
                     </div>
                 </div>
 
                 <!-- Lower Row: Queue Monitoring -->
-                <div class="pane" style="flex: 1; display: flex; flex-direction: column; margin-top: 16px;">
-                    <div class="pane-header">
-                        <span>Job Queue Monitoring</span>
+                <div class="pane" style="flex: 1; display: flex; flex-direction: column;">
+                    <div class="pane-header" style="justify-content: space-between; align-items: center;">
+                        <span style="display: flex; align-items: center; gap: 8px;">
+                            Job Queue Monitoring 
+                            <span class="badge badge-queued" style="font-size: 11px;" id="bulkCountBadge">0</span>
+                        </span>
                         <div style="display: flex; gap: 10px; align-items: center;">
                             <input type="text" id="bulkSearch" class="text-input" placeholder="Search queue..."
-                                style="width: 200px; padding: 4px 8px; font-size: 12px;" onkeyup="renderBulkTable()">
+                                style="width: 160px; padding: 4px 8px; font-size: 12px;" onkeyup="renderBulkTable()">
+                            
                             <button class="btn-sm" id="btnBulkClear" style="background: #e0e2ec;"
-                                onclick="clearBulk('done')" disabled>Clear Finished</button>
+                                onclick="clearBulk('done')" disabled>Clear all done jobs</button>
+
+                            <span style="width: 1px; height: 24px; background: #e0e2ec; margin: 0 4px;"></span>
+
+                            <button class="btn-primary btn-sm" id="bulkStartBtn" onclick="startBulkProcess()" style="gap: 6px;">
+                                <span class="material-symbols-outlined" style="font-size: 16px;">play_arrow</span> Start Batch Job
+                            </button>
+                            <button class="btn-secondary btn-sm" id="bulkPauseBtn" onclick="pauseBulkProcess()" style="display: none; gap: 6px;">
+                                <span class="material-symbols-outlined" id="bulkPauseIcon" style="font-size: 16px;">pause</span>
+                                <span id="bulkPauseLabel">Pause</span>
+                            </button>
+                            <button class="btn-danger btn-sm" id="bulkStopBtn" onclick="stopBulkProcess()" style="display: none; gap: 6px; padding: 4px 10px;">
+                                <span class="material-symbols-outlined" style="font-size: 16px;">stop</span> Stop
+                            </button>
                         </div>
                     </div>
-                    <div style="flex: 1; overflow-y: auto; padding: 16px;">
+                    <div style="flex: 1; overflow-y: auto; padding: 0;">
                         <div id="bulkJobBanner"></div>
-                        <table style="margin-top: 0; min-width: 800px;" id="bulkTable">
-                            <thead>
+                        <table style="margin-top: 0; min-width: 1200px; border-left: none; border-right: none;" id="bulkTable">
+                            <thead style="position: sticky; top: 0; z-index: 10;">
                                 <tr>
-                                    <th>Ref ID</th>
-                                    <th>Filename</th>
-                                    <th>Target Format</th>
-                                    <th>Status</th>
-                                    <th>Elapsed</th>
-                                    <th>Action</th>
+                                    <th style="width: 60px; cursor:pointer; user-select:none;" onclick="sortBulkTable('id')">Ref ID <span id="bulkSortIcon_id" style="font-size:12px;"></span></th>
+                                    <th style="min-width: 150px; cursor:pointer; user-select:none;" onclick="sortBulkTable('name')">Filename <span id="bulkSortIcon_name" style="font-size:12px;"></span></th>
+                                    <th style="width: 180px; cursor:pointer; user-select:none;" onclick="sortBulkTable('targetFormat')">Target Format <span id="bulkSortIcon_targetFormat" style="font-size:12px;"></span></th>
+                                    <th style="width: 100px; cursor:pointer; user-select:none;" onclick="sortBulkTable('outputType')">Output Type <span id="bulkSortIcon_outputType" style="font-size:12px;"></span></th>
+                                    <th style="width: 150px; cursor:pointer; user-select:none;" onclick="sortBulkTable('delivery')">Delivery <span id="bulkSortIcon_delivery" style="font-size:12px;"></span></th>
+                                    <th style="width: 150px; cursor:pointer; user-select:none;" onclick="sortBulkTable('chatHistory')">Chat History <span id="bulkSortIcon_chatHistory" style="font-size:12px;"></span></th>
+                                    <th style="min-width: 130px; cursor:pointer; user-select:none;" onclick="sortBulkTable('remarks')">Remarks <span id="bulkSortIcon_remarks" style="font-size:12px;"></span></th>
+                                    <th style="width: 130px; cursor:pointer; user-select:none;" onclick="sortBulkTable('uploadTimeISO')">Queued <span id="bulkSortIcon_uploadTimeISO" style="font-size:12px;">▼</span></th>
+                                    <th style="width: 90px; cursor:pointer; user-select:none;" onclick="sortBulkTable('status')">Status <span id="bulkSortIcon_status" style="font-size:12px;"></span></th>
+                                    <th style="width: 70px; text-align: center;">Action</th>
                                 </tr>
                             </thead>
                             <tbody></tbody>
@@ -1302,7 +1271,7 @@
                     <span class="material-symbols-outlined" style="font-size: 24px;">cloud_upload</span><br>
                     <span style="font-size: 12px; font-weight: bold;">Click or drag files here</span>
                 </div>
-                <input type="file" id="refUploader" style="display: none;" onchange="handleRefUpload(event)" multiple>
+                <input type="file" id="refUploader" style="display: none;" accept=".csv,.txt,.docx,.DOCX,.doc,.DOC,.xlsx,.XLSX,.pdf,.PDF,.py,.java,.js,.ts,.c,.cpp,.cs,.h,.sh,.ksh,.sql,.xml,.json,.b,.bp" onchange="handleRefUpload(event)" multiple>
 
                 <ul class="ref-list" id="refList"
                     style="margin: 8px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;">
@@ -1490,6 +1459,29 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="jobDetailsModal" style="display:none;">
+        <div class="modal" style="width: 500px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 12px;">
+                <h3 style="margin: 0; color: #1a1c1e;">Job Details</h3>
+                <span class="material-symbols-outlined" style="cursor:pointer;" onclick="document.getElementById('jobDetailsModal').style.display='none'">close</span>
+            </div>
+            <div class="modal-body" style="margin-top: 14px;">
+                <table style="width: 100%; text-align: left; border-collapse: collapse;">
+                    <tr><td style="padding: 8px; border-bottom: 1px solid #e0e2ec; font-weight: bold; width: 40%;">Ref ID</td><td style="padding: 8px; border-bottom: 1px solid #e0e2ec;" id="jdRef"></td></tr>
+                    <tr><td style="padding: 8px; border-bottom: 1px solid #e0e2ec; font-weight: bold;">Filename</td><td style="padding: 8px; border-bottom: 1px solid #e0e2ec; word-break: break-all;" id="jdFilename"></td></tr>
+                    <tr><td style="padding: 8px; border-bottom: 1px solid #e0e2ec; font-weight: bold;">Status</td><td style="padding: 8px; border-bottom: 1px solid #e0e2ec;" id="jdStatus"></td></tr>
+                    <tr><td style="padding: 8px; border-bottom: 1px solid #e0e2ec; font-weight: bold;">Queued At</td><td style="padding: 8px; border-bottom: 1px solid #e0e2ec;" id="jdQueued"></td></tr>
+                    <tr><td style="padding: 8px; border-bottom: 1px solid #e0e2ec; font-weight: bold;">Started At</td><td style="padding: 8px; border-bottom: 1px solid #e0e2ec;" id="jdStarted"></td></tr>
+                    <tr><td style="padding: 8px; border-bottom: 1px solid #e0e2ec; font-weight: bold;">Finished At</td><td style="padding: 8px; border-bottom: 1px solid #e0e2ec;" id="jdFinished"></td></tr>
+                    <tr><td style="padding: 8px; font-weight: bold;">Elapsed Time</td><td style="padding: 8px;" id="jdElapsed"></td></tr>
+                </table>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-primary" onclick="document.getElementById('jobDetailsModal').style.display='none'">Close</button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="errorDetailsModal" style="display:none;">
         <div class="modal" style="width: 500px;">
             <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 12px;">
@@ -1562,6 +1554,12 @@
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Default Output Filename</label>
+                    <input type="text" id="formatDefaultOutputFilename" class="text-input"
+                        placeholder="e.g. {TargetOutputFormat} - {SourceFileName}.{ext}">
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Description</label>
                     <input type="text" id="formatDescription" class="text-input"
                         placeholder="Short description of the format">
@@ -1571,6 +1569,10 @@
                     <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
                         <input type="checkbox" id="formatEnabled" checked
                             style="accent-color: var(--md-sys-color-primary);"> Enabled
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
+                        <input type="checkbox" id="formatEnableDlp"
+                            style="accent-color: var(--md-sys-color-primary);"> Enable DLP (Data Loss Prevention)
                     </label>
                 </div>
             </div>
@@ -1596,6 +1598,73 @@
                 <button class="btn-secondary" onclick="clearSelectedTemplate()" style="color: #ba1a1a;">Clear Selection</button>
                 <div style="display: flex; gap: 8px;">
                     <button class="btn-secondary" onclick="document.getElementById('templateBrowserModal').style.display='none'">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Server Reference / Folder Browser Modal -->
+    <div class="modal-overlay" id="serverBrowserModal" style="z-index: 160; display: none;">
+        <div class="modal" style="width: 820px; max-width: 95vw; height: 560px; max-height: 90vh; display: flex; flex-direction: column; padding: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #e0e2ec;">
+                <span style="display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 15px;">
+                    <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">folder_open</span>
+                    <span id="serverBrowserModalTitle">Select Server Folder</span>
+                </span>
+                <button class="btn-icon" onclick="closeServerBrowserModal()">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+            
+            <div style="display: flex; flex: 1; min-height: 0; gap: 16px; margin-top: 12px;">
+                <!-- Left Column: Folder Tree -->
+                <div style="width: 210px; border-right: 1px solid #e0e2ec; padding-right: 12px; overflow-y: auto;" id="serverBrowserTreeIndex">
+                    <span style="color:var(--outline); font-style:italic;">Loading tree...</span>
+                </div>
+
+                <!-- Right Column: Navigation & Content Table -->
+                <div style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
+                        <div style="display: flex; align-items: center; gap: 6px; flex: 1; overflow: hidden;">
+                            <button class="btn-secondary" onclick="serverBrowserGoUpIndex()" style="padding: 4px 10px; font-size: 12px; display: flex; align-items: center; gap: 4px; flex-shrink: 0;" id="serverBrowserGoUpBtnIndex">
+                                <span class="material-symbols-outlined" style="font-size: 16px;">arrow_upward</span> Up
+                            </button>
+                            <div style="font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: white; padding: 4px 10px; border-radius: 6px; border: 1px solid #c4c6cf; flex: 1;" id="serverBrowserBreadcrumbIndex">
+                                /
+                            </div>
+                        </div>
+                        <input type="text" id="serverBrowserSearchIndex" class="text-input" placeholder="Search..." oninput="filterServerBrowserItemsIndex()" style="width: 150px; padding: 5px 10px; font-size: 12px; flex-shrink: 0;">
+                    </div>
+
+                    <div style="flex: 1; overflow-y: auto; border: 1px solid #e0e2ec; border-radius: 8px;">
+                        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                            <thead>
+                                <tr style="border-bottom: 1px solid #e0e2ec; text-align: left; color: var(--outline); font-size: 11px; text-transform: uppercase;">
+                                    <th style="padding: 6px 8px;">Name</th>
+                                    <th style="padding: 6px 8px; width: 90px;">Type</th>
+                                    <th style="padding: 6px 8px; width: 80px; text-align: right;">Size</th>
+                                </tr>
+                            </thead>
+                            <tbody id="serverBrowserItemsTableIndex">
+                                <tr><td colspan="3" style="text-align: center; color: var(--outline); padding: 20px;">Loading contents...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid #e0e2ec; margin-top: 12px;">
+                <div style="font-size: 12px; display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px;" id="serverBrowserSelectionStatusIndex">
+                    <span class="material-symbols-outlined" style="font-size: 16px; color: var(--outline);">info</span>
+                    <span style="color: var(--outline);">No item selected</span>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button class="btn-secondary" onclick="selectCurrentServerFolderIndex()" style="font-size: 12px; padding: 6px 12px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">folder</span> Select Current Folder
+                    </button>
+                    <button class="btn-primary" id="serverBrowserConfirmBtnIndex" onclick="confirmServerSelectionIndex()" style="font-size: 12px; padding: 6px 14px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">check</span> Select Folder
+                    </button>
                 </div>
             </div>
         </div>
@@ -1884,6 +1953,7 @@
                     if (appIcon) appIcon.innerText = "library_books";
                     populateDropdowns('all'); 
                     populateBulkChatHistoryDropdown();
+                    renderBulkTable();
                 }
                 
                 // Render chats for the active module
@@ -1988,84 +2058,81 @@
 
         // Fetch / Upload handlers for Input Source & Templates
         function handleFileUpload(event, targetId) {
-            const file = event.target.files[0];
-            if (!file) return;
+            const files = event.target && event.target.files ? event.target.files : (event.files || null);
+            if (!files || !files[0]) return;
+            const file = files[0];
+            const nameLower = file.name.toLowerCase();
 
-            if (file.name.endsWith('.docx')) {
+            if (nameLower.endsWith('.docx') || nameLower.endsWith('.doc')) {
                 readDocxFile(file, function(text) {
-                    document.getElementById(targetId).value = text;
-                    if (targetId === 'mainInput') {
-                        detectAndSetInputFormat(file.name);
+                    const el = document.getElementById(targetId);
+                    if (el) {
+                        el.value = text;
+                        if (targetId === 'mainInput') {
+                            detectAndSetInputFormat(file.name);
+                            updateLineNumbers(el, 'mainInputLines');
+                        }
                     }
                 });
             } else {
                 const reader = new FileReader();
                 reader.onload = function (e) {
-                    document.getElementById(targetId).value = e.target.result;
-                    if (targetId === 'mainInput') {
-                        detectAndSetInputFormat(file.name);
+                    const el = document.getElementById(targetId);
+                    if (el) {
+                        el.value = e.target.result;
+                        if (targetId === 'mainInput') {
+                            detectAndSetInputFormat(file.name);
+                            updateLineNumbers(el, 'mainInputLines');
+                        }
                     }
                 };
                 reader.readAsText(file);
             }
-            event.target.value = '';
+            if (event.target && event.target.value !== undefined) event.target.value = '';
         }
 
-        // Clears the Input Source pane — called by the trash icon in the pane header.
-        function clearInput() {
-            // Clear the text area
-            const mainInput = document.getElementById('mainInput');
-            if (mainInput) {
-                mainInput.value = '';
-                mainInput.style.display = 'block';
+        function addRefToList(fileName, content = '') {
+            const ul = document.getElementById('refList');
+            if (!ul) return;
+            const li = document.createElement('li');
+            li.style.display = "flex";
+            li.style.alignItems = "center";
+            li.style.justifyContent = "space-between";
+            li.style.background = "#eef1f6";
+            li.style.padding = "4px 8px";
+            li.style.borderRadius = "4px";
+            li.style.fontSize = "12px";
+
+            if (content) {
+                li.dataset.refContent = content;
+                li.dataset.refName = fileName;
             }
-            // Reset the file uploader so the same file can be re-uploaded
-            const fileUploader = document.getElementById('fileUploader');
-            if (fileUploader) fileUploader.value = '';
-            // Hide the drafter file display chip
-            const drafterDisplay = document.getElementById('drafterFileDisplay');
-            if (drafterDisplay) drafterDisplay.style.display = 'none';
-            const drafterFileName = document.getElementById('drafterFileName');
-            if (drafterFileName) { drafterFileName.textContent = ''; drafterFileName.style.display = 'none'; }
-            // Reset the detected input format dropdown
-            const inputFormat = document.getElementById('inputFormat');
-            if (inputFormat) inputFormat.value = '';
+
+            li.innerHTML = `<span title="${escapeHtml(fileName)}">${escapeHtml(fileName)}</span> <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a; font-size: 16px;" onclick="this.parentElement.remove()" title="Remove">cancel</span>`;
+            ul.appendChild(li);
         }
 
-        function fetchFromUrl(targetId) {
-            const url = prompt("Enter URL or GitHub Link:");
-            if (url) {
-                document.getElementById(targetId).value = `/* Fetched content from: ${url} */\n`;
-                if (targetId === 'mainInput') {
-                    detectAndSetInputFormat();
+        function handleRefUpload(event) {
+            const files = event.target && event.target.files ? event.target.files : (event.dataTransfer ? event.dataTransfer.files : []);
+            if (!files || files.length === 0) return;
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const filenameLower = file.name.toLowerCase();
+
+                if (filenameLower.endsWith('.docx') || filenameLower.endsWith('.doc')) {
+                    readDocxFile(file, function(text) {
+                        addRefToList(file.name, text);
+                    });
+                } else {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        addRefToList(file.name, e.target.result);
+                    };
+                    reader.readAsText(file);
                 }
             }
-        }
-        function handleTplUpload(event) {
-            if (event.target.files[0]) {
-                document.getElementById('outputTemplatePath').value = event.target.files[0].name;
-            }
-            event.target.value = '';
-        }
-        function setTemplateUrl() {
-            const url = prompt("Enter Output Template URL:");
-            if (url) document.getElementById('outputTemplatePath').value = url;
-        }
-        function handleRefUpload(event) {
-            const ul = document.getElementById('refList');
-            for (let i = 0; i < event.target.files.length; i++) {
-                const li = document.createElement('li');
-                li.style.display = "flex";
-                li.style.alignItems = "center";
-                li.style.justifyContent = "space-between";
-                li.style.background = "#eef1f6";
-                li.style.padding = "4px 8px";
-                li.style.borderRadius = "4px";
-                li.style.fontSize = "12px";
-                li.innerHTML = `<span>${event.target.files[i].name}</span> <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a; font-size: 16px;" onclick="this.parentElement.remove()" title="Remove">cancel</span>`;
-                ul.appendChild(li);
-            }
-            event.target.value = '';
+            if (event.target && event.target.value !== undefined) event.target.value = '';
         }
         function addReferenceUrl() {
             const url = prompt("Enter Reference URL:");
@@ -2108,7 +2175,22 @@
                 targetSelect.innerHTML = validTargets.map(i => `<option value="${i.name}">${i.name}</option>`).join('');
             }
             if (document.getElementById('bulkTarget')) {
-                document.getElementById('bulkTarget').innerHTML = `<option value="">-- Select Target Format --</option>` + createOptions(appData.formats.filter(f => isEnabled(f) && f.usage !== 'input' && f.type === 'code'));
+                const targets = appData.formats.filter(f => isEnabled(f) && (f.usage === 'target' || f.usage === 'both'));
+                const codeTargets = targets.filter(f => f.type === 'code');
+                const docTargets = targets.filter(f => f.type === 'doc' || f.type === 'both');
+                
+                let html = '<option value="">-- Select Target Output Format --</option>';
+                if (codeTargets.length > 0) {
+                    html += '<optgroup label="Code Formats">' +
+                        codeTargets.map(f => `<option value="${escHtml(f.name)}">${escHtml(f.name)}</option>`).join('') +
+                        '</optgroup>';
+                }
+                if (docTargets.length > 0) {
+                    html += '<optgroup label="Document Formats">' +
+                        docTargets.map(f => `<option value="${escHtml(f.name)}">${escHtml(f.name)}</option>`).join('') +
+                        '</optgroup>';
+                }
+                document.getElementById('bulkTarget').innerHTML = html;
             }
 
             document.getElementById('globalModel').innerHTML = createOptions(appData.models);
@@ -2546,7 +2628,13 @@
                 chat_history: chatHistory, // Send the loaded chat history
                 model: document.getElementById('globalModel').value,
                 persona: document.getElementById('globalPersona').value,
-                source_references: Array.from(document.querySelectorAll('#refList li span')).map(span => span.innerText)
+                source_references: Array.from(document.querySelectorAll('#refList li')).map(li => {
+                    if (li.dataset && li.dataset.refContent) {
+                        return `--- Source: ${li.dataset.refName || 'Reference Document'} ---\n${li.dataset.refContent}`;
+                    }
+                    const span = li.querySelector('span');
+                    return span ? span.innerText : li.innerText;
+                })
             };
 
             if (getPlan) {
@@ -2667,7 +2755,13 @@
                 chat_history: chatHistory, // Pass complete chat history
                 model: document.getElementById('globalModel').value,
                 persona: document.getElementById('globalPersona').value,
-                source_references: Array.from(document.querySelectorAll('#refList li span')).map(span => span.innerText)
+                source_references: Array.from(document.querySelectorAll('#refList li')).map(li => {
+                    if (li.dataset && li.dataset.refContent) {
+                        return `--- Source: ${li.dataset.refName || 'Reference Document'} ---\n${li.dataset.refContent}`;
+                    }
+                    const span = li.querySelector('span');
+                    return span ? span.innerText : li.innerText;
+                })
             };
 
             if (getPlan) {
@@ -3386,30 +3480,397 @@
         let bulkFileMap = {}; // stores actual File objects by queue id
         let isBulkRunning = false;
         let isBulkPaused = false;
+        let bulkSortField = 'uploadTimeISO';
+        let bulkSortDir = 'desc';
         loadBulkQueue();
 
         function handleBulkUploadLocal(event) {
-            Array.from(event.target.files).forEach(f => addToQueue(f.name, "Local", f));
+            if (!event.target.files) return;
+            Array.from(event.target.files).forEach(f => {
+                const displayName = f.webkitRelativePath || f.name;
+                addToQueue(displayName, "Local", f);
+            });
             event.target.value = '';
         }
+
         function handleBulkDrop(event) {
-            const files = event.dataTransfer.files;
-            if (files.length) Array.from(files).forEach(f => addToQueue(f.name, "Local", f));
+            event.preventDefault();
+            const items = event.dataTransfer ? event.dataTransfer.items : null;
+            if (items && items.length > 0 && typeof items[0].webkitGetAsEntry === 'function') {
+                for (let i = 0; i < items.length; i++) {
+                    const entry = items[i].webkitGetAsEntry();
+                    if (entry) {
+                        traverseFileTree(entry);
+                    }
+                }
+            } else {
+                const files = event.dataTransfer ? event.dataTransfer.files : [];
+                if (files && files.length) Array.from(files).forEach(f => addToQueue(f.name, "Local", f));
+            }
         }
-        function addBulkFromServer() {
+
+        function traverseFileTree(item, path = '') {
+            if (!item) return;
+            if (item.isFile) {
+                item.file(file => {
+                    const relPath = path ? path + '/' + file.name : file.name;
+                    addToQueue(relPath, "Local", file);
+                });
+            } else if (item.isDirectory) {
+                const dirReader = item.createReader();
+                const readEntries = () => {
+                    dirReader.readEntries(entries => {
+                        if (!entries || entries.length === 0) return;
+                        for (let i = 0; i < entries.length; i++) {
+                            traverseFileTree(entries[i], path ? path + '/' + item.name : item.name);
+                        }
+                        readEntries();
+                    });
+                };
+                readEntries();
+            }
+        }
+
+        async function addServerPathToQueue(path, isDir = null) {
+            if (!path) return;
+            const cleanPath = path === '/' ? '/' : path.replace(/\/$/, '');
+            const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+
+            async function processFolder(folderPath) {
+                try {
+                    const res = await fetch(`/api/explorer?username=${encodeURIComponent(u)}&path=${encodeURIComponent(folderPath)}`);
+                    const data = await res.json();
+                    if (res.ok && data.items && data.items.length > 0) {
+                        for (const item of data.items) {
+                            const basePath = folderPath === '/' ? '' : folderPath;
+                            const itemPath = basePath + '/' + item.name;
+                            if (item.is_dir) {
+                                await processFolder(itemPath);
+                            } else {
+                                const cleanItemPath = itemPath.replace(/^\//, '');
+                                addToQueue(cleanItemPath, "Server");
+                            }
+                        }
+                    } else if (res.ok && data.items && data.items.length === 0) {
+                        console.log("Selected folder is empty:", folderPath);
+                    } else {
+                        addToQueue(cleanPath.replace(/^\//, ''), "Server");
+                    }
+                } catch (e) {
+                    console.error("Error expanding server folder:", e);
+                    addToQueue(cleanPath.replace(/^\//, ''), "Server");
+                }
+            }
+
+            if (isDir === true) {
+                await processFolder(cleanPath === '' ? '/' : cleanPath);
+            } else if (isDir === false) {
+                addToQueue(cleanPath.replace(/^\//, ''), "Server");
+            } else {
+                try {
+                    const checkRes = await fetch(`/api/explorer?username=${encodeURIComponent(u)}&path=${encodeURIComponent(cleanPath || '/')}`);
+                    const checkData = await checkRes.json();
+                    if (checkRes.ok && checkData.items !== undefined) {
+                        await processFolder(cleanPath === '' ? '/' : cleanPath);
+                        return;
+                    }
+                } catch (e) {}
+                addToQueue(cleanPath.replace(/^\//, ''), "Server");
+            }
+        }
+
+        async function addBulkFromServer() {
             const path = prompt("Enter Server Path:");
-            if (path) addToQueue(path, "Server");
+            if (path) await addServerPathToQueue(path);
+        }
+
+        function escHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        let serverBrowserTreeDataIndex = null;
+        let serverBrowserCurrentPathIndex = '/';
+        let serverBrowserSelectedItemIndex = null;
+        let serverBrowserCurrentItemsIndex = [];
+        let serverBrowserModeIndex = 'delivery'; // 'delivery' (folder only) or 'queue' (file & folder)
+
+        async function openServerFolderBrowserForBulk() {
+            serverBrowserModeIndex = 'delivery';
+            serverBrowserSelectedItemIndex = null;
+            serverBrowserCurrentPathIndex = '/';
+            const titleEl = document.getElementById('serverBrowserModalTitle');
+            if (titleEl) titleEl.innerText = 'Select Server Folder';
+            const confirmBtn = document.getElementById('serverBrowserConfirmBtnIndex');
+            if (confirmBtn) confirmBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:16px;">folder</span> Select Folder';
+            updateServerSelectionStatusIndex();
+            const modal = document.getElementById('serverBrowserModal');
+            if (modal) modal.style.display = 'flex';
+            await loadServerBrowserTreeIndex();
+            await loadServerBrowserFolderIndex('/');
+        }
+
+        async function openServerBrowserModalForQueue() {
+            serverBrowserModeIndex = 'queue';
+            serverBrowserSelectedItemIndex = null;
+            serverBrowserCurrentPathIndex = '/';
+            const titleEl = document.getElementById('serverBrowserModalTitle');
+            if (titleEl) titleEl.innerText = 'Select Server File or Folder';
+            const confirmBtn = document.getElementById('serverBrowserConfirmBtnIndex');
+            if (confirmBtn) confirmBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:16px;">add</span> Add to Queue';
+            updateServerSelectionStatusIndex();
+            const modal = document.getElementById('serverBrowserModal');
+            if (modal) modal.style.display = 'flex';
+            await loadServerBrowserTreeIndex();
+            await loadServerBrowserFolderIndex('/');
+        }
+
+        function closeServerBrowserModal() {
+            const modal = document.getElementById('serverBrowserModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        async function loadServerBrowserTreeIndex() {
+            const treeDiv = document.getElementById('serverBrowserTreeIndex');
+            if (!treeDiv) return;
+            treeDiv.innerHTML = '<span style="color:var(--outline); font-style:italic;">Loading tree...</span>';
+            try {
+                const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+                const res = await fetch(`/api/explorer_tree?username=${encodeURIComponent(u)}`);
+                const data = await res.json();
+                if (data.tree) {
+                    serverBrowserTreeDataIndex = data.tree;
+                    renderServerTreeNodesIndex(data.tree, treeDiv);
+                } else {
+                    treeDiv.innerHTML = '<span style="color:#ba1a1a;">Failed to load tree</span>';
+                }
+            } catch (e) {
+                console.error('Error loading server browser tree:', e);
+                treeDiv.innerHTML = '<span style="color:#ba1a1a;">Error loading tree</span>';
+            }
+        }
+
+        function renderServerTreeNodesIndex(nodes, container) {
+            container.innerHTML = '';
+            const ul = document.createElement('div');
+            ul.style.display = 'flex';
+            ul.style.flexDirection = 'column';
+            ul.style.gap = '3px';
+
+            function buildNodeHtml(node, depth = 0) {
+                const itemDiv = document.createElement('div');
+                itemDiv.style.paddingLeft = (depth * 12) + 'px';
+                itemDiv.style.display = 'flex';
+                itemDiv.style.alignItems = 'center';
+                itemDiv.style.gap = '4px';
+                itemDiv.style.cursor = 'pointer';
+                itemDiv.style.padding = '3px 6px';
+                itemDiv.style.borderRadius = '4px';
+                itemDiv.style.fontSize = '12px';
+                
+                const isCurrent = serverBrowserCurrentPathIndex === node.path || serverBrowserCurrentPathIndex === node.path.replace(/\/$/, '');
+                if (isCurrent) {
+                    itemDiv.style.background = '#e8f0fe';
+                    itemDiv.style.color = '#1a73e8';
+                    itemDiv.style.fontWeight = 'bold';
+                }
+
+                const icon = node.children && node.children.length > 0 ? 'folder' : 'folder';
+                itemDiv.innerHTML = `
+                    <span class="material-symbols-outlined" style="font-size:16px; color:var(--md-sys-color-primary);">${icon}</span>
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(node.name)}</span>
+                `;
+
+                itemDiv.onclick = (e) => {
+                    e.stopPropagation();
+                    loadServerBrowserFolderIndex(node.path);
+                    selectServerItemIndex(node.path, node.name, true);
+                };
+
+                ul.appendChild(itemDiv);
+
+                if (node.children && node.children.length > 0) {
+                    node.children.forEach(child => buildNodeHtml(child, depth + 1));
+                }
+            }
+
+            nodes.forEach(node => buildNodeHtml(node, 0));
+            container.appendChild(ul);
+        }
+
+        async function loadServerBrowserFolderIndex(path) {
+            serverBrowserCurrentPathIndex = path || '/';
+            const breadcrumb = document.getElementById('serverBrowserBreadcrumbIndex');
+            if (breadcrumb) breadcrumb.innerText = serverBrowserCurrentPathIndex;
+            const tableBody = document.getElementById('serverBrowserItemsTableIndex');
+            if (tableBody) tableBody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--outline); padding: 20px;">Loading folder...</td></tr>';
+
+            const goUpBtn = document.getElementById('serverBrowserGoUpBtnIndex');
+            if (goUpBtn) goUpBtn.disabled = (serverBrowserCurrentPathIndex === '/' || serverBrowserCurrentPathIndex === '');
+
+            try {
+                const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+                const res = await fetch(`/api/explorer?username=${encodeURIComponent(u)}&path=${encodeURIComponent(serverBrowserCurrentPathIndex)}`);
+                const data = await res.json();
+                if (res.ok && data.items) {
+                    serverBrowserCurrentItemsIndex = data.items;
+                    renderServerBrowserItemsIndex(data.items);
+                } else {
+                    if (tableBody) tableBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Error: ${escHtml(data.error || 'Failed to load folder')}</td></tr>`;
+                }
+            } catch (e) {
+                if (tableBody) tableBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Network error loading folder: ${escHtml(e.message)}</td></tr>`;
+            }
+
+            if (serverBrowserTreeDataIndex) {
+                renderServerTreeNodesIndex(serverBrowserTreeDataIndex, document.getElementById('serverBrowserTreeIndex'));
+            }
+        }
+
+        function renderServerBrowserItemsIndex(items) {
+            const tableBody = document.getElementById('serverBrowserItemsTableIndex');
+            if (!tableBody) return;
+            const query = (document.getElementById('serverBrowserSearchIndex')?.value || '').toLowerCase().trim();
+            let filtered = items;
+            if (query) {
+                filtered = items.filter(i => i.name.toLowerCase().includes(query));
+            }
+
+            if (filtered.length === 0) {
+                tableBody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--outline); padding:20px;">Folder is empty</td></tr>';
+                return;
+            }
+
+            filtered.sort((a, b) => {
+                if (a.is_dir && !b.is_dir) return -1;
+                if (!a.is_dir && b.is_dir) return 1;
+                return a.name.localeCompare(b.name);
+            });
+
+            tableBody.innerHTML = filtered.map(item => {
+                const basePath = serverBrowserCurrentPathIndex === '/' ? '' : serverBrowserCurrentPathIndex.replace(/\/$/, '');
+                const itemRelPath = basePath + '/' + item.name;
+                const isSelected = serverBrowserSelectedItemIndex && serverBrowserSelectedItemIndex.path === itemRelPath;
+                const isFolderOnly = serverBrowserModeIndex === 'delivery';
+                const rowOpacity = (isFolderOnly && !item.is_dir) ? 'opacity: 0.5;' : '';
+                const rowStyle = isSelected ? 'background:#e8f0fe;' : rowOpacity;
+                const iconName = item.is_dir ? 'folder' : 'description';
+                const typeLabel = item.is_dir ? 'Folder' : (item.name.split('.').pop().toUpperCase() || 'FILE');
+                const sizeLabel = item.is_dir ? '-' : (item.size > 1024 ? (item.size / 1024).toFixed(1) + ' KB' : item.size + ' B');
+
+                return `
+                    <tr style="cursor:pointer; border-bottom:1px solid #f0f4f9; ${rowStyle}"
+                        onclick="selectServerItemIndex('${escHtml(itemRelPath)}', '${escHtml(item.name)}', ${item.is_dir})"
+                        ondblclick="${item.is_dir ? `loadServerBrowserFolderIndex('${escHtml(itemRelPath)}')` : ''}">
+                        <td style="padding: 8px; display: flex; align-items: center; gap: 8px;">
+                            <span class="material-symbols-outlined" style="font-size: 18px; color: ${item.is_dir ? 'var(--md-sys-color-primary)' : '#666'};">${iconName}</span>
+                            <span style="font-weight: 500;">${escHtml(item.name)}</span>
+                        </td>
+                        <td style="padding: 8px; color: var(--outline); font-size: 11px;">${escHtml(typeLabel)}</td>
+                        <td style="padding: 8px; text-align: right; color: var(--outline); font-size: 11px; font-family: monospace;">${sizeLabel}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function filterServerBrowserItemsIndex() {
+            renderServerBrowserItemsIndex(serverBrowserCurrentItemsIndex);
+        }
+
+        function selectServerItemIndex(path, name, isDir) {
+            if (serverBrowserModeIndex === 'delivery' && !isDir) {
+                const statusDiv = document.getElementById('serverBrowserSelectionStatusIndex');
+                if (statusDiv) {
+                    statusDiv.innerHTML = '<span class="material-symbols-outlined" style="font-size:16px; color:#ba1a1a;">warning</span><span style="color:#ba1a1a;">Only folders can be selected in folder mode. Double-click to open subfolders.</span>';
+                }
+                return;
+            }
+            serverBrowserSelectedItemIndex = { path, name, isDir };
+            updateServerSelectionStatusIndex();
+            renderServerBrowserItemsIndex(serverBrowserCurrentItemsIndex);
+        }
+
+        function selectCurrentServerFolderIndex() {
+            const curPath = serverBrowserCurrentPathIndex || '/';
+            const folderName = curPath === '/' ? '(root folder)' : curPath.split('/').filter(Boolean).pop();
+            serverBrowserSelectedItemIndex = { path: curPath, name: folderName, isDir: true };
+            updateServerSelectionStatusIndex();
+        }
+
+        function updateServerSelectionStatusIndex() {
+            const statusDiv = document.getElementById('serverBrowserSelectionStatusIndex');
+            const confirmBtn = document.getElementById('serverBrowserConfirmBtnIndex');
+            if (!statusDiv) return;
+            if (!serverBrowserSelectedItemIndex) {
+                statusDiv.innerHTML = '<span class="material-symbols-outlined" style="font-size:16px; color:var(--outline);">info</span><span style="color:var(--outline);">No item selected</span>';
+            } else {
+                const icon = serverBrowserSelectedItemIndex.isDir ? 'folder' : 'description';
+                const label = serverBrowserSelectedItemIndex.isDir ? 'Folder' : 'File';
+                statusDiv.innerHTML = `
+                    <span class="material-symbols-outlined" style="font-size:16px; color:var(--md-sys-color-primary);">${icon}</span>
+                    <span>Selected ${label}: <strong>${escHtml(serverBrowserSelectedItemIndex.path)}</strong></span>
+                `;
+            }
+        }
+
+        function serverBrowserGoUpIndex() {
+            if (!serverBrowserCurrentPathIndex || serverBrowserCurrentPathIndex === '/') return;
+            const parts = serverBrowserCurrentPathIndex.replace(/\/$/, '').split('/');
+            parts.pop();
+            const parentPath = parts.join('/') || '/';
+            loadServerBrowserFolderIndex(parentPath);
+        }
+
+        async function confirmServerSelectionIndex() {
+            if (serverBrowserModeIndex === 'delivery') {
+                const folderPath = (serverBrowserSelectedItemIndex && serverBrowserSelectedItemIndex.isDir)
+                    ? serverBrowserSelectedItemIndex.path
+                    : (serverBrowserCurrentPathIndex || '');
+                const cleanFolder = folderPath === '/' ? '' : folderPath.replace(/^\//, '');
+                
+                if (currentRowForBrowser) {
+                    updateQueueItem(currentRowForBrowser, 'serverFolder', cleanFolder);
+                    renderBulkTable();
+                    currentRowForBrowser = null;
+                }
+            } else if (serverBrowserModeIndex === 'queue') {
+                const itemPath = serverBrowserSelectedItemIndex
+                    ? serverBrowserSelectedItemIndex.path
+                    : (serverBrowserCurrentPathIndex || '');
+                if (itemPath) {
+                    const cleanPath = itemPath === '/' ? '/' : itemPath.replace(/^\//, '');
+                    const isDir = serverBrowserSelectedItemIndex ? serverBrowserSelectedItemIndex.isDir : true;
+                    await addServerPathToQueue(cleanPath, isDir);
+                }
+            }
+            closeServerBrowserModal();
         }
         function addBulkFromUrl() {
             const url = prompt("Enter URL:");
             if (url) addToQueue(url, "URL");
         }
         function addToQueue(name, type, file = null) {
-            const targetFormat = document.getElementById('bulkTarget').value || "None";
+            const now = new Date();
             const entry = {
                 id: "REF" + Math.floor(Math.random() * 100000),
-                name: name, type: type, targetFormat: targetFormat, status: 'Queued',
-                uploadTime: new Date().toLocaleTimeString(), compTime: '-', elapsed: '-'
+                name: name, type: type, 
+                targetFormat: "", 
+                outputType: "html", 
+                delivery: "local", 
+                serverFolder: "",
+                chatHistory: "",
+                remarks: "", 
+                status: 'Queued',
+                uploadTimeISO: now.toISOString(),
+                uploadTime: now.toLocaleString(), 
+                startTimeStr: '-', 
+                compTime: '-', 
+                elapsed: '-'
             };
             if (file) bulkFileMap[entry.id] = file;
             bulkQueue.push(entry);
@@ -3425,6 +3886,14 @@
                 const saved = sessionStorage.getItem('bulkQueue');
                 if (saved) bulkQueue = JSON.parse(saved);
             } catch(e) {}
+            renderBulkTable();
+        }
+
+        function deleteQueueEntry(id) {
+            bulkQueue = bulkQueue.filter(f => f.id !== id);
+            if (bulkFileMap[id]) delete bulkFileMap[id];
+            saveBulkQueue();
+            renderBulkTable();
         }
 
         // Inject bulk spinner CSS once
@@ -3489,9 +3958,38 @@
 
         function renderBulkTable() {
             const filter = document.getElementById('bulkSearch').value.toLowerCase();
-            document.getElementById('bulkCount').innerText = bulkQueue.length;
+            document.getElementById('bulkCountBadge').innerText = bulkQueue.length;
             const tbody = document.querySelector('#bulkTable tbody');
-            tbody.innerHTML = bulkQueue.filter(f => f.name.toLowerCase().includes(filter) || f.id.toLowerCase().includes(filter)).map(f => {
+
+            // Pre-compute options once for performance
+            const targets = appData.formats ? appData.formats.filter(f => f.enabled && f.usage !== 'input') : [];
+            const codeTargets = targets.filter(f => f.type === 'code');
+            const docTargets = targets.filter(f => f.type === 'doc' || f.type === 'both');
+            
+            const savedChats = getSavedChats();
+            let chatOptionsBase = '<option value="">-- No Chat History --</option>';
+            savedChats.forEach(chat => {
+                chatOptionsBase += `<option value="${chat.id}">${escapeHtml(chat.description)} (${chat.module === 'converter' ? 'Converter' : 'Analyst'})</option>`;
+            });
+
+            // Sort
+            const sorted = [...bulkQueue].filter(f => f.name.toLowerCase().includes(filter) || f.id.toLowerCase().includes(filter));
+            sorted.sort((a, b) => {
+                let va = a[bulkSortField] || '';
+                let vb = b[bulkSortField] || '';
+                if (typeof va === 'string') va = va.toLowerCase();
+                if (typeof vb === 'string') vb = vb.toLowerCase();
+                if (va < vb) return bulkSortDir === 'asc' ? -1 : 1;
+                if (va > vb) return bulkSortDir === 'asc' ? 1 : -1;
+                return 0;
+            });
+
+            // Update sort icons
+            document.querySelectorAll('[id^="bulkSortIcon_"]').forEach(el => el.textContent = '');
+            const activeIcon = document.getElementById('bulkSortIcon_' + bulkSortField);
+            if (activeIcon) activeIcon.textContent = bulkSortDir === 'asc' ? '▲' : '▼';
+
+            tbody.innerHTML = sorted.map(f => {
                 let badge = "badge-queued";
                 if (f.status === 'Done') badge = "badge-done";
                 if (f.status === 'Error') badge = "badge-error";
@@ -3503,25 +4001,105 @@
                 if (f.status === 'Queued' || f.status === 'Processing') {
                     actionsHtml = `
                         <span class="material-symbols-outlined" style="cursor:pointer; color:#fbbc04;" onclick="pauseTask('${f.id}')" title="Pause">pause</span>
-                        <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="cancelTask('${f.id}')" title="Cancel">cancel</span>
+                        <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="deleteQueueEntry('${f.id}')" title="Delete">delete</span>
                     `;
                 } else if (f.status === 'Paused') {
                     actionsHtml = `
                         <span class="material-symbols-outlined" style="cursor:pointer; color:#34a853;" onclick="resumeTask('${f.id}')" title="Resume">play_arrow</span>
-                        <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="cancelTask('${f.id}')" title="Cancel">cancel</span>
+                        <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="deleteQueueEntry('${f.id}')" title="Delete">delete</span>
                     `;
                 } else if (f.status === 'Error') {
                     actionsHtml = `
                         <span class="material-symbols-outlined" style="cursor:pointer; color:#ea4335;" onclick="showErrorDetails('${f.id}')" title="Error Details">info</span>
+                        <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="deleteQueueEntry('${f.id}')" title="Delete">delete</span>
+                    `;
+                } else {
+                    actionsHtml = `
+                        <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="deleteQueueEntry('${f.id}')" title="Delete">delete</span>
                     `;
                 }
 
+                // Add info button to all actions
+                actionsHtml = `<span class="material-symbols-outlined" style="cursor:pointer; color:#006494;" onclick="showJobDetails('${f.id}')" title="Job Details">info</span>` + actionsHtml;
+
+                const isReadOnly = (f.status === 'Done' || f.status === 'Processing');
+                const isDisabled = isReadOnly ? 'disabled' : '';
+
+                if (isReadOnly) {
+                    // Read-only display for Done / Processing rows
+                    const deliveryLabel = f.delivery === 'server' ? `Server: ${escapeHtml(f.serverFolder || '/')}` : 'Local';
+                    const chatLabel = (() => {
+                        if (!f.chatHistory) return '-';
+                        const ch = savedChats.find(c => c.id === f.chatHistory);
+                        return ch ? escapeHtml(ch.description) : f.chatHistory;
+                    })();
+                    const outputLabel = (f.outputType || 'html').toUpperCase();
+
+                    return `<tr style="opacity: ${f.status === 'Done' ? '0.75' : '1'};">
+                        <td>${f.id}</td>
+                        <td style="word-break: break-all;" title="${f.name}">${f.name}</td>
+                        <td><span style="font-size:12px;">${escapeHtml(f.targetFormat || '-')}</span></td>
+                        <td><span style="font-size:12px;">${outputLabel}</span></td>
+                        <td><span style="font-size:12px;">${deliveryLabel}</span></td>
+                        <td><span style="font-size:12px;">${chatLabel}</span></td>
+                        <td><span style="font-size:12px;">${escapeHtml(f.remarks || '-')}</span></td>
+                        <td style="font-size:12px; white-space:nowrap;">${escapeHtml(f.uploadTime || '-')}</td>
+                        <td><span class="badge ${badge}">${f.status}</span></td>
+                        <td><div style="display:flex; gap:8px; justify-content:center;">${actionsHtml}</div></td>
+                    </tr>`;
+                }
+
+                // Target Options
+                let targetOptions = '<option value="">-- Select --</option>';
+                if (codeTargets.length > 0) {
+                    targetOptions += '<optgroup label="Code Formats">' + codeTargets.map(fmt => `<option value="${fmt.name}" ${f.targetFormat === fmt.name ? 'selected' : ''}>${fmt.name}</option>`).join('') + '</optgroup>';
+                }
+                if (docTargets.length > 0) {
+                    targetOptions += '<optgroup label="Document Formats">' + docTargets.map(fmt => `<option value="${fmt.name}" ${f.targetFormat === fmt.name ? 'selected' : ''}>${fmt.name}</option>`).join('') + '</optgroup>';
+                }
+
+                // Chat Options
+                let chatOptionsHtml = chatOptionsBase.replace(`value="${f.chatHistory}"`, `value="${f.chatHistory}" selected`);
+                
+                // Delivery Options
+                let deliveryHtml = `
+                    <select class="dropdown" style="width:100%; padding: 4px; font-size:12px;" onchange="updateQueueItem('${f.id}', 'delivery', this.value)">
+                        <option value="local" ${f.delivery === 'local' ? 'selected' : ''}>Local</option>
+                        <option value="server" ${f.delivery === 'server' ? 'selected' : ''}>Server</option>
+                    </select>
+                `;
+                if (f.delivery === 'server') {
+                    deliveryHtml += `<div style="display:flex; gap:4px; margin-top:4px;"><input type="text" class="text-input" style="flex:1; padding:2px; font-size:11px;" value="${escapeHtml(f.serverFolder || '')}" onchange="updateQueueItem('${f.id}', 'serverFolder', this.value)" placeholder="Path..."><button type="button" class="btn-sm" style="padding:2px 4px;" onclick="openServerBrowserForRow('${f.id}')"><span class="material-symbols-outlined" style="font-size:14px;">folder</span></button></div>`;
+                }
+
                 return `<tr>
-                    <td>${f.id}</td><td>${f.name}</td>
-                    <td>${escapeHtml(f.targetFormat || '-')}</td>
+                    <td>${f.id}</td>
+                    <td style="word-break: break-all;" title="${f.name}">${f.name}</td>
+                    <td>
+                        <select class="dropdown" style="width:100%; padding: 4px; font-size:12px;" onchange="updateQueueItem('${f.id}', 'targetFormat', this.value)">
+                            ${targetOptions}
+                        </select>
+                    </td>
+                    <td>
+                        <select class="dropdown" style="width:100%; padding: 4px; font-size:12px;" onchange="updateQueueItem('${f.id}', 'outputType', this.value)">
+                            <option value="html" ${f.outputType === 'html' ? 'selected' : ''}>HTML</option>
+                            <option value="csv" ${f.outputType === 'csv' ? 'selected' : ''}>CSV</option>
+                            <option value="pdf" ${f.outputType === 'pdf' ? 'selected' : ''}>PDF</option>
+                            <option value="txt" ${f.outputType === 'txt' ? 'selected' : ''}>TXT</option>
+                        </select>
+                    </td>
+                    <td>${deliveryHtml}</td>
+                    <td>
+                        <select class="dropdown" style="width:100%; padding: 4px; font-size:12px;" onchange="updateQueueItem('${f.id}', 'chatHistory', this.value)">
+                            ${chatOptionsHtml}
+                        </select>
+                    </td>
+                    <td>
+                        <input type="text" class="text-input" style="width:100%; padding: 4px; font-size:12px;" value="${escapeHtml(f.remarks || '')}" onchange="updateQueueItem('${f.id}', 'remarks', this.value)" placeholder="Optional remarks...">
+                    </td>
+                    <td style="font-size:12px; white-space:nowrap;">${escapeHtml(f.uploadTime || '-')}</td>
                     <td><span class="badge ${badge}">${f.status}</span></td>
-                    <td>${f.elapsed}</td>
-                    <td><div style="display:flex; gap:8px;">${actionsHtml}</div></td>
+                    <td><div style="display:flex; gap:8px; justify-content:center;">${actionsHtml}</div></td>
                 </tr>`;
             }).join('');
 
@@ -3530,10 +4108,35 @@
             const hasInProgress = bulkQueue.some(f => f.status === 'Processing' || f.status === 'Queued');
 
             document.getElementById('btnBulkClear').disabled = !hasCompleted && bulkQueue.length === 0;
-            const btnBulkPause = document.getElementById('btnBulkPause');
-            if (btnBulkPause) btnBulkPause.disabled = !hasInProgress;
-
+            
             updateBulkJobBanner();
+        }
+
+        function sortBulkTable(field) {
+            if (bulkSortField === field) {
+                bulkSortDir = bulkSortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                bulkSortField = field;
+                bulkSortDir = 'asc';
+            }
+            renderBulkTable();
+        }
+
+        function updateQueueItem(id, field, value) {
+            const task = bulkQueue.find(f => f.id === id);
+            if (task) {
+                task[field] = value;
+                saveBulkQueue();
+                if (field === 'delivery') {
+                    renderBulkTable(); // re-render to show/hide folder input
+                }
+            }
+        }
+        
+        let currentRowForBrowser = null;
+        function openServerBrowserForRow(id) {
+            currentRowForBrowser = id;
+            openServerFolderBrowserForBulk();
         }
 
         let currentErrorMsg = "";
@@ -3549,6 +4152,20 @@
             navigator.clipboard.writeText(currentErrorMsg)
                 .then(() => alert("Error message copied to clipboard!"))
                 .catch(err => alert("Failed to copy: " + err));
+        }
+
+        function showJobDetails(id) {
+            const task = bulkQueue.find(f => f.id === id);
+            if (task) {
+                document.getElementById('jdRef').innerText = task.id;
+                document.getElementById('jdFilename').innerText = task.name;
+                document.getElementById('jdStatus').innerHTML = `<span class="badge badge-${task.status.toLowerCase()}">${task.status}</span>`;
+                document.getElementById('jdQueued').innerText = task.uploadTime || '-';
+                document.getElementById('jdStarted').innerText = task.startTimeStr || '-';
+                document.getElementById('jdFinished').innerText = task.compTime || '-';
+                document.getElementById('jdElapsed').innerText = task.elapsed || '-';
+                document.getElementById('jobDetailsModal').style.display = 'flex';
+            }
         }
 
         function resumeTask(id) {
@@ -3594,15 +4211,9 @@
             const pendingItems = bulkQueue.filter(f => f.status === 'Queued');
             if (pendingItems.length === 0) return alert('No queued items to process.');
 
-            const targetFormat = document.getElementById('bulkTarget').value;
-            const deliveryType = document.getElementById('bulkDeliveryType').value;
-            const serverFolder = document.getElementById('bulkServerFolder').value;
-
-            if (!targetFormat) {
-                return alert('Target Format is a mandatory field.');
-            }
-            if (!deliveryType) {
-                return alert('Delivery is a mandatory field.');
+            const invalidItems = pendingItems.filter(f => !f.targetFormat);
+            if (invalidItems.length > 0) {
+                return alert('Please select a Target Format for all queued items before starting.');
             }
 
             isBulkRunning = true; isBulkPaused = false;
@@ -3614,48 +4225,54 @@
             const persona = document.getElementById('globalPersona').value;
             const enableDlp = document.getElementById('dlpCheckbox')?.checked || false;
 
-            const instructions = '';
-            let profileChatHistory = [];
-            const selectedChatId = document.getElementById('bulkChatHistorySelect').value;
-            if (selectedChatId) {
-                const chats = getSavedChats();
-                const matched = chats.find(c => String(c.id) === String(selectedChatId));
-                if (matched) {
-                    profileChatHistory = matched.messages || [];
-                }
-            }
-
-            let instructionsList = [];
-            if (profileChatHistory.length > 0) {
-                try {
-                    const analyzeRes = await fetch('/api/analyze_instructions', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ messages: profileChatHistory })
-                    });
-                    if (analyzeRes.ok) {
-                        const analyzeData = await analyzeRes.json();
-                        instructionsList = analyzeData.instructions || [];
-                    } else {
-                        throw new Error("Failed to call analyze instructions API");
-                    }
-                } catch (e) {
-                    console.error("Failed to analyze instructions for bulk, falling back", e);
-                    instructionsList = profileChatHistory
-                        .filter(msg => msg.role === 'user')
-                        .map(msg => msg.content);
-                }
-            }
-
             for (let i = 0; i < bulkQueue.length; i++) {
                 if (!isBulkRunning) break;
                 while (isBulkPaused) { await new Promise(r => setTimeout(r, 500)); }
 
                 let task = bulkQueue[i];
                 if (task.status !== 'Queued') continue;
+                
+                const taskTargetFmt = task.targetFormat;
+                const deliveryType = task.delivery || 'local';
+                const serverFolder = task.serverFolder || '';
+                const outputType = task.outputType || 'html';
+                const isDocTarget = !['java','py','python','javascript','typescript','c','cpp','csharp','sql','cobol','infobasic','csv'].some(t => taskTargetFmt.toLowerCase().includes(t));
+                const instructions = `You are acting as an expert analyst/developer. Generate or convert a complete ${taskTargetFmt} output from the provided source content. Format the output appropriately (as structured rich HTML for document targets, or clean code for code targets). Do NOT include any preamble, explanation, or markdown code fences — output the final result only.`;
+
+                let profileChatHistory = [];
+                if (task.chatHistory) {
+                    const chats = getSavedChats();
+                    const matched = chats.find(c => String(c.id) === String(task.chatHistory));
+                    if (matched) {
+                        profileChatHistory = matched.messages || [];
+                    }
+                }
+
+                let instructionsList = [];
+                if (profileChatHistory.length > 0) {
+                    try {
+                        const analyzeRes = await fetch('/api/analyze_instructions', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ messages: profileChatHistory })
+                        });
+                        if (analyzeRes.ok) {
+                            const analyzeData = await analyzeRes.json();
+                            instructionsList = analyzeData.instructions || [];
+                        } else {
+                            throw new Error("Failed to call analyze instructions API");
+                        }
+                    } catch (e) {
+                        console.error("Failed to analyze instructions for bulk, falling back", e);
+                        instructionsList = profileChatHistory
+                            .filter(msg => msg.role === 'user')
+                            .map(msg => msg.content);
+                    }
+                }
 
                 task.status = 'Processing';
                 const startTime = Date.now();
+                task.startTimeStr = new Date().toLocaleTimeString();
                 renderBulkTable();
 
                 try {
@@ -3694,16 +4311,35 @@
                         code = task.name; // URL or fallback
                     }
 
-                    const outputPath = deliveryType === 'server' && serverFolder
-                        ? serverFolder.replace(/\/$/, '') + '/' + task.name + '_output.txt'
-                        : '';
+                    // Build descriptive output filename
+                    const srcBaseName = task.name
+                        .split('/').pop()           // take filename part of a path
+                        .replace(/\.[^/.]+$/, ''); // strip extension
+                    const taskTargetFmt = task.targetFormat || targetFormat;
+                    
+                    let descriptiveBaseName = `${taskTargetFmt} - ${srcBaseName}`;
+                    const fmtConfig = appData.formats.find(f => f.name === taskTargetFmt);
+                    if (fmtConfig && fmtConfig.default_output_filename) {
+                        descriptiveBaseName = fmtConfig.default_output_filename
+                            .replace(/{TargetOutputFormat}/g, taskTargetFmt)
+                            .replace(/{SourceFileName}/g, srcBaseName)
+                            .replace(/\.{ext}/gi, ''); // Extension is handled dynamically downstream
+                    }
+
+                    let outputPath = '';
+                    if (deliveryType === 'server' && serverFolder) {
+                        const cleanFolder = serverFolder.replace(/\/$/, '');
+                        const targetExt = '.' + (outputType || 'txt');
+                        outputPath = (cleanFolder ? cleanFolder + '/' : '') + descriptiveBaseName + targetExt;
+                    }
 
                     // 1. Initial conversion
                     const payload = {
                         username: currentUsername,
                         code: code,
-                        action: task.targetFormat || targetFormat,
-                        instructions: '',
+                        input_file_path: task.type === 'Server' ? task.name : '',
+                        action: taskTargetFmt,
+                        instructions: instructions,
                         chat_history: [],
                         model: model,
                         persona: persona,
@@ -3724,6 +4360,10 @@
 
                     if (!res.ok || result.error) {
                         throw new Error(result.error || 'API error on initial conversion');
+                    }
+
+                    if (result.saved_file_path) {
+                        outputPath = result.saved_file_path;
                     }
 
                     let currentOutput = result.output_text || '';
@@ -3769,12 +4409,8 @@
                     task.status = 'Done';
 
                     // Auto-download if local delivery
-                    if (deliveryType === 'zip' && currentOutput) {
-                        const blob = new Blob([currentOutput], { type: 'text/plain' });
-                        const a = document.createElement('a');
-                        a.href = URL.createObjectURL(blob);
-                        a.download = task.name + '_output.txt';
-                        a.click();
+                    if (deliveryType === 'local' && currentOutput) {
+                        bulkDownloadOutput(currentOutput, descriptiveBaseName, outputType);
                     }
                 } catch(e) {
                     task.status = 'Error';
@@ -3813,6 +4449,110 @@
                 if (pauseLabel) pauseLabel.innerText = 'Pause';
             }
         }
+
+        // ── BULK OUTPUT FORMATTING HELPERS (mirrors Nexus Studio logic) ──
+        function bulkCleanOutput(text) {
+            let cleaned = text ? text.trim() : '';
+            // Strip markdown code block wrappers (e.g. ```html ... ```)
+            if (cleaned.startsWith('```')) {
+                const lines = cleaned.split('\n');
+                if (lines[0].startsWith('```')) lines.shift();
+                if (lines.length > 0 && lines[lines.length - 1].trim() === '```') lines.pop();
+                cleaned = lines.join('\n').trim();
+            }
+            cleaned = cleaned.replace(/^\s+/, '');
+            return cleaned;
+        }
+
+        function bulkPrintAsPdf(htmlContent, baseFilename) {
+            const isHtml = htmlContent.trim().startsWith('<') || htmlContent.includes('</');
+            const bodyContent = isHtml ? htmlContent : htmlContent
+                .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+                .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+                .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+                .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.+?)\*/g, '<em>$1</em>')
+                .replace(/\n{2,}/g, '</p><p>')
+                .replace(/^/, '<p>')
+                .replace(/$/, '</p>');
+
+            const printWindow = window.open('', '_blank', 'width=900,height=700');
+            if (!printWindow) { alert('Please allow pop-ups to export as PDF.'); return; }
+            printWindow.document.write(`<!DOCTYPE html>
+<html><head><title>${escHtml(baseFilename)}</title><style>
+    body { font-family: sans-serif; margin: 30px; line-height: 1.5; color: #111; }
+    h1 { font-size: 20px; border-bottom: 2px solid #006494; padding-bottom: 6px; }
+    h2 { font-size: 16px; margin-top: 18px; }
+    h3 { font-size: 14px; margin-top: 14px; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+    th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; font-size: 13px; }
+    th { background: #f0f0f0; }
+    p { margin: 6px 0; font-size: 13px; }
+    @page { margin: 20mm; }
+</style></head><body>
+    ${bodyContent}
+    <script>window.onload=function(){window.print();setTimeout(function(){window.close();},500);};<\/script>
+</body></html>`);
+            printWindow.document.close();
+        }
+
+        function bulkDownloadOutput(rawOutput, baseName, outputType) {
+            const cleaned = bulkCleanOutput(rawOutput);
+
+            if (outputType === 'pdf') {
+                bulkPrintAsPdf(cleaned, baseName);
+                return;
+            }
+
+            let blob, ext;
+
+            // Use the same detection logic as Nexus Studio's showPreview()
+            const looksLikeHtml = cleaned.startsWith('<!DOCTYPE') ||
+                                  cleaned.startsWith('<html') ||
+                                  (cleaned.startsWith('<') && cleaned.includes('</'));
+
+            if (outputType === 'html') {
+                const htmlContent = looksLikeHtml ? cleaned : `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>${escHtml(baseName)}</title><style>
+    body{font-family:sans-serif;margin:30px;line-height:1.6;color:#111}
+    h1{font-size:22px;border-bottom:2px solid #006494;padding-bottom:8px;color:#006494}
+    h2{font-size:17px;margin-top:20px;color:#333}
+    h3{font-size:14px;margin-top:14px;color:#444}
+    table{border-collapse:collapse;width:100%;margin:14px 0}
+    th,td{border:1px solid #ccc;padding:7px 11px;text-align:left;font-size:13px}
+    th{background:#f0f4f8;font-weight:700}
+    p{margin:7px 0;font-size:13px}
+    pre,code{font-family:monospace;background:#f5f5f5;padding:2px 5px;border-radius:3px}
+</style></head><body>${cleaned.replace(/\n/g, '<br>')}</body></html>`;
+                blob = new Blob([htmlContent], { type: 'text/html' });
+                ext = '.html';
+            } else if (outputType === 'csv') {
+                // If HTML, strip tags first
+                let csvContent = cleaned;
+                if (looksLikeHtml) {
+                    const tmp = document.createElement('div');
+                    tmp.innerHTML = cleaned;
+                    csvContent = tmp.innerText || tmp.textContent || cleaned;
+                }
+                blob = new Blob([csvContent], { type: 'text/csv' });
+                ext = '.csv';
+            } else {
+                // txt — strip HTML tags to get plain text
+                const tmp = document.createElement('div');
+                tmp.innerHTML = cleaned;
+                const plain = tmp.innerText || tmp.textContent || cleaned;
+                blob = new Blob([plain], { type: 'text/plain' });
+                ext = '.txt';
+            }
+
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = baseName + ext;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 500);
+        }
+
 
         function stopBulkProcess() {
             isBulkRunning = false;
@@ -4322,7 +5062,7 @@
         }
 
         function renderRoles(container) {
-            // Apply sorting
+            // Apply sorting (keeping Nexus Studio at top if default sort)
             const sort = activeSorts.roles;
             if (sort.col) {
                 rolesList.sort((a, b) => {
@@ -4333,6 +5073,12 @@
                     } else {
                         return sort.dir === 'asc' ? valA - valB : valB - valA;
                     }
+                });
+            } else {
+                rolesList.sort((a, b) => {
+                    if (a.name === 'Nexus Studio') return -1;
+                    if (b.name === 'Nexus Studio') return 1;
+                    return a.name.localeCompare(b.name);
                 });
             }
 
@@ -4369,7 +5115,7 @@
                         <td>${featNames}</td>
                         <td style="white-space: nowrap;">
                             <button class="btn-sm" style="background:#eef1f6;" onclick='openRoleModal(${JSON.stringify(r)})'>Edit</button>
-                            ${['Admin','Developer','Analyst'].includes(r.name) ? '' : `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteRole(${r.id})">Delete</button>`}
+                            ${['Admin','Developer','Analyst','Nexus Studio'].includes(r.name) ? '' : `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteRole(${r.id})">Delete</button>`}
                         </td>
                     </tr>`;
             });
@@ -4386,12 +5132,17 @@
             document.getElementById('editUserEnabled').checked = user ? user.is_enabled !== false : true;
             document.getElementById('editUsername').disabled = !!user; // cannot change username easily
 
-            const rolesContainer = document.getElementById('editRolesCheckboxes');
-            rolesContainer.innerHTML = '';
-            rolesList.forEach(r => {
-                const checked = user && user.roles.includes(r.id) ? 'checked' : '';
-                rolesContainer.innerHTML += `<div><input type="checkbox" value="${r.id}" ${checked}> ${r.name}</div>`;
+            let rolesHtml = "";
+            const sortedRoles = [...rolesList].sort((a, b) => {
+                if (a.name === 'Nexus Studio') return -1;
+                if (b.name === 'Nexus Studio') return 1;
+                return a.name.localeCompare(b.name);
             });
+            sortedRoles.forEach(r => {
+                const isChecked = user && user.roles.includes(r.id) ? "checked" : "";
+                rolesHtml += `<label><input type="checkbox" class="user-role-cb" value="${r.id}" ${isChecked}> ${escapeHtml(r.name)}</label>`;
+            });
+            document.getElementById('userRolesContainer').innerHTML = rolesHtml;
             document.getElementById('userEditorModal').style.display = 'flex';
         }
 
@@ -4411,7 +5162,7 @@
                 email: email,
                 password: document.getElementById('editPassword').value,
                 is_enabled: document.getElementById('editUserEnabled').checked,
-                roles: Array.from(document.querySelectorAll('#editRolesCheckboxes input:checked')).map(el => parseInt(el.value))
+                roles: Array.from(document.querySelectorAll('.user-role-cb:checked')).map(el => parseInt(el.value))
             };
             if(id) payload.id = parseInt(id);
             
@@ -4444,7 +5195,12 @@
             document.getElementById('roleName').value = role ? role.name : "";
             
             let featsHtml = "";
-            featuresList.forEach(f => {
+            const sortedFeatures = [...featuresList].sort((a, b) => {
+                if (a.name === 'Nexus Studio') return -1;
+                if (b.name === 'Nexus Studio') return 1;
+                return a.name.localeCompare(b.name);
+            });
+            sortedFeatures.forEach(f => {
                 const isChecked = role && role.features.includes(f.id) ? "checked" : "";
                 featsHtml += `<label><input type="checkbox" class="role-feat-cb" value="${f.id}" ${isChecked}> ${escapeHtml(f.name)} - <small style="color:#666;">${escapeHtml(f.description)}</small></label>`;
             });
@@ -4987,8 +5743,10 @@
                 if (modelSelect) modelSelect.value = f.default_ai_model || "";
                 document.getElementById('formatTemplatePath').value = f.template_path || "";
                 document.getElementById('formatGuardrails').value = f.guardrails || "";
+                document.getElementById('formatDefaultOutputFilename').value = f.default_output_filename || "";
                 document.getElementById('formatDescription').value = f.description;
                 document.getElementById('formatEnabled').checked = f.enabled;
+                document.getElementById('formatEnableDlp').checked = !!f.enable_dlp;
             } else {
                 document.getElementById('formatName').value = "";
                 document.getElementById('formatUsage').value = "both";
@@ -4996,8 +5754,10 @@
                 if (modelSelect) modelSelect.value = "";
                 document.getElementById('formatTemplatePath').value = "";
                 document.getElementById('formatGuardrails').value = "";
+                document.getElementById('formatDefaultOutputFilename').value = "";
                 document.getElementById('formatDescription').value = "";
                 document.getElementById('formatEnabled').checked = true;
+                document.getElementById('formatEnableDlp').checked = false;
             }
             modal.style.display = 'flex';
         }
@@ -5011,8 +5771,10 @@
                 default_ai_model: document.getElementById('formatDefaultAiModel').value,
                 template_path: document.getElementById('formatTemplatePath').value.trim(),
                 guardrails: document.getElementById('formatGuardrails').value.trim(),
+                default_output_filename: document.getElementById('formatDefaultOutputFilename').value.trim(),
                 description: document.getElementById('formatDescription').value.trim(),
-                enabled: document.getElementById('formatEnabled').checked
+                enabled: document.getElementById('formatEnabled').checked,
+                enable_dlp: document.getElementById('formatEnableDlp').checked
             };
             if (id) payload.id = parseInt(id);
 

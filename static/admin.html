@@ -212,11 +212,16 @@
                         placeholder="Short description of the format">
                 </div>
 
-                <label
-                    style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
-                    <input type="checkbox" id="formatEnabled" checked
-                        style="accent-color: var(--md-sys-color-primary);"> Enabled
-                </label>
+                <div style="display: flex; gap: 16px; margin-top: 4px;">
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
+                        <input type="checkbox" id="formatEnabled" checked
+                            style="accent-color: var(--md-sys-color-primary);"> Enabled
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
+                        <input type="checkbox" id="formatEnableDlp"
+                            style="accent-color: var(--md-sys-color-primary);"> Enable DLP (Data Loss Prevention)
+                    </label>
+                </div>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
                 <button class="btn-secondary"
@@ -512,7 +517,7 @@
         }
 
         function renderRoles(container) {
-            // Apply sorting
+            // Apply sorting (keeping Nexus Studio at top if default sort)
             const sort = activeSorts.roles;
             if (sort.col) {
                 rolesList.sort((a, b) => {
@@ -523,6 +528,12 @@
                     } else {
                         return sort.dir === 'asc' ? valA - valB : valB - valA;
                     }
+                });
+            } else {
+                rolesList.sort((a, b) => {
+                    if (a.name === 'Nexus Studio') return -1;
+                    if (b.name === 'Nexus Studio') return 1;
+                    return a.name.localeCompare(b.name);
                 });
             }
 
@@ -559,7 +570,7 @@
                         <td>${featNames}</td>
                         <td style="white-space: nowrap;">
                             <button class="btn-sm" style="background:#eef1f6;" onclick='openRoleModal(${JSON.stringify(r)})'>Edit</button>
-                            ${['Admin','Developer','Analyst'].includes(r.name) ? '' : `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteRole(${r.id})">Delete</button>`}
+                            ${['Admin','Developer','Analyst','Nexus Studio'].includes(r.name) ? '' : `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteRole(${r.id})">Delete</button>`}
                         </td>
                     </tr>`;
             });
@@ -645,7 +656,12 @@
             document.getElementById('roleName').value = role ? role.name : "";
             
             let featsHtml = "";
-            featuresList.forEach(f => {
+            const sortedFeatures = [...featuresList].sort((a, b) => {
+                if (a.name === 'Nexus Studio') return -1;
+                if (b.name === 'Nexus Studio') return 1;
+                return a.name.localeCompare(b.name);
+            });
+            sortedFeatures.forEach(f => {
                 const isChecked = role && role.features.includes(f.id) ? "checked" : "";
                 featsHtml += `<label><input type="checkbox" class="role-feat-cb" value="${f.id}" ${isChecked}> ${escapeHtml(f.name)} - <small style="color:#666;">${escapeHtml(f.description)}</small></label>`;
             });
@@ -810,6 +826,7 @@
                 document.getElementById('formatGuardrails').value = f.guardrails || "";
                 document.getElementById('formatDescription').value = f.description;
                 document.getElementById('formatEnabled').checked = f.enabled;
+                document.getElementById('formatEnableDlp').checked = !!f.enable_dlp;
             } else {
                 document.getElementById('formatName').value = "";
                 document.getElementById('formatUsage').value = "both";
@@ -819,6 +836,7 @@
                 document.getElementById('formatGuardrails').value = "";
                 document.getElementById('formatDescription').value = "";
                 document.getElementById('formatEnabled').checked = true;
+                document.getElementById('formatEnableDlp').checked = false;
             }
             modal.style.display = 'flex';
         }
@@ -833,7 +851,8 @@
                 template_path: document.getElementById('formatTemplatePath').value.trim(),
                 guardrails: document.getElementById('formatGuardrails').value.trim(),
                 description: document.getElementById('formatDescription').value.trim(),
-                enabled: document.getElementById('formatEnabled').checked
+                enabled: document.getElementById('formatEnabled').checked,
+                enable_dlp: document.getElementById('formatEnableDlp').checked
             };
             if (id) payload.id = parseInt(id);
 

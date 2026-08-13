@@ -8,7 +8,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
-    <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
     <style>
         *, *::before, *::after { box-sizing: border-box; }
 
@@ -542,7 +541,7 @@
                             <button class="btn-icon" id="copyBtn" onclick="copyPreviewToClipboard()" title="Copy to Clipboard">
                                 <span class="material-symbols-outlined">content_copy</span>
                             </button>
-                            <button class="btn-icon" id="saveServerBtn" onclick="saveToServer()" title="Save to server" style="color:var(--primary);">
+                            <button class="btn-icon" id="saveServerBtn" onclick="openSaveServerModal()" title="Save to server" style="color:var(--primary);">
                                 <span class="material-symbols-outlined">save</span>
                             </button>
                             <button class="btn-icon" id="downloadBtn" onclick="openDownloadModal()" title="Download Output">
@@ -602,10 +601,7 @@
         </div>
         <div class="modal-body">
             <p style="font-size:13px; color:var(--outline); margin:0;">Select format to download:</p>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                <button class="btn-secondary" onclick="downloadAs('docx')" style="justify-content:center; padding:12px;">
-                    <span class="material-symbols-outlined">description</span> Word (.docx)
-                </button>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;">
                 <button class="btn-secondary" onclick="downloadAs('pdf')" style="justify-content:center; padding:12px;">
                     <span class="material-symbols-outlined">picture_as_pdf</span> PDF (.pdf)
                 </button>
@@ -619,6 +615,56 @@
         </div>
         <div class="modal-footer">
             <button class="btn-secondary" onclick="closeModal('downloadModal')">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- Save to Server Modal -->
+<div class="modal-overlay" id="saveServerModal">
+    <div class="modal-card" style="width: 520px; max-width: 95vw;">
+        <div class="modal-header">
+            <span style="display:flex; align-items:center; gap:8px;">
+                <span class="material-symbols-outlined" style="color:var(--primary);">save</span>
+                Save Output to Server
+            </span>
+            <button class="btn-icon" onclick="closeModal('saveServerModal')">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+        <div class="modal-body" style="display:flex; flex-direction:column; gap:16px;">
+            <div>
+                <label style="font-size:12px; font-weight:bold; color:var(--on-surface); display:block; margin-bottom:8px;">Select Format to Save:</label>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <button class="btn-secondary save-fmt-btn active" id="saveFmtPdf" onclick="selectSaveServerFormat('pdf')" style="justify-content:center; padding:10px; border-color:var(--primary);">
+                        <span class="material-symbols-outlined">picture_as_pdf</span> PDF (.pdf)
+                    </button>
+                    <button class="btn-secondary save-fmt-btn" id="saveFmtHtml" onclick="selectSaveServerFormat('html')" style="justify-content:center; padding:10px;">
+                        <span class="material-symbols-outlined">html</span> HTML (.html)
+                    </button>
+                    <button class="btn-secondary save-fmt-btn" id="saveFmtCsv" onclick="selectSaveServerFormat('csv')" style="justify-content:center; padding:10px;">
+                        <span class="material-symbols-outlined">table_rows</span> CSV (.csv)
+                    </button>
+                    <button class="btn-secondary save-fmt-btn" id="saveFmtTxt" onclick="selectSaveServerFormat('txt')" style="justify-content:center; padding:10px;">
+                        <span class="material-symbols-outlined">article</span> Plain Text (.txt)
+                    </button>
+                </div>
+            </div>
+            <div>
+                <label style="font-size:12px; font-weight:bold; color:var(--on-surface); display:block; margin-bottom:6px;">Target Server File Path:</label>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <input type="text" id="saveServerFilePath" class="text-input" placeholder="e.g. exports/my_document.pdf" style="flex:1;">
+                    <button class="btn-secondary" onclick="browseServerFolderForSaveModal()" style="padding:6px 12px; font-size:12px; display:flex; align-items:center; gap:4px; flex-shrink:0;">
+                        <span class="material-symbols-outlined" style="font-size:16px;">folder_open</span> Browse Folder
+                    </button>
+                </div>
+                <span style="font-size:11px; color:var(--outline); margin-top:4px; display:block;">File path relative to your user server workspace directory.</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-secondary" onclick="closeModal('saveServerModal')">Cancel</button>
+            <button class="btn-primary" onclick="execSaveToServer()" style="padding:8px 16px;">
+                <span class="material-symbols-outlined" style="font-size:18px;">save</span> Save to Server
+            </button>
         </div>
     </div>
 </div>
@@ -875,6 +921,38 @@ function onDrop(event) {
 
 function getFileExt(name) { return name.split('.').pop().toUpperCase(); }
 
+function renderFileChip(id, name, typeLabel, sourceKind = 'local') {
+    const container = document.getElementById('fileChips');
+    if (!container) return;
+    
+    const isFolder = typeLabel === 'SERVER FOLDER' || typeLabel === 'FOLDER';
+    const isServer = sourceKind === 'server';
+    
+    const chipClass = isFolder ? 'file-chip is-folder' : 'file-chip is-file';
+    const iconName = isFolder ? 'folder' : (isServer ? 'cloud' : 'description');
+    
+    const div = document.createElement('div');
+    div.className = chipClass;
+    div.id = id;
+    
+    div.innerHTML = `
+        <div class="chip-icon-box">
+            <span class="material-symbols-outlined" style="font-size: 16px;">${iconName}</span>
+        </div>
+        <span class="chip-name" title="${escHtml(name)}">${escHtml(name)}</span>
+        <span class="chip-type">${escHtml(typeLabel)}</span>
+        <span class="material-symbols-outlined chip-remove" title="Remove source" onclick="removeSource('${id}')">cancel</span>
+    `;
+    
+    container.appendChild(div);
+}
+
+function removeSource(id) {
+    sourcesData = sourcesData.filter(s => s.id !== id);
+    const el = document.getElementById(id);
+    if (el) el.remove();
+}
+
 function addFileSource(file) {
     readFileContent(file, (content) => {
         const id = 'src_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
@@ -998,16 +1076,17 @@ async function loadServerBrowserFolder(path) {
     if (goUpBtn) goUpBtn.disabled = (path === '/' || path === '');
 
     try {
-        const res = await fetch(`/api/explorer?username=${encodeURIComponent(currentUsername)}&path=${encodeURIComponent(path)}`);
+        const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+        const res = await fetch(`/api/explorer?username=${encodeURIComponent(u)}&path=${encodeURIComponent(path || '')}`);
         const data = await res.json();
-        if (data.items) {
+        if (res.ok && data.items) {
             serverBrowserCurrentItems = data.items;
             renderServerBrowserItems(data.items);
         } else {
             tableBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Error: ${escHtml(data.error || 'Failed to load folder')}</td></tr>`;
         }
     } catch (e) {
-        tableBody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Network error loading folder</td></tr>';
+        tableBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Network error loading folder: ${escHtml(e.message)}</td></tr>`;
     }
 
     if (serverBrowserTreeData) {
@@ -1101,7 +1180,36 @@ function serverBrowserGoUp() {
     loadServerBrowserFolder(parentPath);
 }
 
+let serverBrowserFolderOnlyMode = false;
+let serverBrowserFolderCallback = null;
+
+function openServerBrowserForFolder(callback) {
+    serverBrowserFolderOnlyMode = true;
+    serverBrowserFolderCallback = callback;
+    serverBrowserSelectedItem = null;
+    
+    const confirmBtn = document.getElementById('serverBrowserConfirmBtn');
+    if (confirmBtn) {
+        confirmBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:16px;">folder</span> Select Folder';
+        confirmBtn.disabled = false;
+    }
+    
+    loadServerBrowserFolder(serverBrowserCurrentPath || '');
+    openModal('serverBrowserModal');
+}
+
 function confirmServerSelection() {
+    if (serverBrowserFolderOnlyMode) {
+        const folderPath = (serverBrowserSelectedItem && serverBrowserSelectedItem.isDir)
+            ? serverBrowserSelectedItem.path
+            : (serverBrowserCurrentPath || '/');
+        closeModal('serverBrowserModal');
+        if (serverBrowserFolderCallback) serverBrowserFolderCallback(folderPath);
+        serverBrowserFolderOnlyMode = false;
+        serverBrowserFolderCallback = null;
+        return;
+    }
+
     if (!serverBrowserSelectedItem) return;
     const itemPath = serverBrowserSelectedItem.path;
     const isDir = serverBrowserSelectedItem.isDir;
@@ -1118,43 +1226,145 @@ function confirmServerSelection() {
     closeModal('serverBrowserModal');
 }
 
-function renderFileChip(id, name, typeLabel, srcType) {
-    const container = document.getElementById('fileChips');
-    const chip = document.createElement('div');
-    const isFolder = (srcType === 'server' && typeLabel.includes('FOLDER')) || srcType === 'folder';
-    chip.className = `file-chip ${isFolder ? 'is-folder' : 'is-file'}`;
-    chip.id = 'chip_' + id;
-    const iconName = isFolder ? 'folder' : (srcType === 'snippet' ? 'code' : 'description');
-    chip.innerHTML = `
-        <div class="chip-icon-box">
-            <span class="material-symbols-outlined" style="font-size:18px;">${iconName}</span>
-        </div>
-        <span class="chip-name" title="${escHtml(name)}">${escHtml(name)}</span>
-        <span class="chip-type">${escHtml(typeLabel)}</span>
-        <span class="chip-remove material-symbols-outlined" onclick="removeSource('${id}')" title="Remove source">close</span>
-    `;
-    container.appendChild(chip);
+let currentSaveServerFormat = 'pdf';
+
+function openSaveServerModal() {
+    if (!currentPreviewText) { alert('No output content has been generated yet.'); return; }
+    selectSaveServerFormat(currentSaveServerFormat || 'pdf');
+    openModal('saveServerModal');
 }
 
-function removeSource(id) {
-    sourcesData = sourcesData.filter(s => s.id !== id);
-    const chip = document.getElementById('chip_' + id);
-    if (chip) chip.remove();
+function selectSaveServerFormat(fmt) {
+    currentSaveServerFormat = fmt;
+    ['saveFmtPdf', 'saveFmtHtml', 'saveFmtCsv', 'saveFmtTxt'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) {
+            btn.classList.remove('active');
+            btn.style.borderColor = '#c4c6cf';
+        }
+    });
+    const selectedBtn = document.getElementById('saveFmt' + fmt.charAt(0).toUpperCase() + fmt.slice(1));
+    if (selectedBtn) {
+        selectedBtn.classList.add('active');
+        selectedBtn.style.borderColor = 'var(--primary)';
+    }
+
+    const pathInput = document.getElementById('saveServerFilePath');
+    if (pathInput) {
+        let baseName = currentRecommendedFilename ? currentRecommendedFilename.replace(/\.[^/.]+$/, '') : ('output_' + Date.now());
+        pathInput.value = baseName + '.' + fmt;
+    }
 }
 
-async function saveToServer() {
-    if (!currentPreviewText) { alert('No preview content to save.'); return; }
-    const path = prompt('Enter target server file path (relative to your workspace):', 'output_' + Date.now() + '.txt');
-    if (!path) return;
+function browseServerFolderForSaveModal() {
+    openServerBrowserForFolder((folderPath) => {
+        const pathInput = document.getElementById('saveServerFilePath');
+        if (pathInput) {
+            const fileName = pathInput.value.split('/').filter(Boolean).pop() || ('output_' + Date.now() + '.' + currentSaveServerFormat);
+            const folderClean = folderPath === '/' ? '' : folderPath.replace(/\/$/, '');
+            pathInput.value = folderClean ? (folderClean + '/' + fileName) : fileName;
+        }
+    });
+}
+
+function convertHtmlToCsv(html) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    const tables = tmp.querySelectorAll('table');
+    if (tables.length === 0) {
+        const plain = tmp.innerText || tmp.textContent || html;
+        return plain.split('\n').map(line => `"${line.replace(/"/g, '""')}"`).join('\n');
+    }
+    const csvRows = [];
+    tables.forEach(tbl => {
+        const rows = tbl.querySelectorAll('tr');
+        rows.forEach(r => {
+            const cells = r.querySelectorAll('td, th');
+            const rowValues = [];
+            cells.forEach(c => {
+                const val = (c.innerText || c.textContent || '').trim().replace(/"/g, '""');
+                rowValues.push(`"${val}"`);
+            });
+            if (rowValues.length > 0) csvRows.push(rowValues.join(','));
+        });
+        csvRows.push('');
+    });
+    return csvRows.join('\n');
+}
+
+function buildPdfHtmlDocument(htmlContent, title) {
+    const isHtml = htmlContent.trim().startsWith('<') || htmlContent.includes('</');
+    const bodyContent = isHtml ? htmlContent : htmlContent
+        .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+        .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+        .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/\n{2,}/g, '</p><p>')
+        .replace(/^/, '<p>')
+        .replace(/$/, '</p>');
+
+    return `<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>${title}</title>
+    <style>
+        body { font-family: sans-serif; margin: 30px; line-height: 1.5; color: #111; }
+        h1 { font-size: 20px; border-bottom: 2px solid #006494; padding-bottom: 6px; }
+        h2 { font-size: 16px; margin-top: 18px; }
+        h3 { font-size: 14px; margin-top: 14px; }
+        table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+        th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; font-size: 13px; }
+        th { background: #f0f0f0; }
+        p { margin: 6px 0; font-size: 13px; }
+        @page { margin: 20mm; }
+    </style>
+</head>
+<body>
+    ${bodyContent}
+</body>
+</html>`;
+}
+
+async function execSaveToServer() {
+    if (!currentPreviewText) return;
+    const pathInput = document.getElementById('saveServerFilePath');
+    const path = pathInput ? pathInput.value.trim() : '';
+    if (!path) { alert('Please enter or select a valid target file path.'); return; }
+
+    let fileContent = currentPreviewText;
+    let isB64 = false;
+
+    if (currentSaveServerFormat === 'csv') {
+        fileContent = convertHtmlToCsv(currentPreviewText);
+    } else if (currentSaveServerFormat === 'txt') {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = currentPreviewText;
+        fileContent = tmp.innerText || tmp.textContent || currentPreviewText;
+    } else if (currentSaveServerFormat === 'pdf') {
+        fileContent = buildPdfHtmlDocument(currentPreviewText, path);
+    }
+
     try {
         const res = await fetch('/api/explorer', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'write', path, content: currentPreviewText, username: currentUsername })
+            body: JSON.stringify({
+                action: 'write',
+                path: path,
+                content: fileContent,
+                is_b64: isB64,
+                username: typeof currentUsername !== 'undefined' ? currentUsername : 'default_user'
+            })
         });
         const d = await res.json();
-        if (res.ok) alert('Saved to server successfully!');
-        else alert('Failed to save: ' + (d.error || 'Unknown error'));
+        if (res.ok) {
+            alert('Saved to server successfully at: ' + path);
+            closeModal('saveServerModal');
+        } else {
+            alert('Failed to save: ' + (d.error || 'Unknown error'));
+        }
     } catch (e) {
         alert('Failed to save: ' + e.message);
     }
@@ -1234,7 +1444,7 @@ async function generateDocument(approvedPlan, userComments) {
         model: model,
         persona: persona,
         template_content: '',
-        source_references: sourcesData.map(s => s.name)
+        source_references: sourcesData.map(s => (s.type === 'local' && s.content) ? `--- Source: ${s.name} ---\n${s.content}` : s.name)
     };
 
     if (getPlan) {
@@ -1389,7 +1599,7 @@ async function sendChatMessage(approvedPlan, userComments, overrideMsg) {
         model: model,
         persona: '',
         template_content: '',
-        source_references: sourcesData.map(s => s.name)
+        source_references: sourcesData.map(s => (s.type === 'local' && s.content) ? `--- Source: ${s.name} ---\n${s.content}` : s.name)
     };
 
     if (getPlan) {
@@ -1555,7 +1765,25 @@ function openDownloadModal() {
 function downloadAs(format) {
     if (!currentPreviewText) return;
     const content = currentPreviewText;
-    let filename = currentRecommendedFilename ? currentRecommendedFilename.replace(/\.docx$/i, '') : ('Nexus_Studio_' + Date.now());
+
+    // Build filename: "{TargetFormat} - {PrimarySourceName}" or fall back to recommended
+    const targetFmt = document.getElementById('targetDocSelect') ? document.getElementById('targetDocSelect').value : '';
+    const primarySource = sourcesData.length > 0 ? sourcesData[0].name.split('/').pop().replace(/\.[^/.]+$/, '') : '';
+    let filename;
+    if (currentRecommendedFilename) {
+        filename = currentRecommendedFilename.replace(/\.[^/.]+$/, ''); // strip extension, will be re-added
+    } else if (targetFmt && primarySource) {
+        filename = `${targetFmt} - ${primarySource}`;
+        const fmtConfig = appConfig.formats.find(f => f.name === targetFmt);
+        if (fmtConfig && fmtConfig.default_output_filename) {
+            filename = fmtConfig.default_output_filename
+                .replace(/{TargetOutputFormat}/g, targetFmt)
+                .replace(/{SourceFileName}/g, primarySource)
+                .replace(/\.{ext}/gi, '');
+        }
+    } else {
+        filename = 'Nexus_Studio_' + Date.now();
+    }
     let blob;
 
     if (format === 'txt') {
@@ -1577,13 +1805,10 @@ function downloadAs(format) {
         const plain = tmp.innerText || tmp.textContent || cleanContent;
         blob = new Blob([plain], { type: 'application/rtf' });
         filename += '.rtf';
-    } else if (format === 'docx') {
-        closeModal('downloadModal');
-        downloadAsDocx(content, filename + '.docx');
-        return;
     } else if (format === 'pdf') {
         closeModal('downloadModal');
         printAsPdf(content, filename);
+        return;
     }
 
     if (!blob) return;
@@ -1595,175 +1820,6 @@ function downloadAs(format) {
     closeModal('downloadModal');
 }
 
-// ── DOCX EXPORT ──
-async function downloadAsDocx(htmlContent, filename) {
-    const targetDocSelect = document.getElementById('targetDocSelect');
-    const targetDoc = targetDocSelect ? targetDocSelect.value : 'FSD';
-    const sourceFile = (typeof sourcesData !== 'undefined' && sourcesData.length > 0) ? sourcesData[0].name : '';
-
-    try {
-        const response = await fetch('/api/export_docx', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                html_content: htmlContent,
-                action: targetDoc,
-                source_filename: sourceFile,
-                username: typeof currentUsername !== 'undefined' ? currentUsername : 'default_user'
-            })
-        });
-
-        if (!response.ok) {
-            throw new Error('Server returned ' + response.status);
-        }
-
-        let downloadName = filename;
-        const disposition = response.headers.get('Content-Disposition');
-        if (disposition && disposition.includes('filename=')) {
-            const matches = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(disposition);
-            if (matches != null && matches[1]) {
-                downloadName = matches[1].replace(/['"]/g, '');
-            }
-        }
-
-        const blob = await response.blob();
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = downloadName;
-        a.click();
-        URL.revokeObjectURL(a.href);
-        return;
-    } catch (e) {
-        console.warn('Server DOCX export fallback triggered:', e);
-    }
-
-    if (typeof docx === 'undefined') {
-        alert('DOCX library is still loading. Please try again in a moment.');
-        return;
-    }
-
-    const clean = htmlContent
-        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
-
-    const tmp = document.createElement('div');
-    tmp.innerHTML = clean;
-
-    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, BorderStyle } = docx;
-    const children = [];
-
-    function nodeToDocxParagraphs(node) {
-        for (const el of node.childNodes) {
-            if (el.nodeType === Node.TEXT_NODE) {
-                const text = el.textContent.trim();
-                if (text) children.push(new Paragraph({ children: [new TextRun(text)] }));
-                continue;
-            }
-            const tag = el.tagName ? el.tagName.toUpperCase() : '';
-            const text = el.innerText || el.textContent || '';
-
-            if (tag === 'H1') {
-                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_1 }));
-            } else if (tag === 'H2') {
-                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_2 }));
-            } else if (tag === 'H3') {
-                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_3 }));
-            } else if (tag === 'H4' || tag === 'H5' || tag === 'H6') {
-                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_4 }));
-            } else if (tag === 'P') {
-                const runs = [];
-                for (const child of el.childNodes) {
-                    const cTag = child.tagName ? child.tagName.toUpperCase() : '';
-                    const cText = child.textContent || '';
-                    if (!cText.trim()) continue;
-                    if (cTag === 'STRONG' || cTag === 'B') {
-                        runs.push(new TextRun({ text: cText, bold: true }));
-                    } else if (cTag === 'EM' || cTag === 'I') {
-                        runs.push(new TextRun({ text: cText, italics: true }));
-                    } else if (cTag === 'U') {
-                        runs.push(new TextRun({ text: cText, underline: {} }));
-                    } else {
-                        runs.push(new TextRun(cText));
-                    }
-                }
-                if (runs.length === 0 && text.trim()) runs.push(new TextRun(text.trim()));
-                if (runs.length > 0) children.push(new Paragraph({ children: runs }));
-            } else if (tag === 'UL' || tag === 'OL') {
-                for (const li of el.querySelectorAll('li')) {
-                    children.push(new Paragraph({
-                        children: [new TextRun('• ' + (li.innerText || li.textContent || '').trim())],
-                        indent: { left: 720 }
-                    }));
-                }
-            } else if (tag === 'TABLE') {
-                const tableRows = [];
-                for (const row of el.querySelectorAll('tr')) {
-                    const tableCells = [];
-                    for (const c of row.querySelectorAll('td, th')) {
-                        const cellText = (c.innerText || c.textContent || '').trim();
-                        const isHeader = c.tagName.toUpperCase() === 'TH';
-                        const textRunObj = isHeader ? new TextRun({ text: cellText, bold: true }) : new TextRun(cellText);
-                        tableCells.push(
-                            new TableCell({
-                                children: [new Paragraph({ children: [textRunObj] })],
-                                margins: { top: 100, bottom: 100, left: 100, right: 100 }
-                            })
-                        );
-                    }
-                    if (tableCells.length > 0) {
-                        tableRows.push(new TableRow({ children: tableCells }));
-                    }
-                }
-                if (tableRows.length > 0) {
-                    children.push(
-                        new Table({
-                            rows: tableRows,
-                            width: { size: 100, type: WidthType.PERCENTAGE },
-                            borders: {
-                                top: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
-                                bottom: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
-                                left: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
-                                right: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
-                                insideHorizontal: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
-                                insideVertical: { style: BorderStyle.SINGLE, size: 1, color: "000000" }
-                            }
-                        })
-                    );
-                    children.push(new Paragraph({ children: [new TextRun('')] }));
-                }
-            } else if (tag === 'BR') {
-                children.push(new Paragraph({ children: [new TextRun('')] }));
-            } else if (tag === 'HR') {
-                children.push(new Paragraph({
-                    children: [new TextRun('\u2500'.repeat(60))],
-                    alignment: AlignmentType.CENTER
-                }));
-            } else if (el.childNodes && el.childNodes.length) {
-                nodeToDocxParagraphs(el);
-            } else if (text.trim()) {
-                children.push(new Paragraph({ children: [new TextRun(text.trim())] }));
-            }
-        }
-    }
-
-    nodeToDocxParagraphs(tmp);
-    if (children.length === 0) {
-        children.push(new Paragraph({ children: [new TextRun(tmp.innerText || tmp.textContent || '')] }));
-    }
-
-    try {
-        const doc = new Document({ sections: [{ children }] });
-        const buffer = await Packer.toBlob(doc);
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(buffer);
-        a.download = filename;
-        a.click();
-        URL.revokeObjectURL(a.href);
-    } catch (e) {
-        console.error('DOCX generation failed:', e);
-        alert('Failed to generate DOCX: ' + e.message);
-    }
-}
 
 // ── PDF EXPORT ──
 function printAsPdf(htmlContent, baseFilename) {

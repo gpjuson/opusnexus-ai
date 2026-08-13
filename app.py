@@ -404,6 +404,7 @@ class FormatConfig(db.Model):
     enable_dlp = db.Column(db.Boolean, default=False)
     default_ai_model = db.Column(db.String(100), nullable=True)
     guardrails = db.Column(db.Text, nullable=True)
+    default_output_filename = db.Column(db.String(255), nullable=True)
 
 class DlpPatternConfig(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -438,6 +439,8 @@ with app.app_context():
     # Clean up removed features
     try:
         db.session.execute(db.text("DROP TABLE IF EXISTS saved_profile"))
+        db.session.execute(db.text("DELETE FROM role_features WHERE feature_id IN (SELECT id FROM feature WHERE name = 'Code Converter')"))
+        db.session.execute(db.text("DELETE FROM feature WHERE name = 'Code Converter'"))
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -1214,6 +1217,7 @@ def user_preferences():
 def manage_roles():
     if request.method == 'GET':
         roles = Role.query.all()
+        roles.sort(key=lambda r: (0 if r.name == 'Nexus Studio' else (1 if r.name == 'Admin' else (2 if r.name == 'Developer' else 3)), r.name))
         return jsonify([{
             "id": r.id, "name": r.name, "features": [f.id for f in r.features]
         } for r in roles])
@@ -1251,7 +1255,7 @@ def manage_roles():
         role_id = request.args.get('id')
         role = Role.query.get(role_id)
         if not role: return jsonify({"error": "Role not found"}), 404
-        if role.name in ['Admin', 'Developer', 'Analyst']: return jsonify({"error": "Cannot delete default roles"}), 400
+        if role.name in ['Admin', 'Developer', 'Analyst', 'Nexus Studio']: return jsonify({"error": "Cannot delete default roles"}), 400
         
         rolename = role.name
         db.session.delete(role)
@@ -1266,6 +1270,7 @@ def manage_roles():
 @app.route('/api/features', methods=['GET'])
 def list_features():
     features = Feature.query.all()
+    features.sort(key=lambda f: (0 if f.name == 'Nexus Studio' else 1, f.id))
     return jsonify([{"id": f.id, "name": f.name, "description": f.description} for f in features])
 
 @app.route('/api/settings', methods=['GET', 'POST'])
@@ -1394,7 +1399,8 @@ def manage_formats():
                 "template_path": f.template_path or '',
                 "enable_dlp": bool(f.enable_dlp),
                 "default_ai_model": f.default_ai_model or '',
-                "guardrails": f.guardrails or ''
+                "guardrails": f.guardrails or '',
+                "default_output_filename": f.default_output_filename or ''
             } for f in formats
         ])
     
@@ -1421,6 +1427,7 @@ def manage_formats():
         fmt.enable_dlp = data.get('enable_dlp', fmt.enable_dlp if format_id else False)
         fmt.default_ai_model = data.get('default_ai_model', fmt.default_ai_model if format_id else '')
         fmt.guardrails = data.get('guardrails', fmt.guardrails if format_id else '')
+        fmt.default_output_filename = data.get('default_output_filename', fmt.default_output_filename if format_id else '')
         
         if not fmt.name:
             return jsonify({"error": "Name is required"}), 400
@@ -1746,6 +1753,8 @@ def manage_dlp_patterns():
 def explorer_tree():
     """Returns a recursive folder tree for the current user."""
     username = request.args.get('username', 'default_user')
+    if not username or username in ['undefined', 'null', 'None', '']:
+        username = 'default_user'
     try:
         user_dir = get_user_dir(username)
         # Check auth
@@ -1765,7 +1774,7 @@ def explorer_tree():
                             "path": '/' + child_rel + '/',
                             "children": build_tree(entry.path, child_rel)
                         })
-            except PermissionError:
+            except (PermissionError, FileNotFoundError):
                 pass
             return tree
 
@@ -1801,6 +1810,8 @@ def explorer_tree():
 @app.route('/api/explorer', methods=['GET', 'POST'])
 def file_explorer():
     username = request.json.get('username', 'default_user') if request.is_json else request.args.get('username', 'default_user')
+    if not username or username in ['undefined', 'null', 'None', '']:
+        username = 'default_user'
     
     if request.method == 'GET':
         rel_path = request.args.get('path', '').strip('/')
@@ -1814,7 +1825,7 @@ def file_explorer():
         try:
             target_dir = get_secure_path(username, rel_path)
             if not os.path.exists(target_dir):
-                return jsonify({"error": "Path does not exist"}), 404
+                os.makedirs(target_dir, exist_ok=True)
             
             items = []
             for item in os.listdir(target_dir):
@@ -1852,6 +1863,16 @@ def file_explorer():
                 new_rel_path = request.json.get('new_path')
                 new_target_path = get_secure_path(username, new_rel_path)
                 shutil.move(target_path, new_target_path)
+            elif action == 'write':
+                content = request.json.get('content', '')
+                is_b64 = request.json.get('is_b64', False)
+                os.makedirs(os.path.dirname(target_path), exist_ok=True)
+                if is_b64:
+                    with open(target_path, 'wb') as f:
+                        f.write(base64.b64decode(content))
+                else:
+                    with open(target_path, 'w', encoding='utf-8') as f:
+                        f.write(content)
             else:
                 return jsonify({"error": "Invalid action"}), 400
             return jsonify({"status": "success"})
@@ -1914,213 +1935,6 @@ def parse_document():
         text = file.read().decode('utf-8', errors='ignore')
         return jsonify({"text": text})
 
-def resolve_template_and_filename(action, source_filename=""):
-    template_file_path = None
-    template_base_name = "Functional Specification Document"
-
-    if action:
-        fmt = FormatConfig.query.filter_by(name=action).first()
-        if fmt and fmt.template_path:
-            path_options = [
-                os.path.join(app.root_path, "static", "templates", fmt.template_path),
-                os.path.join(app.root_path, "static/templates", fmt.template_path.lstrip("/")),
-                os.path.join("static", "templates", fmt.template_path),
-                os.path.join("static/templates", fmt.template_path.lstrip("/")),
-                fmt.template_path,
-                os.path.join(app.root_path, fmt.template_path.lstrip("/"))
-            ]
-            for opt in path_options:
-                if os.path.exists(opt) and os.path.isfile(opt):
-                    template_file_path = opt
-                    break
-
-    if not template_file_path:
-        tmpl_dir = os.path.join(app.root_path, "static", "templates", "temenos_documentation_templates")
-        if os.path.exists(tmpl_dir):
-            act_lower = (action or "").lower()
-            if "brd" in act_lower:
-                cand = os.path.join(tmpl_dir, "Product- Business Requirement Document - Template.docx")
-            elif "fsd" in act_lower or "functional" in act_lower:
-                cand = os.path.join(tmpl_dir, "Functional Specification Document.docx")
-            else:
-                cand = os.path.join(tmpl_dir, "Functional Specification Document.docx")
-            if cand and os.path.exists(cand):
-                template_file_path = cand
-
-    if template_file_path:
-        base = os.path.basename(template_file_path)
-        base_no_ext = re.sub(r'\.(docx|doc|template)$', '', base, flags=re.I)
-        base_no_ext = re.sub(r'[\s_\-]*Template$', '', base_no_ext, flags=re.I).strip()
-        if base_no_ext:
-            template_base_name = base_no_ext
-    elif action and action not in ['Review only']:
-        template_base_name = action
-
-    req_name = ""
-    if source_filename:
-        s_base = os.path.basename(source_filename)
-        s_base = re.sub(r'\.(docx|pdf|txt|xlsx|csv|html)$', '', s_base, flags=re.I)
-        s_base = re.sub(r'^(brd|fsd|req|doc)\s*[-_:]\s*', '', s_base, flags=re.I).strip()
-        req_name = s_base
-
-    if not req_name:
-        req_name = "General Fees & Charges"
-
-    words = req_name.split()
-    formatted_words = []
-    for w in words:
-        if w == '&':
-            formatted_words.append('And')
-        elif w.islower() or w.isupper():
-            formatted_words.append(w.capitalize())
-        else:
-            formatted_words.append(w)
-    req_title_formatted = " ".join(formatted_words)
-
-    output_filename = f"{template_base_name} - {req_title_formatted}.docx"
-    return template_file_path, output_filename, template_base_name, req_title_formatted
-
-def generate_docx_from_html(html_content, action="FSD", source_filename="", username="default_user"):
-    try:
-        import docx
-        from bs4 import BeautifulSoup, NavigableString
-    except ImportError:
-        raise RuntimeError("python-docx and beautifulsoup4 are required for template DOCX export.")
-
-    template_path, output_filename, template_base_name, req_title = resolve_template_and_filename(action, source_filename)
-    
-    user_dir = get_user_dir(username)
-    out_dir = os.path.join(user_dir, "exports")
-    os.makedirs(out_dir, exist_ok=True)
-    out_file_path = os.path.join(out_dir, output_filename)
-
-    if template_path and os.path.exists(template_path):
-        doc = docx.Document(template_path)
-    else:
-        doc = docx.Document()
-
-    user_obj = User.query.filter_by(username=username).first()
-    author_name = user_obj.fullname if (user_obj and user_obj.fullname) else ((session.get('fullname') if session else None) or username or "System Administrator")
-    date_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    # Update metadata in template tables & paragraphs
-    for t in doc.tables:
-        for r in t.rows:
-            for c in r.cells:
-                if '{Author Name}' in c.text:
-                    c.text = c.text.replace('{Author Name}', author_name)
-                if '{Version Number}' in c.text:
-                    c.text = c.text.replace('{Version Number}', '1.0')
-                if '{Date document created}' in c.text or '{Date}' in c.text:
-                    c.text = c.text.replace('{Date document created}', date_str).replace('{Date}', date_str)
-                if 'Client Name(s)' in c.text or 'Client Name:' in c.text:
-                    c.text = re.sub(r'Client Name\(s\)\s*:.*', f'Client Name(s): Baiduri Bank', c.text)
-
-    for p in doc.paragraphs[:40]:
-        if 'SI xxx' in p.text:
-            p.text = p.text.replace('SI xxx', f'SI: {req_title}')
-        if 'Enhancement xxx' in p.text:
-            p.text = p.text.replace('Enhancement xxx', f'Enhancement: Core {req_title} Parameterisation')
-        if 'Client Name:' in p.text:
-            p.text = f'Client Name: Baiduri Bank'
-
-    # Clear template placeholder body elements after cover page / TOC so AI preview content replaces them
-    if template_path and os.path.exists(template_path):
-        body = doc._element.body
-        children = list(body)
-        cut_idx = None
-        for i, child in enumerate(children):
-            if child.tag.endswith('p'):
-                texts = ''.join(child.itertext())
-                if any(kw in texts for kw in ['Document History', '1. Contractual Information', 'Contractual Information', '1. Executive Summary', '1. Introduction', '1. Scope']):
-                    cut_idx = i
-                    break
-        if cut_idx is not None:
-            for child in children[cut_idx:]:
-                if not child.tag.endswith('sectPr'):
-                    body.remove(child)
-
-    soup = BeautifulSoup(html_content, 'html.parser')
-
-    def add_node_to_doc(node, parent_doc):
-        if isinstance(node, NavigableString):
-            txt = str(node).strip()
-            if txt:
-                p = parent_doc.add_paragraph(txt, style='Normal')
-            return
-
-        tag = node.name.lower() if node.name else ''
-
-        if tag in ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']:
-            lvl = int(tag[1])
-            style_name = f'Heading {lvl}'
-            if style_name not in parent_doc.styles:
-                style_name = 'Heading 1'
-            p = parent_doc.add_paragraph(style=style_name)
-            p.text = node.get_text().strip()
-        elif tag == 'p':
-            p = parent_doc.add_paragraph(style='Normal')
-            for child in node.children:
-                if isinstance(child, NavigableString):
-                    p.add_run(str(child))
-                elif child.name in ['b', 'strong']:
-                    p.add_run(child.get_text()).bold = True
-                elif child.name in ['i', 'em']:
-                    p.add_run(child.get_text()).italic = True
-                elif child.name == 'u':
-                    p.add_run(child.get_text()).underline = True
-                else:
-                    p.add_run(child.get_text())
-        elif tag in ['ul', 'ol']:
-            for li in node.find_all('li', recursive=False):
-                style_name = 'List Bullet' if tag == 'ul' else 'List Number'
-                if style_name not in parent_doc.styles:
-                    style_name = 'List Paragraph'
-                p = parent_doc.add_paragraph(style=style_name)
-                p.add_run(li.get_text().strip())
-        elif tag == 'table':
-            rows = node.find_all('tr')
-            if rows:
-                num_rows = len(rows)
-                num_cols = max(len(r.find_all(['td', 'th'])) for r in rows)
-                tbl = parent_doc.add_table(rows=num_rows, cols=num_cols)
-                if 'Table Grid' in parent_doc.styles:
-                    tbl.style = 'Table Grid'
-                for r_idx, r in enumerate(rows):
-                    cells = r.find_all(['td', 'th'])
-                    for c_idx, c in enumerate(cells):
-                        if c_idx < num_cols:
-                            cell_p = tbl.cell(r_idx, c_idx).paragraphs[0]
-                            cell_p.text = c.get_text().strip()
-                            if c.name == 'th' or r_idx == 0:
-                                for run in cell_p.runs:
-                                    run.bold = True
-        elif tag in ['div', 'body', 'section', 'article', 'main', 'html']:
-            for child in node.children:
-                add_node_to_doc(child, parent_doc)
-
-    add_node_to_doc(soup, doc)
-    doc.save(out_file_path)
-    return out_file_path, output_filename
-
-@app.route('/api/export_docx', methods=['POST'])
-def export_docx():
-    data = request.json or {}
-    html_content = data.get('html_content', '') or data.get('content', '')
-    action = data.get('action', 'FSD')
-    source_filename = data.get('source_filename', '')
-    username = data.get('username', 'default_user')
-
-    if not html_content:
-        return jsonify({"error": "No content provided for export."}), 400
-
-    try:
-        file_path, filename = generate_docx_from_html(html_content, action, source_filename, username)
-        return send_file(file_path, as_attachment=True, download_name=filename)
-    except Exception as e:
-        print(f"Error exporting DOCX: {e}")
-        return jsonify({"error": f"Failed to generate DOCX document: {str(e)}"}), 500
-
 
 @app.route('/api/convert', methods=['POST'])
 def convert_code():
@@ -2141,7 +1955,18 @@ def convert_code():
     
     # Determine DLP, default AI model, guardrails, and template path if configured
     fmt = FormatConfig.query.filter_by(name=action).first()
-    enable_dlp = bool(fmt.enable_dlp) if fmt else False
+    enable_dlp = bool(fmt.enable_dlp) if (fmt and fmt.enable_dlp) else False
+
+    module_source = data.get('module', 'Nexus Studio')
+    remarks = data.get('remarks', '')
+    
+    # Audit log entry for Nexus Studio / Bulk Processor usage
+    audit_details = f"Module: {module_source} | Target Format: {action} | Model: {model_choice} | Persona: {persona}"
+    if source_references:
+        audit_details += f" | Sources: {', '.join(str(s) for s in source_references[:3])}"
+    if remarks:
+        audit_details += f" | Remarks: {remarks}"
+    log_audit(username=username, action=f"Generate ({module_source})", details=audit_details)
 
     # Auto model resolution
     if not model_choice or model_choice.strip().lower() in ['auto', '']:
@@ -2180,15 +2005,57 @@ def convert_code():
     extracted_images = []
     if input_file_path:
         try:
-            legacy_code, imgs = read_any_file_with_images(get_secure_path(username, input_file_path), extracted_images=extracted_images)
+            target_p = get_secure_path(username, input_file_path)
+            if os.path.exists(target_p) and os.path.isdir(target_p):
+                folder_contents = []
+                for root, _, files in os.walk(target_p):
+                    for file in files:
+                        if file.startswith('.') or file.endswith(('.pyc', '.exe', '.dll', '.zip', '.tar', '.gz')):
+                            continue
+                        file_full_path = os.path.join(root, file)
+                        try:
+                            fc, imgs = read_any_file_with_images(file_full_path, extracted_images=extracted_images)
+                            rel_name = os.path.relpath(file_full_path, target_p)
+                            folder_contents.append(f"--- File: {rel_name} ---\n{fc}")
+                        except Exception as fe:
+                            print(f"Error reading file {file_full_path}: {fe}")
+                legacy_code = "\n\n".join(folder_contents)
+            else:
+                legacy_code, imgs = read_any_file_with_images(target_p, extracted_images=extracted_images)
         except Exception as e:
             return jsonify({"error": f"Failed to read input document: {str(e)}"}), 400
+
+    if isinstance(legacy_code, str) and legacy_code.startswith('[SERVER_FILE:') and legacy_code.endswith(']'):
+        srv_path = legacy_code[13:-1].strip()
+        try:
+            target_p = get_secure_path(username, srv_path)
+            if os.path.exists(target_p) and os.path.isdir(target_p):
+                folder_contents = []
+                for root, _, files in os.walk(target_p):
+                    for file in files:
+                        if file.startswith('.') or file.endswith(('.pyc', '.exe', '.dll', '.zip', '.tar', '.gz')):
+                            continue
+                        file_full_path = os.path.join(root, file)
+                        try:
+                            fc, imgs = read_any_file_with_images(file_full_path, extracted_images=extracted_images)
+                            rel_name = os.path.relpath(file_full_path, target_p)
+                            folder_contents.append(f"--- File: {rel_name} ---\n{fc}")
+                        except Exception as fe:
+                            print(f"Error reading file {file_full_path}: {fe}")
+                legacy_code = "\n\n".join(folder_contents)
+            elif os.path.exists(target_p):
+                legacy_code, imgs = read_any_file_with_images(target_p, extracted_images=extracted_images)
+        except Exception as e:
+            return jsonify({"error": f"Failed to read server file/folder: {str(e)}"}), 400
 
     # Resolve server file and folder/subfolder references
     server_contents = []
     if source_references:
         for ref in source_references:
             if not ref: continue
+            if ref.startswith('--- Source:') or '\n' in ref:
+                server_contents.append(ref)
+                continue
             clean_ref = ref.replace('[Server path: ', '').rstrip(']').strip()
             target_path = None
             try:
@@ -2548,14 +2415,29 @@ def convert_code():
             return jsonify({"error": "Quota Exceeded. Cannot save file."}), 403
         try:
             secure_out_path = get_secure_path(username, output_file_path)
+            
+            # Prevent overwriting source files/folders or existing files in target folder
+            if os.path.exists(secure_out_path):
+                base_dir = os.path.dirname(secure_out_path)
+                filename = os.path.basename(secure_out_path)
+                name, ext = os.path.splitext(filename)
+                
+                counter = 1
+                new_filename = f"{name}_{counter}{ext}"
+                new_secure_out_path = os.path.join(base_dir, new_filename)
+                while os.path.exists(new_secure_out_path):
+                    counter += 1
+                    new_filename = f"{name}_{counter}{ext}"
+                    new_secure_out_path = os.path.join(base_dir, new_filename)
+                
+                secure_out_path = new_secure_out_path
+
             os.makedirs(os.path.dirname(secure_out_path), exist_ok=True)
             with open(secure_out_path, 'w', encoding='utf-8') as f:
                 f.write(output)
+            output_file_path = os.path.relpath(secure_out_path, get_user_dir(username)).replace('\\', '/')
         except Exception as e:
             return jsonify({"error": f"Failed to save output document: {str(e)}"}), 500
-
-    src_ref = source_references[0] if source_references else ''
-    _, rec_filename, _, _ = resolve_template_and_filename(action, src_ref)
 
     return jsonify({
         "status": "success",
@@ -2564,7 +2446,7 @@ def convert_code():
         "ai_notes": notes,
         "audit_logs": audit_trail,
         "is_plan": get_plan,
-        "recommended_filename": rec_filename
+        "saved_file_path": output_file_path
     })
 
 
