@@ -34,4 +34,12 @@ with app.app_context():
         db.session.execute(text('ALTER TABLE model_config ADD COLUMN provider_id INTEGER REFERENCES ai_provider(id)'))
     except Exception as e:
         print(e)
+    try:
+        db.session.execute(text('ALTER TABLE format_config ADD COLUMN default_ai_model VARCHAR(100)'))
+    except Exception as e:
+        print(e)
+    try:
+        db.session.execute(text('ALTER TABLE format_config ADD COLUMN guardrails TEXT'))
+    except Exception as e:
+        print(e)
     db.session.commit()

@@ -54,8 +54,7 @@
                 <li><a href="#creating-account">Creating a User Account</a></li>
                 <li><a href="#logging-in">Logging into the System</a></li>
                 <li><a href="#dashboard">Dashboard</a></li>
-                <li><a href="#code-converter">Using the Code Converter</a></li>
-                <li><a href="#document-analyst">Using the Document Analyst</a></li>
+                <li><a href="#nexus-studio">Using Nexus Studio</a></li>
                 <li><a href="#bulk-processor">Using the Bulk Processor</a></li>
                 <li><a href="#file-explorer">Using the File Explorer</a></li>
                 <li><a href="#system-administrator">Using the System Administrator</a></li>
@@ -77,34 +76,22 @@
 
         <section id="dashboard">
             <h2>Dashboard</h2>
-            <p>The Dashboard is your central hub for accessing all modules within OpusNexus AI. It displays cards for each feature you have access to, such as Code Converter, Document Analyst, File Explorer, and System Administration.</p>
+            <p>The Dashboard is your central hub for accessing all modules within OpusNexus AI. It displays cards for each feature you have access to, such as Nexus Studio, Bulk Processor, File Explorer, and System Administration.</p>
             <p>Click on any card to navigate directly to that module.</p>
         </section>
 
-        <section id="code-converter">
-            <h2>Using the Code Converter</h2>
-            <p>The Code Converter allows you to convert code snippets or files from one programming language or format to another using AI.</p>
+        <section id="nexus-studio">
+            <h2>Using Nexus Studio</h2>
+            <p>Nexus Studio is your unified workspace for analyzing, transforming, and converting both documents (PDFs, Word documents, Excel, CSV, TXT) and source code (Java, Python, InfoBasic, Shell scripts, etc.) using AI.</p>
+            <p>You can upload reference documents or code files, select your target output format, generate outputs, and refine them interactively using AI chat.</p>
             <ul>
-                <li><strong>AI Model:</strong> Select from the dropdown the desired AI model to use for the conversion. The list contains only models available under the active AI Provider.</li>
-                <li><strong>Target Output Format:</strong> Select the desired output language or format (e.g., Python, Java, C#, etc.).</li>
-                <li><strong>References:</strong> Along with the Input Source, upload any document (e.g. development standards) or source codes that will be used as basis for creating the converted code.</li>
-                <li><strong>Execute Process:</strong> Creates the converted code.</li>
-                <li><strong>Input Source:</strong> Paste your source code into the editor or upload a file.</li>
-                <li><strong>Refine with AI:</strong> Use the chat interface to ask follow-up questions or request modifications to the generated code. The Refine with AI panel is located at the bottom of the Input Source.</li>
-            </ul>
-        </section>
-
-        <section id="document-analyst">
-            <h2>Using the Document Analyst</h2>
-            <p>The Document Analyst module is designed to help you analyze, summarize, and extract information from documents (PDFs, Word documents, etc.).</p>
-            <p>Upload a document and use the AI chat interface to interact with its contents. You can ask for summaries, specific data extraction, or general questions about the text.</p>
-            <p>The AI can help generate a document based on the References you have specified and your Target Output Format. For example, you can upload a Business Requirements Document as the reference and your target as a Functional Specification Document. Clicking the Generate Document will create the new document based on your specifications. Then using the Refine with AI you can make improvements to the generated document. You can download the preview in TXT, RTF, Google Docs, DOCX, PDF, and HTML formats.</p>
-            <ul>
-                <li><strong>AI Model:</strong> Select from the dropdown the desired AI model to use for the analysis. The list contains only models available under the active AI Provider.</li>
-                <li><strong>Target Output Format:</strong> Select the desired document format for the output.</li>
-                <li><strong>References:</strong> Upload your document or paste text directly into the editor.</li>
-                <li><strong>Generate Document:</strong> Create a new document based on the references and target format you have specified.</li>
-                <li><strong>Refine with AI:</strong> Use the AI to make improvements to the generated document.</li>
+                <li><strong>AI Model:</strong> Select from the dropdown the desired AI model to use for analysis or code conversion.</li>
+                <li><strong>Target Output Format:</strong> Choose your target output format. Both Document Formats (e.g. FSD, BRD, Review) and Code Formats (e.g. InfoBasic, L3 Java, L3 Python, Shell scripts) are supported.</li>
+                <li><strong>References & Sources:</strong> Upload documents, source code files, or paste raw text snippets that serve as input for the analysis or conversion.</li>
+                <li><strong>Advisor Mode:</strong> Enable Advisor Mode to request a structured plan before output generation.</li>
+                <li><strong>Generate / Convert:</strong> Process inputs and produce your target document or code output.</li>
+                <li><strong>Refine with AI:</strong> Interactively chat with AI to request specific modifications, format adjustments, or additional analysis. You can save chat refinement histories for future reuse.</li>
+                <li><strong>Export & Download:</strong> Download the output preview in Word (.docx), PDF (.pdf), Plain Text (.txt), or HTML (.html) formats, or save directly to the server filesystem.</li>
             </ul>
         </section>
 

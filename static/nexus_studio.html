@@ -1,0 +1,2134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpusNexus AI - Nexus Studio</title>
+    <meta name="description" content="AI-powered document and code analysis, conversion, and report generation studio.">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+
+        :root {
+            --primary: #006494;
+            --primary-light: #cbe6ff;
+            --surface: #f8fafd;
+            --surface-container: #eef1f6;
+            --on-surface: #1a1c1e;
+            --outline: #74777f;
+            --font: 'Roboto', sans-serif;
+        }
+
+        body {
+            font-family: var(--font);
+            background: var(--surface-container);
+            color: var(--on-surface);
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* ── TOP NAV ── */
+        .topnav {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: white;
+            border-bottom: 1px solid #e0e2ec;
+            padding: 0 24px;
+            height: 56px;
+            flex-shrink: 0;
+            gap: 16px;
+            z-index: 10;
+        }
+        .topnav-left { display: flex; align-items: center; gap: 16px; }
+        .topnav-right { display: flex; align-items: center; gap: 12px; }
+
+        .brand { display: flex; align-items: center; gap: 10px; }
+        .brand-icon {
+            width: 36px; height: 36px; border-radius: 10px;
+            background: linear-gradient(135deg, var(--primary), #0091c2);
+            display: flex; align-items: center; justify-content: center;
+            color: white;
+        }
+        .brand-icon .material-symbols-outlined { font-size: 20px; }
+        .brand-name { font-weight: 700; font-size: 16px; color: var(--primary); }
+
+        .nav-divider { width: 1px; height: 24px; background: #e0e2ec; }
+
+        .page-title { font-size: 15px; font-weight: 600; color: var(--on-surface); }
+
+        .user-chip {
+            display: flex; align-items: center; gap: 6px;
+            font-size: 13px; font-weight: 500; color: #444;
+            background: #eef1f6; padding: 6px 12px; border-radius: 100px;
+        }
+        .user-chip .material-symbols-outlined { font-size: 16px; }
+
+        /* ── BUTTONS ── */
+        .btn-primary {
+            background: var(--primary); color: white; border: none;
+            padding: 8px 18px; border-radius: 100px; font-weight: 700;
+            cursor: pointer; display: flex; align-items: center; gap: 6px;
+            font-size: 13px; font-family: var(--font); transition: opacity 0.2s;
+        }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-primary:disabled { opacity: 0.5; cursor: default; }
+
+        .btn-secondary {
+            background: #e0e2ec; color: #1a1c1e; border: none;
+            padding: 8px 18px; border-radius: 100px; font-weight: 700;
+            cursor: pointer; display: flex; align-items: center; gap: 6px;
+            font-size: 13px; font-family: var(--font); transition: background 0.2s;
+        }
+        .btn-secondary:hover { background: #d1d4df; }
+
+        .btn-icon {
+            background: none; border: none; cursor: pointer; padding: 4px;
+            color: #44474e; border-radius: 6px; display: flex; align-items: center;
+            transition: background 0.15s, color 0.15s;
+        }
+        .btn-icon:hover { background: #eef1f6; color: var(--primary); }
+        .btn-icon .material-symbols-outlined { font-size: 22px; }
+
+        .btn-sm {
+            padding: 5px 12px; border-radius: 6px; border: none;
+            cursor: pointer; font-weight: 700; font-size: 11px; font-family: var(--font);
+        }
+
+        /* ── LAYOUT ── */
+        .app-body {
+            flex: 1; display: flex; gap: 0; overflow: hidden;
+        }
+
+        /* Left panel */
+        .left-panel {
+            width: 320px; flex-shrink: 0; background: white;
+            border-right: 1px solid #e0e2ec;
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        .left-panel-header {
+            padding: 16px 20px 12px; border-bottom: 1px solid #e0e2ec;
+            font-weight: 700; font-size: 14px; color: var(--on-surface);
+            display: flex; align-items: center; gap: 8px;
+        }
+        .left-panel-header .material-symbols-outlined { color: var(--primary); font-size: 20px; }
+        .left-panel-body {
+            flex: 1; overflow: hidden; padding: 16px 20px;
+            display: flex; flex-direction: column;
+        }
+
+        /* Right panel */
+        .right-panel {
+            flex: 1; display: flex; flex-direction: column; overflow: hidden;
+            background: var(--surface-container);
+        }
+
+        /* Pane card */
+        .pane-card {
+            background: white; border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,.08);
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        .pane-card-header {
+            padding: 10px 16px;
+            background: #f3f4f9; border-bottom: 1px solid #e0e2ec;
+            font-weight: 700; font-size: 13px; color: #44474e;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+
+        /* ── FORM ELEMENTS ── */
+        .config-group { display: flex; flex-direction: column; gap: 6px; }
+        .config-group label {
+            font-size: 12px; font-weight: 700; color: #1a1c1e;
+        }
+        .dropdown, .text-input {
+            padding: 9px 12px; border: 1px solid #c4c6cf; border-radius: 8px;
+            font-family: var(--font); font-size: 13px; background: white;
+            color: var(--on-surface); transition: border-color 0.2s;
+            width: 100%;
+        }
+        .dropdown:focus, .text-input:focus {
+            outline: none; border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(0,100,148,.1);
+        }
+
+        /* ── UPLOAD ZONE ── */
+        .upload-zone {
+            border: 2px dashed #c4c6cf; border-radius: 10px;
+            padding: 20px 16px; text-align: center;
+            color: var(--outline); cursor: pointer; background: #fafbfc;
+            transition: border-color 0.2s, background 0.2s, color 0.2s;
+            position: relative;
+        }
+        .upload-zone:hover, .upload-zone.drag-over {
+            border-color: var(--primary); background: #f0f8ff; color: var(--primary);
+        }
+        .upload-zone .material-symbols-outlined { font-size: 32px; display: block; margin-bottom: 6px; }
+        .upload-zone p { margin: 4px 0 0; font-size: 12px; }
+        .upload-zone strong { font-size: 13px; }
+        .upload-zone-hint { font-size: 11px; color: #999; margin-top: 4px !important; }
+
+        /* File chip list */
+        .file-chips {
+            display: flex; flex-direction: column; gap: 6px;
+            margin-top: 8px; max-height: 140px; overflow-y: auto;
+        }
+        .file-chip {
+            display: flex; align-items: center; justify-content: space-between;
+            background: #f8fafc; border-radius: 8px; padding: 6px 10px;
+            font-size: 12px; gap: 8px; border: 1px solid #cbd5e1;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+            transition: all 0.15s ease;
+        }
+        .file-chip:hover {
+            border-color: #94a3b8;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.06);
+        }
+        .file-chip.is-folder {
+            background: #fffbeb;
+            border-color: #fcd34d;
+            border-left: 4px solid #d97706;
+        }
+        .file-chip.is-file {
+            background: #f0f9ff;
+            border-color: #bae6fd;
+            border-left: 4px solid #0284c7;
+        }
+        .file-chip .chip-icon-box {
+            display: flex; align-items: center; justify-content: center;
+            width: 26px; height: 26px; border-radius: 6px; flex-shrink: 0;
+        }
+        .file-chip.is-folder .chip-icon-box {
+            background: #fef3c7; color: #b45309;
+        }
+        .file-chip.is-file .chip-icon-box {
+            background: #e0f2fe; color: #0369a1;
+        }
+        .file-chip .chip-name {
+            flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            font-weight: 700; color: #0f172a; font-size: 12.5px;
+        }
+        .file-chip .chip-type {
+            font-size: 10px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.3px; padding: 2px 7px; border-radius: 12px; flex-shrink: 0;
+        }
+        .file-chip.is-folder .chip-type {
+            background: #fef3c7; color: #92400e; border: 1px solid #fde68a;
+        }
+        .file-chip.is-file .chip-type {
+            background: #e0f2fe; color: #075985; border: 1px solid #bae6fd;
+        }
+        .file-chip .chip-remove {
+            cursor: pointer; color: #64748b; font-size: 16px; flex-shrink: 0;
+            border-radius: 4px; padding: 2px; transition: all 0.15s;
+        }
+        .file-chip .chip-remove:hover {
+            color: #ef4444; background: #fee2e2;
+        }
+
+        /* ── SETTINGS PROFILES SECTION ── */
+        .settings-profiles {
+            border: 1px solid #e0e2ec; border-radius: 10px; overflow: hidden;
+        }
+        .settings-profiles-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 14px; cursor: pointer; background: #f8fafd;
+            font-weight: 700; font-size: 12px; text-transform: uppercase;
+            letter-spacing: 0.4px; color: #44474e;
+            user-select: none; transition: background 0.15s;
+        }
+        .settings-profiles-header:hover { background: #eef1f6; }
+        .settings-profiles-body {
+            padding: 12px; border-top: 1px solid #e0e2ec; display: flex;
+            flex-direction: column; gap: 8px; background: white;
+        }
+
+        /* ── RIGHT PANEL INNER SPLIT ── */
+        .right-inner {
+            flex: 1; display: flex; flex-direction: column; gap: 12px;
+            padding: 16px; overflow: hidden;
+        }
+        .preview-pane {
+            flex: 1; min-height: 0; display: flex; flex-direction: column;
+        }
+        .preview-body {
+            flex: 1; padding: 12px 20px; overflow-y: auto;
+            font-size: 13px; line-height: 1.5; color: #1a1c1e;
+            font-family: 'Courier New', Courier, monospace;
+            white-space: normal;
+            word-break: break-word;
+        }
+        #previewContent {
+            font-family: 'Courier New', Courier, monospace;
+            white-space: pre-wrap;
+            word-break: break-word;
+            margin-top: 0;
+            padding-top: 0;
+        }
+        #previewContent > *:first-child {
+            margin-top: 0 !important;
+            padding-top: 0 !important;
+        }
+        .preview-placeholder {
+            height: 100%; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; color: var(--outline);
+            text-align: center; gap: 12px; padding: 40px;
+        }
+        .preview-placeholder .material-symbols-outlined { font-size: 56px; color: #c4c6cf; }
+        .preview-placeholder p { max-width: 400px; margin: 0; font-size: 13px; }
+
+        .chat-pane {
+            height: 280px; flex-shrink: 0; display: flex; flex-direction: column;
+        }
+        .chat-pane .pane-card { flex: 1; }
+        .chat-thread {
+            flex: 1; overflow-y: auto; padding: 12px 16px;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .chat-message {
+            display: flex; gap: 10px; font-size: 13px; max-width: 90%;
+        }
+        .chat-message.user { align-self: flex-end; flex-direction: row-reverse; }
+        .chat-message.ai { align-self: flex-start; }
+
+        .chat-avatar {
+            width: 28px; height: 28px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0; color: white; font-size: 14px;
+        }
+        .chat-avatar.user-avatar { background: #006494; }
+        .chat-avatar.ai-avatar { background: linear-gradient(135deg, #6750a4, #7d5260); }
+        .chat-avatar .material-symbols-outlined { font-size: 16px; }
+
+        .chat-bubble {
+            padding: 8px 14px; border-radius: 12px; line-height: 1.45; word-break: break-word;
+        }
+        .chat-message.user .chat-bubble {
+            background: var(--primary-light); color: #001d33; border-top-right-radius: 2px;
+        }
+        .chat-message.ai .chat-bubble {
+            background: #f0f4f9; color: var(--on-surface); border-top-left-radius: 2px;
+            border: 1px solid #e0e2ec;
+        }
+
+        .chat-empty {
+            height: 100%; display: flex; align-items: center; justify-content: center;
+            color: var(--outline); font-size: 12px; font-style: italic; text-align: center;
+        }
+
+        .chat-input-bar {
+            padding: 10px 12px; border-top: 1px solid #e0e2ec;
+            display: flex; gap: 8px; align-items: flex-end; background: #fafbfc;
+        }
+        .chat-textarea {
+            flex: 1; border: 1px solid #c4c6cf; border-radius: 8px;
+            padding: 8px 12px; font-family: var(--font); font-size: 13px;
+            resize: none; min-height: 36px; max-height: 80px;
+            background: white; color: var(--on-surface);
+        }
+        .chat-textarea:focus { outline: none; border-color: var(--primary); }
+
+        /* Streaming indicator */
+        .streaming-indicator {
+            display: none; align-items: center; gap: 8px; padding: 6px 12px;
+            background: #f0f8ff; border-radius: 6px; font-size: 12px; color: var(--primary);
+            margin: 8px 16px 0; border: 1px solid var(--primary-light);
+        }
+        .streaming-indicator.active { display: flex; }
+        .spinner {
+            width: 14px; height: 14px; border: 2px solid var(--primary-light);
+            border-top-color: var(--primary); border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Modal styling */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.4); display: none; align-items: center;
+            justify-content: center; z-index: 100; backdrop-filter: blur(2px);
+        }
+        .modal-card {
+            background: white; border-radius: 12px; width: 440px; max-width: 90vw;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15); overflow: hidden;
+            display: flex; flex-direction: column;
+        }
+        .modal-header {
+            padding: 16px 20px; border-bottom: 1px solid #e0e2ec;
+            font-weight: 700; font-size: 15px; color: var(--on-surface);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+        .modal-footer {
+            padding: 12px 20px; border-top: 1px solid #e0e2ec; background: #fafbfc;
+            display: flex; justify-content: flex-end; gap: 8px;
+        }
+
+        /* ── RESPONSIVE BREAKPOINTS ── */
+        @media (max-width: 900px) {
+            .app-body {
+                flex-direction: column;
+                overflow-y: auto;
+            }
+            .left-panel {
+                width: 100% !important;
+                height: auto;
+                border-right: none;
+                border-bottom: 1px solid #e0e2ec;
+            }
+            #leftPanelResizer {
+                display: none !important;
+            }
+            .right-panel {
+                width: 100% !important;
+                height: auto;
+                flex: none;
+                overflow: visible;
+            }
+            .topnav {
+                padding: 10px;
+                height: auto;
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+            .preview-pane, .chat-pane {
+                height: 400px;
+                min-height: 400px;
+            }
+            .right-inner {
+                flex-direction: column;
+                height: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<!-- ── TOP NAV ── -->
+<nav class="topnav" id="topnav">
+    <div class="topnav-left">
+        <a href="index.html" class="btn-secondary" id="backBtn" style="text-decoration:none; padding: 7px 14px;">
+            <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span> Dashboard
+        </a>
+        <button class="btn-icon" onclick="toggleLeftPanel()" title="Toggle Control Panel" style="margin-left: 4px;">
+            <span class="material-symbols-outlined">menu_open</span>
+        </button>
+        <div class="nav-divider"></div>
+        <div class="brand">
+            <div class="brand-icon"><span class="material-symbols-outlined">auto_awesome</span></div>
+            <span class="brand-name">Nexus Studio</span>
+        </div>
+    </div>
+    <div class="topnav-right">
+        <a href="user_guide.html#nexus-studio" target="_blank" class="btn-icon" title="View User Guide" style="text-decoration:none;">
+            <span class="material-symbols-outlined">help</span>
+        </a>
+        <div class="user-chip">
+            <span class="material-symbols-outlined">person</span>
+            <span id="userFullnameText">Loading...</span>
+        </div>
+        <button class="btn-secondary" onclick="logout()" style="padding: 7px 14px;">
+            <span class="material-symbols-outlined" style="font-size:16px;">logout</span> Sign Out
+        </button>
+    </div>
+</nav>
+
+<!-- ── APP BODY ── -->
+<div class="app-body">
+
+    <!-- ══ LEFT PANEL ══ -->
+    <aside class="left-panel" id="leftPanel">
+        <div class="left-panel-header">
+            <span class="material-symbols-outlined">tune</span>
+            Control Panel
+        </div>
+        <div class="left-panel-body" id="leftPanelBody" style="padding-bottom: 0;">
+
+            <div style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 16px;">
+            <!-- AI Model -->
+            <div class="config-group">
+                <label>AI Model</label>
+                <select class="dropdown" id="modelSelect" aria-label="Select AI Model"></select>
+            </div>
+
+            <!-- Target Output Format -->
+            <div class="config-group">
+                <label>Target Output Format</label>
+                <select class="dropdown" id="targetDocSelect" aria-label="Select Target Format"></select>
+            </div>
+
+            <!-- References & Sources -->
+            <div class="config-group">
+                <label>References & Sources (Docs / Code)</label>
+                <div class="upload-zone" id="uploadZone"
+                    onclick="document.getElementById('sourceFileInput').click()"
+                    ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)"
+                    style="padding: 16px 12px; margin-top: 4px;">
+                    <span class="material-symbols-outlined" style="font-size: 24px;">cloud_upload</span><br>
+                    <span style="font-size: 12px; font-weight: bold;">Click or drag documents/code files here</span>
+                </div>
+                <input type="file" id="sourceFileInput" style="display:none;" multiple
+                    accept=".csv,.txt,.docx,.xlsx,.pdf,.py,.java,.js,.ts,.c,.cpp,.cs,.h,.sh,.ksh,.sql,.xml,.json,.b,.bp"
+                    onchange="handleFileAdd(event)">
+                <div style="display:flex; gap:8px; margin-top:4px;">
+                    <button class="btn-secondary" style="flex:1; padding:7px 10px; font-size:12px; justify-content:center;" onclick="addServerSource()">
+                        <span class="material-symbols-outlined" style="font-size:16px;">folder</span> From Server (Folder / File)
+                    </button>
+                </div>
+                <div class="file-chips" id="fileChips"></div>
+            </div>
+
+            <div class="config-group" style="margin-top: 12px; display: flex; align-items: center; gap: 8px;">
+                <input type="checkbox" id="advisorModeCheckbox" style="accent-color: var(--primary); width: 16px; height: 16px; cursor: pointer;">
+                <label for="advisorModeCheckbox" style="font-size: 13px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+                    <span class="material-symbols-outlined" style="font-size: 18px; color: var(--primary);">explore</span> Advisor Mode
+                </label>
+            </div>
+
+            <div class="generate-bar" style="border-top: none; padding: 12px 0 0 0; background: transparent;">
+                <button class="btn-primary" id="generateBtn" onclick="generateDocument()" style="width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px;">
+                    <span class="material-symbols-outlined">auto_awesome</span>
+                    Generate / Convert
+                </button>
+            </div>
+            
+            <!-- Saved Chat History Section -->
+            <div class="saved-chats-section" style="margin-top: 16px; border-top: 1px solid #e0e2ec; padding-top: 16px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                    <label style="font-size: 12px; font-weight: bold; display: flex; align-items: center; gap: 4px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px; color: var(--primary);">chat</span> Saved Chats
+                    </label>
+                    <button class="btn-secondary btn-sm" id="saveChatBtn" onclick="saveCurrentChat()" style="font-size: 11px; padding: 3px 8px;" disabled>
+                        Save Current
+                    </button>
+                </div>
+                <input type="text" id="searchChatsInput" class="text-input" placeholder="Search saved chats..." oninput="filterSavedChats()" style="padding: 6px 10px; font-size: 12px; margin-bottom: 8px; width: 100%;">
+                <div id="savedChatsList" style="max-height: 150px; overflow-y: auto; border: 1px solid #e0e2ec; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; background: #fafbfc;">
+                    <div class="empty-state" style="font-size: 11px; padding: 12px; color: var(--outline);">No saved chats</div>
+                </div>
+                <button class="btn-secondary btn-sm" onclick="clearAllSavedChats()" style="width: 100%; font-size: 11px; padding: 5px; margin-top: 8px; color: #ba1a1a; display: none;" id="clearAllChatsBtn">
+                    Clear All Chats
+                </button>
+            </div>
+            
+            </div> <!-- End scrolling container -->
+
+            <div style="flex-shrink: 0; padding-bottom: 16px; display: flex; flex-direction: column;">
+            </div> <!-- End fixed bottom container -->
+
+        </div><!-- /left-panel-body -->
+    </aside>
+
+    <!-- ══ RESIZER ══ -->
+    <div id="leftPanelResizer" style="width: 5px; cursor: col-resize; background: transparent; flex-shrink: 0; transition: background 0.2s;" 
+         onmouseover="this.style.background='#c4c6cf'" onmouseout="this.style.background='transparent'"></div>
+
+    <!-- ══ RIGHT PANEL ══ -->
+    <main class="right-panel">
+        <div class="right-inner">
+
+            <!-- Preview Pane (top) -->
+            <div class="preview-pane">
+                <div class="pane-card" style="flex:1;">
+                    <div class="pane-card-header">
+                        <span>Output Preview</span>
+                        <div style="display:flex; gap:4px; align-items:center;">
+                            <button class="btn-icon" id="copyBtn" onclick="copyPreviewToClipboard()" title="Copy to Clipboard">
+                                <span class="material-symbols-outlined">content_copy</span>
+                            </button>
+                            <button class="btn-icon" id="saveServerBtn" onclick="saveToServer()" title="Save to server" style="color:var(--primary);">
+                                <span class="material-symbols-outlined">save</span>
+                            </button>
+                            <button class="btn-icon" id="downloadBtn" onclick="openDownloadModal()" title="Download Output">
+                                <span class="material-symbols-outlined">download</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="preview-body" id="previewBody"><div class="preview-placeholder" id="previewPlaceholder"><span class="material-symbols-outlined">auto_awesome</span><p>Upload reference sources or code files, choose your target format, then click <strong>Generate / Convert</strong> to get started.</p></div><div id="previewContent" style="display:none;"></div></div>
+                    <div class="streaming-indicator" id="streamingIndicator">
+                        <div class="spinner"></div>
+                        <span>AI is generating / converting output...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat Pane (bottom) -->
+            <div class="chat-pane" id="chatPane">
+                <div class="pane-card">
+                    <div class="pane-card-header">
+                        <span>Refine with AI</span>
+                        <span style="font-size:11px; color:var(--outline); font-weight:400;">Suggest changes, adjust format, or ask questions</span>
+                    </div>
+                    <!-- Active Chat History Banner -->
+                    <div id="activeChatBanner" style="display: none; align-items: center; justify-content: space-between; background: #e8f0fe; padding: 6px 16px; border-bottom: 1px solid #d0e1fd; font-size: 11px; font-weight: 500; color: #1a73e8;">
+                        <span>Active Chat: <strong id="activeChatName">None</strong></span>
+                        <span class="material-symbols-outlined" style="cursor: pointer; font-size: 16px;" onclick="unloadActiveChat()" title="Unload Context">close</span>
+                    </div>
+                    <div class="chat-thread" id="chatThread">
+                        <div class="chat-empty" id="chatEmpty">
+                            Generate or convert output first, then chat here to refine it.
+                        </div>
+                    </div>
+                    <div class="chat-input-bar">
+                        <textarea class="chat-textarea" id="chatInput"
+                            placeholder="Generate output first to enable chat refinement..."
+                            rows="1" oninput="autoResize(this)" onkeydown="handleChatKey(event)"></textarea>
+                        <button class="btn-primary" id="sendBtn" onclick="sendChatMessage()" disabled style="padding: 8px 14px; border-radius: 8px;">
+                            <span class="material-symbols-outlined" style="font-size: 18px;">send</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+</div><!-- /app-body -->
+
+<!-- Download Modal -->
+<div class="modal-overlay" id="downloadModal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <span>Download Output</span>
+            <button class="btn-icon" onclick="closeModal('downloadModal')">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size:13px; color:var(--outline); margin:0;">Select format to download:</p>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <button class="btn-secondary" onclick="downloadAs('docx')" style="justify-content:center; padding:12px;">
+                    <span class="material-symbols-outlined">description</span> Word (.docx)
+                </button>
+                <button class="btn-secondary" onclick="downloadAs('pdf')" style="justify-content:center; padding:12px;">
+                    <span class="material-symbols-outlined">picture_as_pdf</span> PDF (.pdf)
+                </button>
+                <button class="btn-secondary" onclick="downloadAs('txt')" style="justify-content:center; padding:12px;">
+                    <span class="material-symbols-outlined">article</span> Plain Text (.txt)
+                </button>
+                <button class="btn-secondary" onclick="downloadAs('html')" style="justify-content:center; padding:12px;">
+                    <span class="material-symbols-outlined">html</span> HTML (.html)
+                </button>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-secondary" onclick="closeModal('downloadModal')">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- Advisor Plan Review Modal -->
+<div class="modal-overlay" id="advisorModal" style="z-index:150;">
+    <div class="modal-card" style="width: 600px; max-width: 90vw; display: flex; flex-direction: column; max-height: 90vh; transition: all 0.2s ease;">
+        <div class="modal-header">
+            <span style="display:flex; align-items:center; gap:6px; flex:1;">
+                <span class="material-symbols-outlined" style="color:var(--primary);">explore</span>
+                Advisor Plan Review
+            </span>
+            <button class="btn-icon" onclick="toggleMaximizeAdvisorModal()" id="advisorMaxBtn" title="Maximize">
+                <span class="material-symbols-outlined">open_in_full</span>
+            </button>
+            <button class="btn-icon" onclick="closeModal('advisorModal')">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+        <div class="modal-body" style="display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow-y: auto;">
+            <p style="font-size:12px; color:var(--outline); margin:0;">The AI Advisor has prepared an implementation plan. Review and add optional instructions before proceeding:</p>
+            <div id="advisorPlanContent" style="max-height: 250px; overflow-y: auto; background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:12px; font-size:13px; font-family:monospace; white-space:pre-wrap;"></div>
+            <div class="config-group" style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
+                <label style="font-size:12px; font-weight:bold;">Optional Comments or Guidance:</label>
+                <textarea id="advisorCommentsText" class="text-input" style="min-height:70px; height:90px; resize:vertical; font-family:inherit; padding:8px 12px;" placeholder="e.g., Focus on section 3, add security section..."></textarea>
+            </div>
+        </div>
+        <div class="modal-footer" style="flex-shrink:0;">
+            <button class="btn-secondary" id="advisorDiscardBtn">Discard</button>
+            <button class="btn-primary" id="advisorApproveBtn">
+                <span class="material-symbols-outlined">check</span> Approve & Proceed
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Server Reference Browser Modal -->
+<div class="modal-overlay" id="serverBrowserModal" style="z-index:160;">
+    <div class="modal-card" style="width: 780px; max-width: 95vw; height: 560px; max-height: 90vh; display: flex; flex-direction: column;">
+        <div class="modal-header" style="flex-shrink: 0;">
+            <span style="display:flex; align-items:center; gap:8px;">
+                <span class="material-symbols-outlined" style="color:var(--primary);">folder_open</span>
+                Select Server Reference (Folder or File)
+            </span>
+            <button class="btn-icon" onclick="closeModal('serverBrowserModal')">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+        
+        <!-- Breadcrumbs & Path Bar -->
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; background: #f8fafd; border-bottom: 1px solid #e0e2ec; flex-shrink: 0;">
+            <div style="display: flex; align-items: center; gap: 6px; flex: 1; overflow: hidden;">
+                <button class="btn-secondary" onclick="serverBrowserGoUp()" style="padding: 4px 10px; font-size: 12px; display: flex; align-items: center; gap: 4px; flex-shrink: 0;" id="serverBrowserGoUpBtn">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">arrow_upward</span> Up
+                </button>
+                <div style="font-size: 13px; font-weight: 500; color: var(--on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: white; padding: 4px 10px; border-radius: 6px; border: 1px solid #c4c6cf; flex: 1;" id="serverBrowserBreadcrumb">
+                    /
+                </div>
+            </div>
+            <input type="text" id="serverBrowserSearch" class="text-input" placeholder="Search items..." oninput="filterServerBrowserItems()" style="width: 180px; padding: 5px 10px; font-size: 12px; flex-shrink: 0;">
+        </div>
+
+        <div class="modal-body" style="flex: 1; min-height: 0; padding: 0; display: flex; overflow: hidden;">
+            <!-- Left Panel: Folder Tree -->
+            <div style="width: 230px; border-right: 1px solid #e0e2ec; overflow-y: auto; padding: 10px; background: #fafbfc; flex-shrink: 0;" id="serverBrowserTreeContainer">
+                <div style="font-size: 11px; font-weight: 700; color: var(--outline); text-transform: uppercase; margin-bottom: 8px; letter-spacing: 0.5px;">Folder Hierarchy</div>
+                <div id="serverBrowserTree" style="font-size: 12px;">Loading directory tree...</div>
+            </div>
+
+            <!-- Right Panel: Folder & File Table -->
+            <div style="flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column;" id="serverBrowserItemsContainer">
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid #e0e2ec; text-align: left; color: var(--outline); font-size: 11px; text-transform: uppercase;">
+                            <th style="padding: 6px 8px;">Name</th>
+                            <th style="padding: 6px 8px; width: 90px;">Type</th>
+                            <th style="padding: 6px 8px; width: 80px; text-align: right;">Size</th>
+                        </tr>
+                    </thead>
+                    <tbody id="serverBrowserItemsTable">
+                        <tr><td colspan="3" style="text-align: center; color: var(--outline); padding: 20px;">Loading contents...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="modal-footer" style="flex-shrink: 0; justify-content: space-between; align-items: center;">
+            <div style="font-size: 12px; display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px;" id="serverBrowserSelectionStatus">
+                <span class="material-symbols-outlined" style="font-size: 16px; color: var(--outline);">info</span>
+                <span style="color: var(--outline);">No item selected</span>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <button class="btn-secondary" onclick="selectCurrentServerFolder()" style="font-size: 12px; padding: 6px 12px;">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">folder</span> Select Current Folder
+                </button>
+                <button class="btn-primary" id="serverBrowserConfirmBtn" onclick="confirmServerSelection()" disabled style="font-size: 12px; padding: 6px 14px;">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">check</span> Add Reference
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let appConfig = { models: [], formats: [], personas: [] };
+let currentUser = null;
+let currentUsername = 'default_user';
+let sourcesData = []; // Array of source objects { id, name, type, content }
+let currentPreviewText = '';
+let currentRecommendedFilename = '';
+let isGenerating = false;
+let abortController = null;
+let chatHistory = []; // Local memory of current document refine chat
+let loadedChatId = null;
+
+// Panel resizing
+let isResizing = false;
+const leftPanel = document.getElementById('leftPanel');
+const resizer = document.getElementById('leftPanelResizer');
+
+if (resizer && leftPanel) {
+    resizer.addEventListener('mousedown', (e) => {
+        isResizing = true;
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        if (!isResizing) return;
+        const newWidth = e.clientX;
+        if (newWidth >= 220 && newWidth <= 600) {
+            leftPanel.style.width = newWidth + 'px';
+        }
+    });
+
+    document.addEventListener('mouseup', () => {
+        if (isResizing) {
+            isResizing = false;
+            document.body.style.cursor = 'default';
+            document.body.style.userSelect = 'auto';
+        }
+    });
+}
+
+function toggleLeftPanel() {
+    if (leftPanel.style.display === 'none') {
+        leftPanel.style.display = 'flex';
+        if (resizer) resizer.style.display = 'block';
+    } else {
+        leftPanel.style.display = 'none';
+        if (resizer) resizer.style.display = 'none';
+    }
+}
+
+// ── INIT ──
+window.addEventListener('DOMContentLoaded', async () => {
+    await checkAuth();
+    await loadConfig();
+    await initSavedChats();
+});
+
+async function checkAuth() {
+    try {
+        const res = await fetch('/api/check_auth');
+        if (!res.ok) {
+            window.location.href = 'login.html';
+            return;
+        }
+        const data = await res.json();
+        if (!data.authenticated) {
+            window.location.href = 'login.html';
+            return;
+        }
+        currentUser = data;
+        currentUsername = data.username;
+        document.getElementById('userFullnameText').innerText = data.fullname || data.username;
+    } catch (e) {
+        window.location.href = 'login.html';
+    }
+}
+
+async function loadConfig() {
+    try {
+        const res = await fetch('/api/config');
+        appConfig = await res.json();
+        populateModels();
+        populateTargetDocs();
+    } catch (e) {
+        console.error('Failed to load config:', e);
+    }
+}
+
+function isEnabled(item) {
+    return item.is_active === undefined ? (item.enabled !== false) : item.is_active;
+}
+
+function populateModels() {
+    const sel = document.getElementById('modelSelect');
+    const models = appConfig.models.filter(isEnabled);
+    sel.innerHTML = '<option value="Auto">Auto (Default from Format)</option>' +
+        models.map(m => `<option value="${escHtml(m.name)}">${escHtml(m.name)}</option>`).join('');
+    sel.value = "Auto";
+}
+
+function populateTargetDocs() {
+    const sel = document.getElementById('targetDocSelect');
+    const targets = appConfig.formats.filter(f =>
+        isEnabled(f) && (f.usage === 'target' || f.usage === 'both')
+    );
+    const codeTargets = targets.filter(f => f.type === 'code');
+    const docTargets = targets.filter(f => f.type === 'doc' || f.type === 'both');
+    
+    let html = '<option value="">-- Select Target Output Format --</option>';
+    if (codeTargets.length > 0) {
+        html += '<optgroup label="Code Formats">' +
+            codeTargets.map(f => `<option value="${escHtml(f.name)}">${escHtml(f.name)}</option>`).join('') +
+            '</optgroup>';
+    }
+    if (docTargets.length > 0) {
+        html += '<optgroup label="Document Formats">' +
+            docTargets.map(f => `<option value="${escHtml(f.name)}">${escHtml(f.name)}</option>`).join('') +
+            '</optgroup>';
+    }
+    sel.innerHTML = html;
+}
+
+// ── AUTH ──
+async function logout() {
+    await fetch('/api/logout', { method: 'POST' });
+    window.location.href = 'login.html';
+}
+
+// ── FILE SOURCES ──
+function handleFileAdd(event) {
+    const files = Array.from(event.target.files);
+    files.forEach(f => addFileSource(f));
+    event.target.value = '';
+}
+
+function onDragOver(event) {
+    event.preventDefault(); event.stopPropagation();
+    document.getElementById('uploadZone').classList.add('drag-over');
+}
+function onDragLeave(event) {
+    event.preventDefault();
+    document.getElementById('uploadZone').classList.remove('drag-over');
+}
+function onDrop(event) {
+    event.preventDefault(); event.stopPropagation();
+    document.getElementById('uploadZone').classList.remove('drag-over');
+    const files = Array.from(event.dataTransfer.files);
+    files.forEach(f => addFileSource(f));
+}
+
+function getFileExt(name) { return name.split('.').pop().toUpperCase(); }
+
+function addFileSource(file) {
+    readFileContent(file, (content) => {
+        const id = 'src_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        sourcesData.push({ id, name: file.name, type: 'local', content });
+        renderFileChip(id, file.name, getFileExt(file.name), 'local');
+    });
+}
+
+function readFileContent(file, callback) {
+    if (file.name.toLowerCase().endsWith('.docx') && typeof mammoth !== 'undefined') {
+        const reader = new FileReader();
+        reader.onload = e => {
+            mammoth.extractRawText({ arrayBuffer: e.target.result })
+                .then(r => callback(r.value))
+                .catch(() => {
+                    const r2 = new FileReader();
+                    r2.onload = e2 => callback(e2.target.result);
+                    r2.readAsText(file);
+                });
+        };
+        reader.readAsArrayBuffer(file);
+    } else if (file.name.toLowerCase().endsWith('.xlsx') || file.name.toLowerCase().endsWith('.pdf')) {
+        callback(`[Binary file: ${file.name} — will be processed server-side]`);
+    } else {
+        const reader = new FileReader();
+        reader.onload = e => callback(e.target.result);
+        reader.readAsText(file);
+    }
+}
+
+function addServerSource() {
+    openServerBrowser();
+}
+
+let serverBrowserCurrentPath = '/';
+let serverBrowserSelectedItem = null; // { path, name, isDir }
+let serverBrowserTreeData = null;
+let serverBrowserCurrentItems = [];
+
+async function openServerBrowser() {
+    openModal('serverBrowserModal');
+    serverBrowserSelectedItem = null;
+    serverBrowserCurrentPath = '/';
+    updateServerSelectionStatus();
+    await loadServerBrowserTree();
+    await loadServerBrowserFolder('/');
+}
+
+async function loadServerBrowserTree() {
+    const treeDiv = document.getElementById('serverBrowserTree');
+    treeDiv.innerHTML = '<span style="color:var(--outline); font-style:italic;">Loading tree...</span>';
+    try {
+        const res = await fetch(`/api/explorer_tree?username=${encodeURIComponent(currentUsername)}`);
+        const data = await res.json();
+        if (data.tree) {
+            serverBrowserTreeData = data.tree;
+            renderServerTreeNodes(data.tree, treeDiv);
+        } else {
+            treeDiv.innerHTML = '<span style="color:#ba1a1a;">Failed to load tree</span>';
+        }
+    } catch (e) {
+        treeDiv.innerHTML = '<span style="color:#ba1a1a;">Error loading tree</span>';
+    }
+}
+
+function renderServerTreeNodes(nodes, container) {
+    container.innerHTML = '';
+    const ul = document.createElement('div');
+    ul.style.display = 'flex';
+    ul.style.flexDirection = 'column';
+    ul.style.gap = '3px';
+
+    function buildNodeHtml(node, depth = 0) {
+        const itemDiv = document.createElement('div');
+        itemDiv.style.paddingLeft = (depth * 12) + 'px';
+        itemDiv.style.display = 'flex';
+        itemDiv.style.alignItems = 'center';
+        itemDiv.style.gap = '4px';
+        itemDiv.style.cursor = 'pointer';
+        itemDiv.style.padding = '3px 6px';
+        itemDiv.style.borderRadius = '4px';
+        itemDiv.style.fontSize = '12px';
+        
+        const isCurrent = serverBrowserCurrentPath === node.path || serverBrowserCurrentPath === node.path.replace(/\/$/, '');
+        if (isCurrent) {
+            itemDiv.style.background = '#e8f0fe';
+            itemDiv.style.color = '#1a73e8';
+            itemDiv.style.fontWeight = 'bold';
+        }
+
+        const icon = node.children && node.children.length > 0 ? 'folder' : 'folder';
+        itemDiv.innerHTML = `
+            <span class="material-symbols-outlined" style="font-size:16px; color:var(--primary);">${icon}</span>
+            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(node.name)}</span>
+        `;
+
+        itemDiv.onclick = (e) => {
+            e.stopPropagation();
+            loadServerBrowserFolder(node.path);
+            selectServerItem(node.path, node.name, true);
+        };
+
+        ul.appendChild(itemDiv);
+
+        if (node.children && node.children.length > 0) {
+            node.children.forEach(child => buildNodeHtml(child, depth + 1));
+        }
+    }
+
+    nodes.forEach(node => buildNodeHtml(node, 0));
+    container.appendChild(ul);
+}
+
+async function loadServerBrowserFolder(path) {
+    serverBrowserCurrentPath = path;
+    document.getElementById('serverBrowserBreadcrumb').innerText = path || '/';
+    const tableBody = document.getElementById('serverBrowserItemsTable');
+    tableBody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--outline); padding: 20px;">Loading folder...</td></tr>';
+    
+    const goUpBtn = document.getElementById('serverBrowserGoUpBtn');
+    if (goUpBtn) goUpBtn.disabled = (path === '/' || path === '');
+
+    try {
+        const res = await fetch(`/api/explorer?username=${encodeURIComponent(currentUsername)}&path=${encodeURIComponent(path)}`);
+        const data = await res.json();
+        if (data.items) {
+            serverBrowserCurrentItems = data.items;
+            renderServerBrowserItems(data.items);
+        } else {
+            tableBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Error: ${escHtml(data.error || 'Failed to load folder')}</td></tr>`;
+        }
+    } catch (e) {
+        tableBody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Network error loading folder</td></tr>';
+    }
+
+    if (serverBrowserTreeData) {
+        renderServerTreeNodes(serverBrowserTreeData, document.getElementById('serverBrowserTree'));
+    }
+}
+
+function renderServerBrowserItems(items) {
+    const tableBody = document.getElementById('serverBrowserItemsTable');
+    const query = (document.getElementById('serverBrowserSearch')?.value || '').toLowerCase().trim();
+    let filtered = items;
+    if (query) {
+        filtered = items.filter(i => i.name.toLowerCase().includes(query));
+    }
+
+    if (filtered.length === 0) {
+        tableBody.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--outline); padding:20px;">Folder is empty</td></tr>';
+        return;
+    }
+
+    filtered.sort((a, b) => {
+        if (a.is_dir && !b.is_dir) return -1;
+        if (!a.is_dir && b.is_dir) return 1;
+        return a.name.localeCompare(b.name);
+    });
+
+    tableBody.innerHTML = filtered.map(item => {
+        const basePath = serverBrowserCurrentPath === '/' ? '' : serverBrowserCurrentPath.replace(/\/$/, '');
+        const itemRelPath = basePath + '/' + item.name;
+        const isSelected = serverBrowserSelectedItem && serverBrowserSelectedItem.path === itemRelPath;
+        const rowStyle = isSelected ? 'background:#e8f0fe;' : '';
+        const iconName = item.is_dir ? 'folder' : 'description';
+        const typeLabel = item.is_dir ? 'Folder' : (item.name.split('.').pop().toUpperCase() || 'FILE');
+        const sizeLabel = item.is_dir ? '-' : (item.size > 1024 ? (item.size / 1024).toFixed(1) + ' KB' : item.size + ' B');
+
+        return `
+            <tr style="cursor:pointer; border-bottom:1px solid #f0f4f9; ${rowStyle}"
+                onclick="selectServerItem('${escHtml(itemRelPath)}', '${escHtml(item.name)}', ${item.is_dir})"
+                ondblclick="${item.is_dir ? `loadServerBrowserFolder('${escHtml(itemRelPath)}')` : ''}">
+                <td style="padding: 8px; display: flex; align-items: center; gap: 8px;">
+                    <span class="material-symbols-outlined" style="font-size: 18px; color: ${item.is_dir ? 'var(--primary)' : '#666'};">${iconName}</span>
+                    <span style="font-weight: 500;">${escHtml(item.name)}</span>
+                </td>
+                <td style="padding: 8px; color: var(--outline); font-size: 11px;">${escHtml(typeLabel)}</td>
+                <td style="padding: 8px; text-align: right; color: var(--outline); font-size: 11px; font-family: monospace;">${sizeLabel}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function filterServerBrowserItems() {
+    renderServerBrowserItems(serverBrowserCurrentItems);
+}
+
+function selectServerItem(path, name, isDir) {
+    serverBrowserSelectedItem = { path, name, isDir };
+    updateServerSelectionStatus();
+    renderServerBrowserItems(serverBrowserCurrentItems);
+}
+
+function selectCurrentServerFolder() {
+    const curPath = serverBrowserCurrentPath || '/';
+    const folderName = curPath === '/' ? '(root folder)' : curPath.split('/').filter(Boolean).pop();
+    serverBrowserSelectedItem = { path: curPath, name: folderName, isDir: true };
+    updateServerSelectionStatus();
+}
+
+function updateServerSelectionStatus() {
+    const statusDiv = document.getElementById('serverBrowserSelectionStatus');
+    const confirmBtn = document.getElementById('serverBrowserConfirmBtn');
+    
+    if (!serverBrowserSelectedItem) {
+        statusDiv.innerHTML = '<span class="material-symbols-outlined" style="font-size:16px; color:var(--outline);">info</span><span style="color:var(--outline);">No item selected</span>';
+        if (confirmBtn) confirmBtn.disabled = true;
+    } else {
+        const icon = serverBrowserSelectedItem.isDir ? 'folder' : 'description';
+        const label = serverBrowserSelectedItem.isDir ? 'Folder' : 'File';
+        statusDiv.innerHTML = `
+            <span class="material-symbols-outlined" style="font-size:16px; color:var(--primary);">${icon}</span>
+            <span>Selected ${label}: <strong>${escHtml(serverBrowserSelectedItem.path)}</strong></span>
+        `;
+        if (confirmBtn) confirmBtn.disabled = false;
+    }
+}
+
+function serverBrowserGoUp() {
+    if (!serverBrowserCurrentPath || serverBrowserCurrentPath === '/') return;
+    const parts = serverBrowserCurrentPath.replace(/\/$/, '').split('/');
+    parts.pop();
+    const parentPath = parts.join('/') || '/';
+    loadServerBrowserFolder(parentPath);
+}
+
+function confirmServerSelection() {
+    if (!serverBrowserSelectedItem) return;
+    const itemPath = serverBrowserSelectedItem.path;
+    const isDir = serverBrowserSelectedItem.isDir;
+    const id = 'src_' + Date.now();
+    
+    sourcesData.push({
+        id: id,
+        name: itemPath,
+        type: 'server',
+        content: `[Server path: ${itemPath}]`
+    });
+    
+    renderFileChip(id, itemPath, isDir ? 'SERVER FOLDER' : 'SERVER FILE', 'server');
+    closeModal('serverBrowserModal');
+}
+
+function renderFileChip(id, name, typeLabel, srcType) {
+    const container = document.getElementById('fileChips');
+    const chip = document.createElement('div');
+    const isFolder = (srcType === 'server' && typeLabel.includes('FOLDER')) || srcType === 'folder';
+    chip.className = `file-chip ${isFolder ? 'is-folder' : 'is-file'}`;
+    chip.id = 'chip_' + id;
+    const iconName = isFolder ? 'folder' : (srcType === 'snippet' ? 'code' : 'description');
+    chip.innerHTML = `
+        <div class="chip-icon-box">
+            <span class="material-symbols-outlined" style="font-size:18px;">${iconName}</span>
+        </div>
+        <span class="chip-name" title="${escHtml(name)}">${escHtml(name)}</span>
+        <span class="chip-type">${escHtml(typeLabel)}</span>
+        <span class="chip-remove material-symbols-outlined" onclick="removeSource('${id}')" title="Remove source">close</span>
+    `;
+    container.appendChild(chip);
+}
+
+function removeSource(id) {
+    sourcesData = sourcesData.filter(s => s.id !== id);
+    const chip = document.getElementById('chip_' + id);
+    if (chip) chip.remove();
+}
+
+async function saveToServer() {
+    if (!currentPreviewText) { alert('No preview content to save.'); return; }
+    const path = prompt('Enter target server file path (relative to your workspace):', 'output_' + Date.now() + '.txt');
+    if (!path) return;
+    try {
+        const res = await fetch('/api/explorer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'write', path, content: currentPreviewText, username: currentUsername })
+        });
+        const d = await res.json();
+        if (res.ok) alert('Saved to server successfully!');
+        else alert('Failed to save: ' + (d.error || 'Unknown error'));
+    } catch (e) {
+        alert('Failed to save: ' + e.message);
+    }
+}
+
+// ── ADVISOR MODAL ──
+function toggleMaximizeAdvisorModal() {
+    const modal = document.querySelector('#advisorModal .modal-card');
+    const maxBtnIcon = document.querySelector('#advisorMaxBtn .material-symbols-outlined');
+    const contentDiv = document.getElementById('advisorPlanContent');
+    
+    if (modal.dataset.maximized === 'true') {
+        modal.style.width = '600px';
+        modal.style.height = 'auto';
+        modal.style.maxHeight = '90vh';
+        contentDiv.style.flex = 'none';
+        contentDiv.style.maxHeight = '250px';
+        modal.dataset.maximized = 'false';
+        if (maxBtnIcon) maxBtnIcon.innerText = 'open_in_full';
+    } else {
+        modal.style.width = '95vw';
+        modal.style.height = '95vh';
+        modal.style.maxHeight = '95vh';
+        contentDiv.style.flex = '1';
+        contentDiv.style.maxHeight = 'none';
+        modal.dataset.maximized = 'true';
+        if (maxBtnIcon) maxBtnIcon.innerText = 'close_fullscreen';
+    }
+}
+
+function showAdvisorModal(planText, onApprove, onDiscard) {
+    const modal = document.getElementById('advisorModal');
+    const content = document.getElementById('advisorPlanContent');
+    const commentsText = document.getElementById('advisorCommentsText');
+    const approveBtn = document.getElementById('advisorApproveBtn');
+    const discardBtn = document.getElementById('advisorDiscardBtn');
+    
+    content.innerText = planText;
+    commentsText.value = '';
+    modal.style.display = 'flex';
+    
+    const newApproveBtn = approveBtn.cloneNode(true);
+    const newDiscardBtn = discardBtn.cloneNode(true);
+    approveBtn.parentNode.replaceChild(newApproveBtn, approveBtn);
+    discardBtn.parentNode.replaceChild(newDiscardBtn, discardBtn);
+    
+    newApproveBtn.addEventListener('click', () => {
+        modal.style.display = 'none';
+        onApprove(commentsText.value);
+    });
+    
+    newDiscardBtn.addEventListener('click', () => {
+        modal.style.display = 'none';
+        onDiscard();
+    });
+}
+
+async function generateDocument(approvedPlan, userComments) {
+    const targetDoc = document.getElementById('targetDocSelect').value;
+    if (!targetDoc) { alert('Please select a Target Output Format.'); return; }
+    if (sourcesData.length === 0) { alert('Please upload or add at least one Reference Source/Code.'); return; }
+
+    const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
+    const getPlan = advisorMode && !approvedPlan;
+
+    const model = document.getElementById('modelSelect').value;
+    const persona = '';
+
+    const combinedSourceText = sourcesData.map(s => `--- Source: ${s.name} ---\n${s.content}`).join('\n\n');
+
+    const payload = {
+        username: currentUsername,
+        code: combinedSourceText,
+        action: targetDoc,
+        instructions: `You are acting as an expert analyst/developer. Generate or convert a complete ${targetDoc} output from the provided reference sources/code. Format the output appropriately (as structured rich HTML for document targets or syntax-highlighted / clear code blocks for code targets).`,
+        chat_history: chatHistory,
+        model: model,
+        persona: persona,
+        template_content: '',
+        source_references: sourcesData.map(s => s.name)
+    };
+
+    if (getPlan) {
+        payload.get_plan = true;
+    } else if (advisorMode && approvedPlan) {
+        payload.approved_plan = approvedPlan;
+        payload.user_comments = userComments;
+    }
+
+    // Update UI to generating state
+    isGenerating = true;
+    setGeneratingState(true);
+    
+    if (loadedChatId === null) {
+        chatHistory = [];
+        renderChatEmpty();
+    }
+    updateSaveChatButtonState();
+
+    try {
+        abortController = new AbortController();
+        const res = await fetch('/api/convert', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: abortController.signal
+        });
+        const result = await res.json();
+
+        if (!res.ok) {
+            alert('Error: ' + (result.error || 'Unknown error'));
+            return false;
+        }
+
+        if (getPlan) {
+            isGenerating = false;
+            setGeneratingState(false);
+            showAdvisorModal(result.output_text || '', async (comments) => {
+                await generateDocument(result.output_text || '', comments);
+            }, () => {
+                // Discarded
+            });
+            return true;
+        }
+
+        const outputText = result.output_text || result.ai_notes || '';
+        currentPreviewText = outputText;
+        if (result.recommended_filename) currentRecommendedFilename = result.recommended_filename;
+        showPreview(outputText);
+        // Enable chat
+        document.getElementById('sendBtn').disabled = false;
+        document.getElementById('chatInput').placeholder = 'Suggest changes, adjust format, or ask questions...';
+        if (loadedChatId === null) {
+            chatHistory = [
+                { role: 'system', content: `You are a helpful generation and conversion assistant. The current output content is:\n\n${outputText}\n\nHelp the user refine this output.` }
+            ];
+        }
+        updateSaveChatButtonState();
+        return true;
+    } catch (e) {
+        if (e.name !== 'AbortError') alert('Network error: ' + e.message);
+        return false;
+    } finally {
+        isGenerating = false;
+        setGeneratingState(false);
+    }
+}
+
+function setGeneratingState(generating) {
+    const btn = document.getElementById('generateBtn');
+    const streaming = document.getElementById('streamingIndicator');
+    btn.disabled = generating;
+    btn.innerHTML = generating
+        ? '<span class="material-symbols-outlined" style="animation: spin 0.7s linear infinite;">refresh</span> Processing...'
+        : '<span class="material-symbols-outlined">auto_awesome</span> Generate / Convert';
+    streaming.classList.toggle('active', generating);
+    if (generating) {
+        document.getElementById('previewPlaceholder').style.display = 'none';
+        document.getElementById('previewContent').style.display = 'block';
+        document.getElementById('previewContent').innerHTML = '<p style="color:var(--outline); font-style:italic; margin-top:0;">Processing output...</p>';
+    }
+}
+
+function showPreview(text) {
+    const placeholder = document.getElementById('previewPlaceholder');
+    const content = document.getElementById('previewContent');
+    placeholder.style.display = 'none';
+    content.style.display = 'block';
+
+    let cleaned = text ? text.trim() : '';
+    // Strip markdown code block wrappers (e.g., ```code / ```infobasic ... ```) if present
+    if (cleaned.startsWith('```')) {
+        const lines = cleaned.split('\n');
+        if (lines[0].startsWith('```')) lines.shift();
+        if (lines.length > 0 && lines[lines.length - 1].trim() === '```') lines.pop();
+        cleaned = lines.join('\n').trim();
+    }
+    cleaned = cleaned.replace(/^\s+/, '');
+
+    if (cleaned.startsWith('<!DOCTYPE') || cleaned.startsWith('<html') || (cleaned.startsWith('<') && cleaned.endsWith('>'))) {
+        content.style.fontFamily = 'inherit';
+        content.style.whiteSpace = 'normal';
+        content.innerHTML = cleaned;
+    } else {
+        content.style.fontFamily = "'Courier New', Courier, monospace";
+        content.style.whiteSpace = "pre-wrap";
+        content.innerText = cleaned;
+    }
+}
+
+// ── CHAT ──
+function handleChatKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }
+}
+
+function autoResize(textarea) {
+    textarea.style.height = 'auto';
+    textarea.style.height = Math.min(textarea.scrollHeight, 80) + 'px';
+}
+
+async function sendChatMessage(approvedPlan, userComments, overrideMsg) {
+    const input = document.getElementById('chatInput');
+    const text = overrideMsg || input.value.trim();
+    if (!text && !approvedPlan) return false;
+
+    const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
+    const getPlan = advisorMode && !approvedPlan;
+
+    if (!overrideMsg && text) {
+        appendChatMessage('user', text);
+        chatHistory.push({ role: 'user', content: text });
+        input.value = '';
+        autoResize(input);
+    }
+    
+    updateSaveChatButtonState();
+
+    const typingId = 'typing_' + Date.now();
+    appendChatTyping(typingId);
+    document.getElementById('sendBtn').disabled = true;
+
+    const targetDoc = document.getElementById('targetDocSelect').value || 'Review only';
+    const model = document.getElementById('modelSelect').value;
+    const combinedSourceText = sourcesData.map(s => `--- Source: ${s.name} ---\n${s.content}`).join('\n\n');
+
+    const payload = {
+        username: currentUsername,
+        code: combinedSourceText,
+        action: targetDoc,
+        instructions: text,
+        chat_history: chatHistory,
+        model: model,
+        persona: '',
+        template_content: '',
+        source_references: sourcesData.map(s => s.name)
+    };
+
+    if (getPlan) {
+        payload.get_plan = true;
+    } else if (advisorMode && approvedPlan) {
+        payload.approved_plan = approvedPlan;
+        payload.user_comments = userComments;
+    }
+
+    try {
+        const res = await fetch('/api/convert', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        removeTyping(typingId);
+
+        if (!res.ok) {
+            appendChatMessage('ai', 'Error: ' + (result.error || 'Failed to refine output.'));
+            return false;
+        }
+
+        if (getPlan) {
+            showAdvisorModal(result.output_text || '', async (comments) => {
+                await sendChatMessage(result.output_text || '', comments, text);
+            }, () => {
+                // Discarded
+            });
+            return true;
+        }
+
+        const outputText = result.output_text || result.ai_notes || '';
+        currentPreviewText = outputText;
+        showPreview(outputText);
+
+        const aiReply = result.ai_reply || 'Output has been updated based on your request.';
+        appendChatMessage('ai', aiReply);
+        chatHistory.push({ role: 'assistant', content: aiReply });
+        updateSaveChatButtonState();
+        return true;
+    } catch (e) {
+        removeTyping(typingId);
+        appendChatMessage('ai', 'Network error: ' + e.message);
+        return false;
+    } finally {
+        document.getElementById('sendBtn').disabled = false;
+    }
+}
+
+async function reRunInstruction(instructionText) {
+    if (isGenerating) return;
+    const input = document.getElementById('chatInput');
+    if (input) input.value = instructionText;
+    await sendChatMessage();
+}
+
+function appendChatMessage(role, text) {
+    const thread = document.getElementById('chatThread');
+    const empty = document.getElementById('chatEmpty');
+    if (empty) empty.remove();
+
+    const div = document.createElement('div');
+    div.className = `chat-message ${role}`;
+    
+    let avatarHtml = '';
+    if (role === 'ai') {
+        avatarHtml = `<div class="chat-avatar ai-avatar"><span class="material-symbols-outlined">auto_awesome</span></div>`;
+    } else {
+        avatarHtml = `<div class="chat-avatar user-avatar"><span class="material-symbols-outlined">person</span></div>`;
+    }
+
+    const formattedText = text.replace(/\n/g, '<br>');
+    if (role === 'user') {
+        div.style.cursor = 'pointer';
+        div.title = 'Click to re-run this instruction';
+        div.onclick = () => reRunInstruction(text);
+        div.innerHTML = `
+            ${avatarHtml}
+            <div class="chat-bubble">${formattedText}</div>
+        `;
+    } else {
+        div.innerHTML = `
+            ${avatarHtml}
+            <div class="chat-bubble">${formattedText}</div>
+        `;
+    }
+    thread.appendChild(div);
+    thread.scrollTop = thread.scrollHeight;
+}
+
+function appendChatTyping(id) {
+    const thread = document.getElementById('chatThread');
+    const div = document.createElement('div');
+    div.className = 'chat-message ai';
+    div.id = id;
+    div.innerHTML = `
+        <div class="chat-avatar ai-avatar">
+            <span class="material-symbols-outlined">smart_toy</span>
+        </div>
+        <div class="chat-bubble" style="display:flex; align-items:center; gap:4px;">
+            <div class="spinner" style="width:12px; height:12px;"></div>
+            <span style="font-size:12px; color:var(--outline);">Thinking...</span>
+        </div>
+    `;
+    thread.appendChild(div);
+    thread.scrollTop = thread.scrollHeight;
+}
+
+function removeTyping(id) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+}
+
+function renderChatEmpty() {
+    const thread = document.getElementById('chatThread');
+    thread.innerHTML = `<div class="chat-empty" id="chatEmpty">Generate or convert output first, then chat here to refine it.</div>`;
+}
+
+// ── DOWNLOAD ──
+async function copyPreviewToClipboard() {
+    if (!currentPreviewText) {
+        alert("No preview content to copy.");
+        return;
+    }
+    
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = currentPreviewText;
+    const textContent = tempDiv.innerText;
+
+    try {
+        const clipboardItem = new ClipboardItem({
+            'text/html': new Blob([currentPreviewText], { type: 'text/html' }),
+            'text/plain': new Blob([textContent], { type: 'text/plain' })
+        });
+        await navigator.clipboard.write([clipboardItem]);
+        alert("Copied to clipboard!");
+    } catch (e) {
+        try {
+            tempDiv.style.position = 'absolute';
+            tempDiv.style.left = '-9999px';
+            document.body.appendChild(tempDiv);
+            const selection = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(tempDiv);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            document.execCommand('copy');
+            selection.removeAllRanges();
+            document.body.removeChild(tempDiv);
+            alert("Copied to clipboard!");
+        } catch (err) {
+            alert("Failed to copy to clipboard.");
+        }
+    }
+}
+
+function openDownloadModal() {
+    if (!currentPreviewText) { alert('No output has been generated yet.'); return; }
+    openModal('downloadModal');
+}
+
+function downloadAs(format) {
+    if (!currentPreviewText) return;
+    const content = currentPreviewText;
+    let filename = currentRecommendedFilename ? currentRecommendedFilename.replace(/\.docx$/i, '') : ('Nexus_Studio_' + Date.now());
+    let blob;
+
+    if (format === 'txt') {
+        const cleanContent = content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+                                    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
+        const tmp = document.createElement('div');
+        tmp.innerHTML = cleanContent;
+        const plain = tmp.innerText || tmp.textContent || cleanContent;
+        blob = new Blob([plain], { type: 'text/plain' });
+        filename += '.txt';
+    } else if (format === 'html') {
+        blob = new Blob([content], { type: 'text/html' });
+        filename += '.html';
+    } else if (format === 'rtf') {
+        const cleanContent = content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+                                    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
+        const tmp = document.createElement('div');
+        tmp.innerHTML = cleanContent;
+        const plain = tmp.innerText || tmp.textContent || cleanContent;
+        blob = new Blob([plain], { type: 'application/rtf' });
+        filename += '.rtf';
+    } else if (format === 'docx') {
+        closeModal('downloadModal');
+        downloadAsDocx(content, filename + '.docx');
+        return;
+    } else if (format === 'pdf') {
+        closeModal('downloadModal');
+        printAsPdf(content, filename);
+    }
+
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    closeModal('downloadModal');
+}
+
+// ── DOCX EXPORT ──
+async function downloadAsDocx(htmlContent, filename) {
+    const targetDocSelect = document.getElementById('targetDocSelect');
+    const targetDoc = targetDocSelect ? targetDocSelect.value : 'FSD';
+    const sourceFile = (typeof sourcesData !== 'undefined' && sourcesData.length > 0) ? sourcesData[0].name : '';
+
+    try {
+        const response = await fetch('/api/export_docx', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                html_content: htmlContent,
+                action: targetDoc,
+                source_filename: sourceFile,
+                username: typeof currentUsername !== 'undefined' ? currentUsername : 'default_user'
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error('Server returned ' + response.status);
+        }
+
+        let downloadName = filename;
+        const disposition = response.headers.get('Content-Disposition');
+        if (disposition && disposition.includes('filename=')) {
+            const matches = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(disposition);
+            if (matches != null && matches[1]) {
+                downloadName = matches[1].replace(/['"]/g, '');
+            }
+        }
+
+        const blob = await response.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = downloadName;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        return;
+    } catch (e) {
+        console.warn('Server DOCX export fallback triggered:', e);
+    }
+
+    if (typeof docx === 'undefined') {
+        alert('DOCX library is still loading. Please try again in a moment.');
+        return;
+    }
+
+    const clean = htmlContent
+        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
+
+    const tmp = document.createElement('div');
+    tmp.innerHTML = clean;
+
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType, BorderStyle } = docx;
+    const children = [];
+
+    function nodeToDocxParagraphs(node) {
+        for (const el of node.childNodes) {
+            if (el.nodeType === Node.TEXT_NODE) {
+                const text = el.textContent.trim();
+                if (text) children.push(new Paragraph({ children: [new TextRun(text)] }));
+                continue;
+            }
+            const tag = el.tagName ? el.tagName.toUpperCase() : '';
+            const text = el.innerText || el.textContent || '';
+
+            if (tag === 'H1') {
+                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_1 }));
+            } else if (tag === 'H2') {
+                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_2 }));
+            } else if (tag === 'H3') {
+                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_3 }));
+            } else if (tag === 'H4' || tag === 'H5' || tag === 'H6') {
+                children.push(new Paragraph({ text: text.trim(), heading: HeadingLevel.HEADING_4 }));
+            } else if (tag === 'P') {
+                const runs = [];
+                for (const child of el.childNodes) {
+                    const cTag = child.tagName ? child.tagName.toUpperCase() : '';
+                    const cText = child.textContent || '';
+                    if (!cText.trim()) continue;
+                    if (cTag === 'STRONG' || cTag === 'B') {
+                        runs.push(new TextRun({ text: cText, bold: true }));
+                    } else if (cTag === 'EM' || cTag === 'I') {
+                        runs.push(new TextRun({ text: cText, italics: true }));
+                    } else if (cTag === 'U') {
+                        runs.push(new TextRun({ text: cText, underline: {} }));
+                    } else {
+                        runs.push(new TextRun(cText));
+                    }
+                }
+                if (runs.length === 0 && text.trim()) runs.push(new TextRun(text.trim()));
+                if (runs.length > 0) children.push(new Paragraph({ children: runs }));
+            } else if (tag === 'UL' || tag === 'OL') {
+                for (const li of el.querySelectorAll('li')) {
+                    children.push(new Paragraph({
+                        children: [new TextRun('• ' + (li.innerText || li.textContent || '').trim())],
+                        indent: { left: 720 }
+                    }));
+                }
+            } else if (tag === 'TABLE') {
+                const tableRows = [];
+                for (const row of el.querySelectorAll('tr')) {
+                    const tableCells = [];
+                    for (const c of row.querySelectorAll('td, th')) {
+                        const cellText = (c.innerText || c.textContent || '').trim();
+                        const isHeader = c.tagName.toUpperCase() === 'TH';
+                        const textRunObj = isHeader ? new TextRun({ text: cellText, bold: true }) : new TextRun(cellText);
+                        tableCells.push(
+                            new TableCell({
+                                children: [new Paragraph({ children: [textRunObj] })],
+                                margins: { top: 100, bottom: 100, left: 100, right: 100 }
+                            })
+                        );
+                    }
+                    if (tableCells.length > 0) {
+                        tableRows.push(new TableRow({ children: tableCells }));
+                    }
+                }
+                if (tableRows.length > 0) {
+                    children.push(
+                        new Table({
+                            rows: tableRows,
+                            width: { size: 100, type: WidthType.PERCENTAGE },
+                            borders: {
+                                top: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
+                                bottom: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
+                                left: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
+                                right: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
+                                insideHorizontal: { style: BorderStyle.SINGLE, size: 1, color: "000000" },
+                                insideVertical: { style: BorderStyle.SINGLE, size: 1, color: "000000" }
+                            }
+                        })
+                    );
+                    children.push(new Paragraph({ children: [new TextRun('')] }));
+                }
+            } else if (tag === 'BR') {
+                children.push(new Paragraph({ children: [new TextRun('')] }));
+            } else if (tag === 'HR') {
+                children.push(new Paragraph({
+                    children: [new TextRun('\u2500'.repeat(60))],
+                    alignment: AlignmentType.CENTER
+                }));
+            } else if (el.childNodes && el.childNodes.length) {
+                nodeToDocxParagraphs(el);
+            } else if (text.trim()) {
+                children.push(new Paragraph({ children: [new TextRun(text.trim())] }));
+            }
+        }
+    }
+
+    nodeToDocxParagraphs(tmp);
+    if (children.length === 0) {
+        children.push(new Paragraph({ children: [new TextRun(tmp.innerText || tmp.textContent || '')] }));
+    }
+
+    try {
+        const doc = new Document({ sections: [{ children }] });
+        const buffer = await Packer.toBlob(doc);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(buffer);
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(a.href);
+    } catch (e) {
+        console.error('DOCX generation failed:', e);
+        alert('Failed to generate DOCX: ' + e.message);
+    }
+}
+
+// ── PDF EXPORT ──
+function printAsPdf(htmlContent, baseFilename) {
+    const isHtml = htmlContent.trim().startsWith('<') || htmlContent.includes('</');
+    const bodyContent = isHtml ? htmlContent : htmlContent
+        .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+        .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+        .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/\n{2,}/g, '</p><p>')
+        .replace(/^/, '<p>')
+        .replace(/$/, '</p>');
+
+    const printWindow = window.open('', '_blank', 'width=900,height=700');
+    if (!printWindow) {
+        alert('Please allow pop-ups for this site to export as PDF.');
+        return;
+    }
+    printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>${escHtml(baseFilename)}</title>
+            <style>
+                body { font-family: sans-serif; margin: 30px; line-height: 1.5; color: #111; }
+                h1 { font-size: 20px; border-bottom: 2px solid #006494; padding-bottom: 6px; }
+                h2 { font-size: 16px; margin-top: 18px; }
+                h3 { font-size: 14px; margin-top: 14px; }
+                table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+                th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; font-size: 13px; }
+                th { background: #f0f0f0; }
+                p { margin: 6px 0; font-size: 13px; }
+                @page { margin: 20mm; }
+            </style>
+        </head>
+        <body>
+            ${bodyContent}
+            <script>
+                window.onload = function() {
+                    window.print();
+                    setTimeout(function() { window.close(); }, 500);
+                };
+            <\/script>
+        </body>
+        </html>
+    `);
+    printWindow.document.close();
+}
+
+// ── MODALS ──
+function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+function escHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// --- SAVED CHATS HELPERS ---
+const currentModule = 'nexus_studio';
+
+function getSavedChats() {
+    try {
+        return JSON.parse(localStorage.getItem('opusnexus_saved_chats')) || [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function saveSavedChats(chats) {
+    localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
+    window.dispatchEvent(new Event('storage'));
+}
+
+async function initSavedChats() {
+    try {
+        const res = await fetch('/api/saved_chats');
+        if (res.ok) {
+            const chats = await res.json();
+            localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
+        }
+    } catch (e) {
+        console.error('Failed to sync saved chats from DB:', e);
+    }
+    renderSavedChatsList();
+}
+
+async function saveCurrentChat() {
+    if (chatHistory.length === 0) return alert("No chat history to save.");
+    
+    const targetMessages = chatHistory.filter(msg => msg.role === 'user');
+    if (targetMessages.length === 0) {
+        return alert("No refinement instructions in the chat history to save.");
+    }
+    
+    const chats = getSavedChats();
+    let defaultName = "";
+    let activeChat = null;
+    
+    if (loadedChatId !== null) {
+        activeChat = chats.find(c => c.id === loadedChatId);
+        if (activeChat) {
+            defaultName = activeChat.description;
+        }
+    }
+    
+    const description = prompt("Enter a brief description for this chat history:", defaultName || "My Refinement Chat");
+    if (description === null) return;
+    const desc = description.trim() || "Saved Chat " + new Date().toLocaleDateString();
+    
+    const isUpdate = activeChat && desc === activeChat.description;
+    const targetId = isUpdate ? activeChat.id : ('chat_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4));
+    const targetModule = 'nexus_studio';
+    
+    try {
+        const res = await fetch('/api/saved_chats', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id: targetId,
+                description: desc,
+                module: targetModule,
+                messages: targetMessages,
+                username: currentUsername
+            })
+        });
+        
+        if (res.ok) {
+            const newChat = { id: targetId, description: desc, module: targetModule, messages: targetMessages, username: currentUsername };
+            const existingIdx = chats.findIndex(c => c.id === targetId);
+            if (existingIdx >= 0) chats[existingIdx] = newChat;
+            else chats.push(newChat);
+            
+            saveSavedChats(chats);
+            loadedChatId = targetId;
+            
+            const banner = document.getElementById('activeChatBanner');
+            if (banner) {
+                banner.style.display = 'flex';
+                document.getElementById('activeChatName').innerText = desc;
+            }
+            renderSavedChatsList();
+            alert(isUpdate ? "Chat history updated successfully!" : "Chat history saved successfully!");
+        } else {
+            alert("Failed to save chat to database.");
+        }
+    } catch (e) {
+        console.error("Save chat error:", e);
+        alert("Error saving chat history.");
+    }
+}
+
+async function loadSavedChat(chatId) {
+    const chats = getSavedChats();
+    const chat = chats.find(c => c.id === chatId);
+    if (!chat) return;
+
+    if (chatHistory.length > 0 && loadedChatId !== chatId) {
+        if (!confirm("Loading a saved chat will reset your current working view. Continue?")) {
+            return;
+        }
+    }
+    
+    loadedChatId = chatId;
+    currentPreviewText = '';
+    document.getElementById('previewPlaceholder').style.display = 'flex';
+    document.getElementById('previewContent').style.display = 'none';
+    document.getElementById('previewContent').innerHTML = '';
+    
+    chatHistory = [];
+    document.getElementById('chatThread').innerHTML = '';
+    renderChatEmpty();
+    
+    const banner = document.getElementById('activeChatBanner');
+    if (banner) {
+        banner.style.display = 'flex';
+        document.getElementById('activeChatName').innerText = chat.description;
+    }
+    
+    updateSaveChatButtonState();
+    renderSavedChatsList();
+    
+    const chatInput = document.getElementById('chatInput');
+    if (chatInput) {
+        chatInput.placeholder = 'Suggest refinements using this chat history...';
+    }
+    const sendBtn = document.getElementById('sendBtn');
+    if (sendBtn) {
+        sendBtn.disabled = false;
+    }
+    
+    let instructions = [];
+    try {
+        const res = await fetch('/api/analyze_instructions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messages: chat.messages })
+        });
+        if (res.ok) {
+            const data = await res.json();
+            instructions = data.instructions || [];
+        } else {
+            throw new Error("API returned error status");
+        }
+    } catch (e) {
+        console.error("Failed to analyze instructions via API, falling back to simple filter", e);
+        if (Array.isArray(chat.messages)) {
+            instructions = chat.messages
+                .filter(m => m && (m.role === 'user' || typeof m === 'string'))
+                .map(m => typeof m === 'string' ? m : (m.content || ''))
+                .filter(Boolean);
+        }
+    }
+    
+    if (instructions.length > 0) {
+        setTimeout(async () => {
+            await runInstructionsSequence(instructions);
+        }, 100);
+    }
+}
+
+async function runInstructionsSequence(instructions) {
+    if (instructions.length === 0) return;
+    
+    const isInitialRunNeeded = !currentPreviewText;
+    
+    if (isInitialRunNeeded) {
+        if (sourcesData.length === 0) {
+            alert('Please upload or add at least one Reference Source first before loading and re-applying the chat history.');
+            unloadActiveChat();
+            return;
+        }
+        
+        const success = await generateDocument();
+        if (!success) {
+            unloadActiveChat();
+            return;
+        }
+    }
+    
+    for (let i = 0; i < instructions.length; i++) {
+        const inst = instructions[i];
+        const input = document.getElementById('chatInput');
+        if (input) {
+            input.value = inst;
+            const success = await sendChatMessage();
+            if (!success) {
+                break;
+            }
+        }
+    }
+}
+
+function unloadActiveChat() {
+    loadedChatId = null;
+    chatHistory = [];
+    
+    const banner = document.getElementById('activeChatBanner');
+    if (banner) {
+        banner.style.display = 'none';
+    }
+    renderChatEmpty();
+    updateSaveChatButtonState();
+    renderSavedChatsList();
+}
+
+async function deleteSavedChat(chatId, event) {
+    if (event) event.stopPropagation();
+    if (!confirm("Are you sure you want to delete this saved chat?")) return;
+
+    try {
+        const res = await fetch(`/api/saved_chats?id=${chatId}`, { method: 'DELETE' });
+        if (res.ok) {
+            const chats = getSavedChats();
+            const updated = chats.filter(c => c.id !== chatId);
+            saveSavedChats(updated);
+
+            if (loadedChatId === chatId) {
+                unloadActiveChat();
+            } else {
+                renderSavedChatsList();
+            }
+        } else {
+            alert("Failed to delete saved chat.");
+        }
+    } catch (e) {
+        console.error("Delete chat error:", e);
+        alert("Error deleting saved chat.");
+    }
+}
+
+async function clearAllSavedChats() {
+    if (!confirm("Are you sure you want to clear ALL saved chats for Nexus Studio?")) return;
+
+    try {
+        const res = await fetch(`/api/saved_chats?module=nexus_studio`, { method: 'DELETE' });
+        if (res.ok) {
+            const chats = getSavedChats();
+            const updated = chats.filter(c => c.module !== 'nexus_studio' && c.module !== 'document_analyst' && c.module !== 'converter');
+            saveSavedChats(updated);
+            unloadActiveChat();
+        } else {
+            alert("Failed to clear saved chats.");
+        }
+    } catch (e) {
+        console.error("Clear chats error:", e);
+        alert("Error clearing saved chats.");
+    }
+}
+
+function filterSavedChats() {
+    renderSavedChatsList();
+}
+
+function updateSaveChatButtonState() {
+    const btn = document.getElementById('saveChatBtn');
+    if (btn) {
+        btn.disabled = chatHistory.length === 0;
+    }
+}
+
+function renderSavedChatsList() {
+    const listDiv = document.getElementById('savedChatsList');
+    const clearBtn = document.getElementById('clearAllChatsBtn');
+    if (!listDiv) return;
+    
+    const chats = getSavedChats();
+    let filtered = chats.filter(c => c.module === 'nexus_studio' || c.module === 'document_analyst' || c.module === 'converter');
+    
+    const searchInput = document.getElementById('searchChatsInput');
+    const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+    if (query) {
+        filtered = filtered.filter(c => c.description.toLowerCase().includes(query));
+    }
+    
+    if (filtered.length === 0) {
+        listDiv.innerHTML = '<div class="empty-state" style="font-size: 11px; padding: 12px; color: var(--outline);">No saved chats</div>';
+        if (clearBtn) clearBtn.style.display = 'none';
+        return;
+    }
+    
+    if (clearBtn) clearBtn.style.display = 'block';
+    
+    listDiv.innerHTML = filtered.map(c => {
+        const isLoaded = loadedChatId === c.id;
+        const activeStyle = isLoaded ? 'border-color: var(--primary); background: #e8f0fe;' : '';
+        const loadLabel = isLoaded ? 'Active' : 'Load';
+        const loadIcon = isLoaded ? 'check' : 'chat';
+        
+        return `
+            <div class="saved-chat-item" style="display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border: 1px solid #e0e2ec; border-radius: 6px; background: white; font-size: 11px; ${activeStyle}">
+                <span class="chat-desc" style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; margin-right: 6px;" title="${escHtml(c.description)}">${escHtml(c.description)}</span>
+                <div style="display: flex; align-items: center; gap: 4px;">
+                    <button class="btn-secondary btn-sm" onclick="loadSavedChat('${c.id}')" style="padding: 2px 6px; font-size: 10px; height: 22px; display: flex; align-items: center; gap: 2px;">
+                        <span class="material-symbols-outlined" style="font-size: 12px;">${loadIcon}</span> ${loadLabel}
+                    </button>
+                    <button class="btn-icon" onclick="deleteSavedChat('${c.id}', event)" title="Delete Chat" style="padding: 2px; color: #ba1a1a;">
+                        <span class="material-symbols-outlined" style="font-size: 14px;">delete</span>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+</script>
+</body>
+</html>

@@ -183,15 +183,27 @@
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
-                    <label style="font-size: 12px; font-weight: bold;">Filename Regex Pattern</label>
-                    <input type="text" id="formatFilenameRegex" class="text-input" placeholder="e.g. \.java$">
+                    <label style="font-size: 12px; font-weight: bold;">Default AI Model</label>
+                    <select id="formatDefaultAiModel" class="dropdown">
+                        <option value="">-- None (Use Active Default) --</option>
+                    </select>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
-                    <label style="font-size: 12px; font-weight: bold;">Content Regex Pattern</label>
-                    <textarea id="formatContentRegex" class="text-input"
-                        placeholder="e.g. \b(public class|import java)\b"
-                        style="resize: vertical; min-height: 50px; font-family: monospace;"></textarea>
+                    <label style="font-size: 12px; font-weight: bold;">Output Template (Optional)</label>
+                    <div style="display: flex; gap: 8px;">
+                        <input type="text" id="formatTemplatePath" class="text-input"
+                            placeholder="static/templates/... or select via Browse" style="flex: 1;">
+                        <button type="button" class="btn-secondary" onclick="openTemplateBrowser()"
+                            style="white-space: nowrap; font-size: 12px; padding: 6px 12px;">Browse...</button>
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Guardrails (Default Instructions)</label>
+                    <textarea id="formatGuardrails" class="text-input"
+                        placeholder="Free format text field for default instructions/guardrails..."
+                        style="resize: vertical; min-height: 70px; font-family: var(--font);"></textarea>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
@@ -210,6 +222,25 @@
                 <button class="btn-secondary"
                     onclick="document.getElementById('formatEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveFormat()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Template Browser Modal -->
+    <div class="modal-overlay" id="templateBrowserModal">
+        <div class="modal" style="width: 480px; max-height: 80vh; display: flex; flex-direction: column;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;">Select Template File</h3>
+            <div id="templateBrowserSearchContainer" style="margin-top: 10px;">
+                <input type="text" id="templateBrowserSearch" class="text-input" placeholder="Search templates..." oninput="filterTemplates()">
+            </div>
+            <div id="templateBrowserList" style="flex: 1; overflow-y: auto; margin-top: 10px; border: 1px solid #e0e2ec; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 4px; background: #fafbfc;">
+                <div class="empty-state">Loading templates...</div>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-top: 14px; align-items: center;">
+                <button class="btn-secondary" onclick="clearSelectedTemplate()" style="color: #ba1a1a;">Clear Selection</button>
+                <div style="display: flex; gap: 8px;">
+                    <button class="btn-secondary" onclick="document.getElementById('templateBrowserModal').style.display='none'">Cancel</button>
+                </div>
             </div>
         </div>
     </div>
@@ -659,10 +690,14 @@
         }
 
         async function loadAndRenderFormats(container) {
-            container.innerHTML = `<h3>Formats</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading formats...</div>`;
+            container.innerHTML = `<h3>Input & Target Formats</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading formats...</div>`;
             try {
-                const res = await fetch('/api/formats');
-                formatsList = await res.json();
+                const [resFormats, resModels] = await Promise.all([
+                    fetch('/api/formats'),
+                    fetch('/api/models')
+                ]);
+                formatsList = await resFormats.json();
+                if (resModels.ok) modelsList = await resModels.json();
                 renderFormatsTable(container);
             } catch (e) {
                 container.innerHTML = `<h3>Formats</h3><div class="badge badge-error">Failed to load formats.</div>`;
@@ -702,10 +737,10 @@
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'name')">Name${renderSortArrow('formats', 'name')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'type')">Type${renderSortArrow('formats', 'type')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'usage')">Usage${renderSortArrow('formats', 'usage')}</th>
-                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'enabled')">Enabled${renderSortArrow('formats', 'enabled')}</th>
-                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'filename_regex')">Filename Regex${renderSortArrow('formats', 'filename_regex')}</th>
-                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'content_regex')">Content Regex${renderSortArrow('formats', 'content_regex')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'default_ai_model')">Default AI Model${renderSortArrow('formats', 'default_ai_model')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'guardrails')">Guardrails${renderSortArrow('formats', 'guardrails')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'description')">Description${renderSortArrow('formats', 'description')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'enabled')">Enabled${renderSortArrow('formats', 'enabled')}</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
@@ -722,10 +757,10 @@
                             <td><b>${escapeHtml(f.name)}</b></td>
                             <td><span class="badge badge-queued">${escapeHtml(f.type)}</span></td>
                             <td><span class="badge badge-queued">${escapeHtml(f.usage)}</span></td>
-                            <td><span class="badge ${badgeType}">${enabledText}</span></td>
-                            <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(f.filename_regex || '-')}</code></td>
-                            <td><code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(f.content_regex || '-')}</code></td>
+                            <td><span class="badge" style="background:#e8f0fe; color:#1a73e8;">${escapeHtml(f.default_ai_model || 'Auto / Default')}</span></td>
+                            <td><span style="font-size:12px; color:#555; max-width:180px; display:inline-block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(f.guardrails || '')}">${escapeHtml(f.guardrails || '-')}</span></td>
                             <td><span style="font-size:12px; color:#555;">${escapeHtml(f.description || '-')}</span></td>
+                            <td><span class="badge ${badgeType}">${enabledText}</span></td>
                             <td style="white-space: nowrap;">
                                 <button class="btn-sm" style="background:#eef1f6;" onclick="openFormatModal(${f.id})">Edit</button>
                                 <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteFormat(${f.id})">Delete</button>
@@ -756,21 +791,32 @@
             document.getElementById('formatModalTitle').innerText = id ? "Edit Format" : "Add Format";
             document.getElementById('editFormatId').value = id || "";
 
+            const modelSelect = document.getElementById('formatDefaultAiModel');
+            if (modelSelect) {
+                let modelHtml = '<option value="">-- None (Use Active Default) --</option>';
+                if (Array.isArray(modelsList)) {
+                    modelHtml += modelsList.map(m => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}</option>`).join('');
+                }
+                modelSelect.innerHTML = modelHtml;
+            }
+
             if (id) {
                 const f = formatsList.find(x => x.id === id);
                 document.getElementById('formatName').value = f.name;
                 document.getElementById('formatUsage').value = f.usage;
                 document.getElementById('formatType').value = f.type;
-                document.getElementById('formatFilenameRegex').value = f.filename_regex;
-                document.getElementById('formatContentRegex').value = f.content_regex;
+                if (modelSelect) modelSelect.value = f.default_ai_model || "";
+                document.getElementById('formatTemplatePath').value = f.template_path || "";
+                document.getElementById('formatGuardrails').value = f.guardrails || "";
                 document.getElementById('formatDescription').value = f.description;
                 document.getElementById('formatEnabled').checked = f.enabled;
             } else {
                 document.getElementById('formatName').value = "";
                 document.getElementById('formatUsage').value = "both";
                 document.getElementById('formatType').value = "code";
-                document.getElementById('formatFilenameRegex').value = "";
-                document.getElementById('formatContentRegex').value = "";
+                if (modelSelect) modelSelect.value = "";
+                document.getElementById('formatTemplatePath').value = "";
+                document.getElementById('formatGuardrails').value = "";
                 document.getElementById('formatDescription').value = "";
                 document.getElementById('formatEnabled').checked = true;
             }
@@ -783,8 +829,9 @@
                 name: document.getElementById('formatName').value.trim(),
                 usage: document.getElementById('formatUsage').value,
                 type: document.getElementById('formatType').value,
-                filename_regex: document.getElementById('formatFilenameRegex').value.trim(),
-                content_regex: document.getElementById('formatContentRegex').value.trim(),
+                default_ai_model: document.getElementById('formatDefaultAiModel').value,
+                template_path: document.getElementById('formatTemplatePath').value.trim(),
+                guardrails: document.getElementById('formatGuardrails').value.trim(),
                 description: document.getElementById('formatDescription').value.trim(),
                 enabled: document.getElementById('formatEnabled').checked
             };
@@ -806,6 +853,87 @@
                     alert("Error: " + result.error);
                 }
             } catch (e) { alert("Network error."); }
+        }
+
+        let allTemplates = [];
+
+        async function openTemplateBrowser() {
+            document.getElementById('templateBrowserModal').style.display = 'flex';
+            const listDiv = document.getElementById('templateBrowserList');
+            listDiv.innerHTML = '<div class="empty-state"><span class="spinner" style="display:inline-block; margin-right:8px; width:12px; height:12px; border:2px solid #ccc; border-top-color:#006494; border-radius:50%; animation:spin 0.7s linear infinite;"></span>Loading templates...</div>';
+            document.getElementById('templateBrowserSearch').value = '';
+            
+            try {
+                const res = await fetch('/api/templates/list');
+                const data = await res.json();
+                if (data.error) {
+                    listDiv.innerHTML = `<div class="empty-state" style="color:#ba1a1a;">Error: ${escapeHtml(data.error)}</div>`;
+                    return;
+                }
+                allTemplates = data.files || [];
+                renderTemplateList(allTemplates);
+            } catch (err) {
+                listDiv.innerHTML = `<div class="empty-state" style="color:#ba1a1a;">Network error loading templates.</div>`;
+            }
+        }
+
+        function renderTemplateList(files) {
+            const listDiv = document.getElementById('templateBrowserList');
+            if (files.length === 0) {
+                listDiv.innerHTML = '<div class="empty-state">No templates found in static/templates/</div>';
+                return;
+            }
+            
+            listDiv.innerHTML = files.map(f => {
+                const pathParts = f.rel_path.split('/');
+                const displayName = pathParts.pop();
+                const dirPath = pathParts.join('/');
+                const dirLabel = dirPath ? `<span style="font-size: 10px; color: var(--outline); display: block; line-height: 1.2;">static/templates/${escapeHtml(dirPath)}/</span>` : '';
+                const escapedPath = f.rel_path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                
+                return `
+                    <div class="template-item" onclick="selectTemplate('${escapedPath}')" style="padding: 10px 12px; border: 1px solid #eef1f6; border-radius: 6px; background: white; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background 0.15s, border-color 0.15s; text-align: left;">
+                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary); font-size: 20px;">description</span>
+                        <div style="flex: 1; min-width: 0;">
+                            ${dirLabel}
+                            <span style="font-weight: 500; font-size: 13px; color: var(--md-sys-color-on-surface); word-break: break-all;">${escapeHtml(displayName)}</span>
+                        </div>
+                        <span style="font-size: 11px; color: var(--outline); font-family: monospace;">${(f.size / 1024).toFixed(1)} KB</span>
+                    </div>
+                `;
+            }).join('');
+            
+            if (!document.getElementById('templateBrowserStyles')) {
+                const style = document.createElement('style');
+                style.id = 'templateBrowserStyles';
+                style.innerHTML = `
+                    .template-item:hover {
+                        background: #f0f4f8 !important;
+                        border-color: #d0e1fd !important;
+                    }
+                `;
+                document.head.appendChild(style);
+            }
+        }
+
+        function filterTemplates() {
+            const query = document.getElementById('templateBrowserSearch').value.toLowerCase().trim();
+            if (!query) {
+                renderTemplateList(allTemplates);
+                return;
+            }
+            const filtered = allTemplates.filter(f => f.rel_path.toLowerCase().includes(query));
+            renderTemplateList(filtered);
+        }
+
+        function selectTemplate(relPath) {
+            document.getElementById('formatTemplatePath').value = relPath;
+            document.getElementById('templateBrowserModal').style.display = 'none';
+        }
+
+        function clearSelectedTemplate() {
+            document.getElementById('formatTemplatePath').value = '';
+            document.getElementById('templateBrowserModal').style.display = 'none';
         }
 
         async function loadAndRenderModels(container) {
