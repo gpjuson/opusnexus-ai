@@ -1631,13 +1631,14 @@
         </div>
     </div>
 
-
     <div class="modal-overlay" id="formatEditorModal">
-        <div class="modal" style="width: 500px;">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="formatModalTitle">
-                Add/Edit Format</h3>
+        <div class="modal" style="width: 520px; max-width: 95vw; max-height: 90vh; display: flex; flex-direction: column;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px; flex-shrink: 0;">
+                <h3 style="margin: 0;" id="formatModalTitle">Add/Edit Format</h3>
+                <span class="material-symbols-outlined" style="cursor:pointer; color: var(--outline);" onclick="document.getElementById('formatEditorModal').style.display='none'">close</span>
+            </div>
             <input type="hidden" id="editFormatId">
-            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px; overflow-y: auto; flex: 1; min-height: 0; padding-right: 4px;">
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Name</label>
                     <input type="text" id="formatName" class="text-input" placeholder="e.g. L3 Java">
@@ -1647,7 +1648,7 @@
                     <div style="display: flex; flex-direction: column; gap: 4px; flex: 1;">
                         <label style="font-size: 12px; font-weight: bold;">Usage</label>
                         <select id="formatUsage" class="dropdown">
-                            <option value="both">Both (Input & Target)</option>
+                            <option value="both">Both (Input &amp; Target)</option>
                             <option value="input">Input Only</option>
                             <option value="target">Target Only</option>
                         </select>
@@ -1680,6 +1681,16 @@
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Default References</label>
+                    <div style="font-size: 11px; color: var(--outline); margin-bottom: 2px;">Server files or folders that will be automatically included as AI reference context.</div>
+                    <div id="formatReferencesList" style="display: flex; flex-direction: column; gap: 4px; min-height: 32px;"></div>
+                    <button type="button" class="btn-secondary" onclick="openFormatRefBrowser()"
+                        style="display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 6px 12px; margin-top: 4px; align-self: flex-start;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">add</span> Add Reference
+                    </button>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Guardrails (Default Instructions)</label>
                     <textarea id="formatGuardrails" class="text-input"
                         placeholder="Free format text field for default instructions/guardrails..."
@@ -1709,7 +1720,7 @@
                     </label>
                 </div>
             </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #e0e2ec; flex-shrink: 0;">
                 <button class="btn-secondary"
                     onclick="document.getElementById('formatEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveFormat()">Save</button>
@@ -1718,7 +1729,7 @@
     </div>
 
     <!-- Template Browser Modal -->
-    <div class="modal-overlay" id="templateBrowserModal">
+    <div class="modal-overlay" id="templateBrowserModal" style="z-index: 2000;">
         <div class="modal" style="width: 480px; max-height: 80vh; display: flex; flex-direction: column;">
             <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;">Select Template File</h3>
             <div id="templateBrowserSearchContainer" style="margin-top: 10px;">
@@ -1737,7 +1748,7 @@
     </div>
 
     <!-- Server Reference / Folder Browser Modal -->
-    <div class="modal-overlay" id="serverBrowserModal" style="z-index: 160; display: none;">
+    <div class="modal-overlay" id="serverBrowserModal" style="z-index: 2000; display: none;">
         <div class="modal" style="width: 820px; max-width: 95vw; height: 560px; max-height: 90vh; display: flex; flex-direction: column; padding: 16px;">
             <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #e0e2ec;">
                 <span style="display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 15px;">
@@ -4170,6 +4181,11 @@
                     const isDir = serverBrowserSelectedItemIndex ? serverBrowserSelectedItemIndex.isDir : true;
                     await addServerPathToQueue(cleanPath, isDir);
                 }
+            } else if (serverBrowserModeIndex === 'format_reference') {
+                const item = serverBrowserSelectedItemIndex;
+                const rawPath = item ? item.path : (serverBrowserCurrentPathIndex || '/');
+                const cleanPath = rawPath === '/' ? '/' : rawPath.replace(/^\//, '');
+                if (cleanPath) addFormatReference(cleanPath);
             }
             closeServerBrowserModal();
         }
@@ -6022,6 +6038,7 @@
                 document.getElementById('formatDescription').value = f.description;
                 document.getElementById('formatEnabled').checked = f.enabled;
                 document.getElementById('formatEnableDlp').checked = !!f.enable_dlp;
+                renderFormatReferencesList(Array.isArray(f.default_references) ? f.default_references : (f.default_references ? f.default_references.split('\n').filter(Boolean) : []));
             } else {
                 document.getElementById('formatName').value = "";
                 document.getElementById('formatUsage').value = "both";
@@ -6033,12 +6050,14 @@
                 document.getElementById('formatDescription').value = "";
                 document.getElementById('formatEnabled').checked = true;
                 document.getElementById('formatEnableDlp').checked = false;
+                renderFormatReferencesList([]);
             }
             modal.style.display = 'flex';
         }
 
         async function saveFormat() {
             const id = document.getElementById('editFormatId').value;
+            const refItems = Array.from(document.querySelectorAll('#formatReferencesList .format-ref-item')).map(el => el.dataset.path);
             const payload = {
                 name: document.getElementById('formatName').value.trim(),
                 usage: document.getElementById('formatUsage').value,
@@ -6049,7 +6068,8 @@
                 default_output_filename: document.getElementById('formatDefaultOutputFilename').value.trim(),
                 description: document.getElementById('formatDescription').value.trim(),
                 enabled: document.getElementById('formatEnabled').checked,
-                enable_dlp: document.getElementById('formatEnableDlp').checked
+                enable_dlp: document.getElementById('formatEnableDlp').checked,
+                default_references: refItems
             };
             if (id) payload.id = parseInt(id);
 
@@ -6151,6 +6171,51 @@
         function clearSelectedTemplate() {
             document.getElementById('formatTemplatePath').value = '';
             document.getElementById('templateBrowserModal').style.display = 'none';
+        }
+
+        // ── DEFAULT REFERENCES (multi-value) ──
+        function renderFormatReferencesList(refs) {
+            const container = document.getElementById('formatReferencesList');
+            if (!container) return;
+            if (!refs || refs.length === 0) {
+                container.innerHTML = '<div style="font-size: 12px; color: var(--outline); padding: 4px 0;">No references added yet.</div>';
+                return;
+            }
+            container.innerHTML = refs.map((p, i) => `
+                <div class="format-ref-item" data-path="${escapeHtml(p)}" style="display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #f4f6fb; border: 1px solid #e0e2ec; border-radius: 6px; font-size: 12px;">
+                    <span class="material-symbols-outlined" style="font-size: 16px; color: var(--md-sys-color-primary); flex-shrink: 0;">${p.endsWith('/') || !p.includes('.') ? 'folder' : 'description'}</span>
+                    <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace;" title="${escapeHtml(p)}">${escapeHtml(p)}</span>
+                    <span class="material-symbols-outlined" style="font-size: 16px; cursor: pointer; color: #ba1a1a; flex-shrink: 0;" onclick="removeFormatReference(${i})" title="Remove">delete</span>
+                </div>`).join('');
+        }
+
+        function removeFormatReference(index) {
+            const items = Array.from(document.querySelectorAll('#formatReferencesList .format-ref-item')).map(el => el.dataset.path);
+            items.splice(index, 1);
+            renderFormatReferencesList(items);
+        }
+
+        function addFormatReference(path) {
+            const existing = Array.from(document.querySelectorAll('#formatReferencesList .format-ref-item')).map(el => el.dataset.path);
+            if (!existing.includes(path)) {
+                existing.push(path);
+                renderFormatReferencesList(existing);
+            }
+        }
+
+        async function openFormatRefBrowser() {
+            serverBrowserModeIndex = 'format_reference';
+            serverBrowserSelectedItemIndex = null;
+            serverBrowserCurrentPathIndex = '/';
+            const titleEl = document.getElementById('serverBrowserModalTitle');
+            if (titleEl) titleEl.innerText = 'Select Reference File or Folder';
+            const confirmBtn = document.getElementById('serverBrowserConfirmBtnIndex');
+            if (confirmBtn) confirmBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:16px;">add</span> Add Reference';
+            updateServerSelectionStatusIndex();
+            const modal = document.getElementById('serverBrowserModal');
+            if (modal) modal.style.display = 'flex';
+            await loadServerBrowserTreeIndex();
+            await loadServerBrowserFolderIndex('/');
         }
 
         function renderGenericAdminTable(container, type, list) {
