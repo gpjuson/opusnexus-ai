@@ -644,6 +644,16 @@
             color: #444;
         }
 
+        .badge-ready {
+            background: #e6f4ea;
+            color: #1e6f2e;
+        }
+
+        .badge-processing {
+            background: #fff3e0;
+            color: #a85d00;
+        }
+
         /* Bulk Processor */
         .bulk-dropzone {
             border: 2px dashed var(--md-sys-color-outline);
@@ -959,6 +969,9 @@
                 style="display:none; padding: 7px 14px; border-radius:100px;">
                 <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span> Dashboard
             </button>
+            <button class="btn-icon" id="bulkPanelToggleBtn" onclick="toggleBulkLeftPanel()" title="Toggle Left Panel" style="display:none; margin-left: 4px;">
+                <span class="material-symbols-outlined">menu_open</span>
+            </button>
             <div class="nav-divider" id="backToDashDivider" style="display:none;"></div>
             <div class="brand">
                 <div class="brand-icon"><span class="material-symbols-outlined" id="appIcon">code_blocks</span></div>
@@ -1087,34 +1100,90 @@
 
 
 
-            <div id="view-bulk" class="module-view" style="flex-direction: column;">
-                <div class="pane" style="padding: 16px; margin-bottom: 16px; flex: none;">
-                    <div style="display: flex; gap: 16px; align-items: stretch;">
+            <div id="view-bulk" class="module-view" style="flex-direction: row; gap: 16px;">
+                <!-- LEFT COLUMN: Input and Staging -->
+                <div class="pane" id="bulkLeftPane" style="padding: 16px; flex: 1; min-width: 350px; max-width: 450px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; transition: max-width 0.3s, min-width 0.3s, padding 0.3s, opacity 0.3s;">
+                    
+                    <!-- Step 1: Configuration -->
+                    <div style="display: flex; flex-direction: column; gap: 12px; background: #fafbfc; border: 1px solid #e0e2ec; border-radius: 8px; padding: 16px;">
+                        <div class="config-group">
+                            <label style="font-size: 12px; font-weight: bold; color: #1a1c1e;">Remarks</label>
+                            <input type="text" id="bulkRemarks" class="text-input" placeholder="Optional notes for this job batch" style="width: 100%;">
+                        </div>
+                        <div class="config-group">
+                            <label style="font-size: 12px; font-weight: bold; color: #1a1c1e;">AI Model</label>
+                            <select class="dropdown" id="bulkAiModel"></select>
+                        </div>
+                        <div class="config-group">
+                            <label style="font-size: 12px; font-weight: bold; color: #1a1c1e;">Target Output Format <span style="color: #ba1a1a;">*</span></label>
+                            <select class="dropdown" id="bulkTarget"></select>
+                        </div>
+                        <div class="config-group">
+                            <label style="font-size: 12px; font-weight: bold; color: #1a1c1e;">Output Type</label>
+                            <select class="dropdown" id="bulkOutputType">
+                                <option value="html">HTML (.html)</option>
+                                <option value="csv">CSV (.csv)</option>
+                                <option value="pdf">PDF (.pdf)</option>
+                                <option value="txt">Plain Text (.txt)</option>
+                            </select>
+                        </div>
+                        <div class="config-group">
+                            <label style="font-size: 12px; font-weight: bold; color: #1a1c1e;">Delivery</label>
+                            <select class="dropdown" id="bulkDeliveryType" onchange="document.getElementById('bulkServerFolderContainer').style.display = this.value === 'server' ? 'flex' : 'none'">
+                                <option value="local">Local Download</option>
+                                <option value="server">Save to Server Folder</option>
+                            </select>
+                            <div id="bulkServerFolderContainer" style="display:none; gap:6px; align-items:center; margin-top: 8px;">
+                                <input type="text" id="bulkServerFolder" class="text-input" placeholder="Server folder path..." style="flex: 1;">
+                                <button type="button" class="btn-secondary" onclick="openServerFolderBrowserForBulk()" style="padding: 4px 8px; font-size: 12px; display: flex; align-items: center; gap: 4px;">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">folder_open</span> Browse
+                                </button>
+                            </div>
+                        </div>
+                        <div class="config-group">
+                            <label style="font-size: 12px; font-weight: bold; color: #1a1c1e;">Chat History</label>
+                            <select class="dropdown" id="bulkChatHistory"></select>
+                        </div>
+                    </div>
+
+                    <!-- Step 2: Input Sources -->
+                    <div style="display: flex; flex-direction: column; gap: 12px;">
                         <div class="bulk-dropzone"
-                            style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 40px; cursor: pointer;"
+                            style="display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; cursor: pointer; border-radius: 8px; padding: 24px;"
                             id="bulkDropzone"
                             onclick="document.getElementById('bulkFileUploader').click()"
                             ondragover="event.preventDefault(); event.stopPropagation(); this.style.borderColor='var(--md-sys-color-primary)'; this.style.background='#f0f8ff';"
                             ondragleave="this.style.borderColor=''; this.style.background='';"
                             ondrop="event.preventDefault(); event.stopPropagation(); this.style.borderColor=''; this.style.background=''; handleBulkDrop(event);">
-                            <span class="material-symbols-outlined" style="font-size: 40px; margin-bottom: 8px;">cloud_upload</span>
-                            <span style="font-weight: 500; font-size: 15px;">Click or Drag &amp; Drop files here</span>
-                            <span style="font-size: 13px; color: var(--outline); margin-top: 4px;">Queue local files for batch processing</span>
+                            <span class="material-symbols-outlined" style="font-size: 32px; margin-bottom: 4px;">cloud_upload</span>
+                            <span style="font-weight: 500; font-size: 14px;">Click or Drag &amp; Drop files here</span>
+                            <span style="font-size: 12px; color: var(--outline); margin-top: 4px;">Queue local files for batch processing</span>
                         </div>
-                        <input type="file" id="bulkFileUploader" style="display: none;" multiple
-                            onchange="handleBulkUploadLocal(event)">
+                        <input type="file" id="bulkFileUploader" style="display: none;" multiple onchange="handleBulkUploadLocal(event)">
 
-                        <div style="display: flex;">
-                            <button class="btn-secondary" onclick="openServerBrowserModalForQueue()" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px; min-width: 180px; gap: 8px; border: 1px dashed var(--md-sys-color-outline); background: transparent;">
-                                <span class="material-symbols-outlined" style="font-size:32px;">folder</span>
-                                <span style="font-weight: 500;">Select Server Files</span>
-                            </button>
+                        <button class="btn-secondary" onclick="openServerBrowserModalForQueue()" style="display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--md-sys-color-outline); background: transparent; border-radius: 8px; padding: 12px;">
+                            <span class="material-symbols-outlined" style="font-size:24px;">folder</span>
+                            <span style="font-weight: 500;">Select Server Files</span>
+                        </button>
+                    </div>
+
+                    <!-- Step 3: Staging Area - flat list, no container box -->
+                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                        <div style="font-weight: 700; font-size: 13px; color: #44474e; display: flex; justify-content: space-between; align-items: center;">
+                            <span>Files Added</span>
+                            <span class="badge badge-queued" id="bulkStagingCount">0</span>
                         </div>
+                        <div id="bulkFilesAddedList" style="display: flex; flex-direction: column; gap: 6px;">
+                            <div style="color: var(--outline); font-size: 12px; text-align: center; padding: 16px 0;">No files added yet.</div>
+                        </div>
+                        <button class="btn-primary" onclick="sendToQueue()" style="padding: 8px 12px; font-size: 13px; border-radius: 8px; width: 100%; justify-content: center; margin-top: 4px;" id="sendToQueueBtn" disabled>
+                            <span class="material-symbols-outlined" style="font-size: 18px;">playlist_add</span> Send to Queue
+                        </button>
                     </div>
                 </div>
 
-                <!-- Lower Row: Queue Monitoring -->
-                <div class="pane" style="flex: 1; display: flex; flex-direction: column;">
+                <!-- RIGHT COLUMN: Queue Monitoring -->
+                <div class="pane" style="flex: 2; display: flex; flex-direction: column; min-width: 0;">
                     <div class="pane-header" style="justify-content: space-between; align-items: center;">
                         <span style="display: flex; align-items: center; gap: 8px;">
                             Job Queue Monitoring 
@@ -1141,21 +1210,17 @@
                             </button>
                         </div>
                     </div>
-                    <div style="flex: 1; overflow-y: auto; padding: 0;">
+                    <div style="flex: 1; overflow-y: auto; padding: 0; overflow-x: auto;">
                         <div id="bulkJobBanner"></div>
-                        <table style="margin-top: 0; min-width: 1200px; border-left: none; border-right: none;" id="bulkTable">
+                        <table style="margin-top: 0; width: 100%; border-left: none; border-right: none;" id="bulkTable">
                             <thead style="position: sticky; top: 0; z-index: 10;">
                                 <tr>
                                     <th style="width: 60px; cursor:pointer; user-select:none;" onclick="sortBulkTable('id')">Ref ID <span id="bulkSortIcon_id" style="font-size:12px;"></span></th>
-                                    <th style="min-width: 150px; cursor:pointer; user-select:none;" onclick="sortBulkTable('name')">Filename <span id="bulkSortIcon_name" style="font-size:12px;"></span></th>
-                                    <th style="width: 180px; cursor:pointer; user-select:none;" onclick="sortBulkTable('targetFormat')">Target Format <span id="bulkSortIcon_targetFormat" style="font-size:12px;"></span></th>
-                                    <th style="width: 100px; cursor:pointer; user-select:none;" onclick="sortBulkTable('outputType')">Output Type <span id="bulkSortIcon_outputType" style="font-size:12px;"></span></th>
-                                    <th style="width: 150px; cursor:pointer; user-select:none;" onclick="sortBulkTable('delivery')">Delivery <span id="bulkSortIcon_delivery" style="font-size:12px;"></span></th>
-                                    <th style="width: 150px; cursor:pointer; user-select:none;" onclick="sortBulkTable('chatHistory')">Chat History <span id="bulkSortIcon_chatHistory" style="font-size:12px;"></span></th>
-                                    <th style="min-width: 130px; cursor:pointer; user-select:none;" onclick="sortBulkTable('remarks')">Remarks <span id="bulkSortIcon_remarks" style="font-size:12px;"></span></th>
-                                    <th style="width: 130px; cursor:pointer; user-select:none;" onclick="sortBulkTable('uploadTimeISO')">Queued <span id="bulkSortIcon_uploadTimeISO" style="font-size:12px;">▼</span></th>
+                                    <th style="cursor:pointer; user-select:none; width: auto;" onclick="sortBulkTable('name')">Filename <span id="bulkSortIcon_name" style="font-size:12px;"></span></th>
+                                    <th style="width: 150px; cursor:pointer; user-select:none;" onclick="sortBulkTable('targetFormat')">Target Format <span id="bulkSortIcon_targetFormat" style="font-size:12px;"></span></th>
+                                    <th style="width: 120px; cursor:pointer; user-select:none;" onclick="sortBulkTable('uploadTimeISO')">Queued <span id="bulkSortIcon_uploadTimeISO" style="font-size:12px;">▼</span></th>
                                     <th style="width: 90px; cursor:pointer; user-select:none;" onclick="sortBulkTable('status')">Status <span id="bulkSortIcon_status" style="font-size:12px;"></span></th>
-                                    <th style="width: 70px; text-align: center;">Action</th>
+                                    <th style="width: 100px; text-align: center;">Action</th>
                                 </tr>
                             </thead>
                             <tbody></tbody>
@@ -1316,6 +1381,74 @@
 
             <div style="flex-shrink: 0; display: flex; flex-direction: column;">
             </div> <!-- End fixed bottom area -->
+        </div>
+    </div>
+
+    <!-- Bulk Job Info Modal -->
+    <div class="modal-overlay" id="bulkJobInfoModal" style="display: none;">
+        <div class="modal" style="width: 520px; max-width: 95vw; max-height: 90vh; display: flex; flex-direction: column;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 12px; margin-bottom: 0; flex-shrink: 0;">
+                <h3 style="margin: 0; display: flex; align-items: center; gap: 8px;">
+                    <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">info</span> Job Configuration
+                </h3>
+                <span class="material-symbols-outlined" style="cursor: pointer; color: var(--outline);" onclick="closeBulkJobInfoModal()">close</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding: 16px 2px 4px; flex: 1; min-height: 0;">
+                <input type="hidden" id="bulkInfoJobId">
+                <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #44474e; background: #f4f6fb; padding: 12px; border-radius: 8px; border: 1px solid #e0e2ec;">
+                    <div style="display: flex; justify-content: space-between;"><strong>Ref ID:</strong> <span id="bulkInfoRefLabel"></span></div>
+                    <div style="display: flex; justify-content: space-between;"><strong>Filename:</strong> <span id="bulkInfoFilenameLabel" style="word-break: break-all; text-align: right; margin-left: 12px;"></span></div>
+                    <div style="display: flex; justify-content: space-between;"><strong>Status:</strong> <span id="bulkInfoStatusLabel"></span></div>
+                    <div style="display: flex; justify-content: space-between;"><strong>Queued:</strong> <span id="bulkInfoQueuedLabel"></span></div>
+                    <div style="display: flex; justify-content: space-between;"><strong>Started:</strong> <span id="bulkInfoStartedLabel"></span></div>
+                    <div style="display: flex; justify-content: space-between;"><strong>Finished:</strong> <span id="bulkInfoFinishedLabel"></span></div>
+                    <div style="display: flex; justify-content: space-between;"><strong>Submitted By:</strong> <span id="bulkInfoSubmittedByLabel"></span></div>
+                </div>
+                <div class="config-group" style="margin-top: 8px;">
+                    <label style="font-size: 12px; font-weight: bold;">AI Model</label>
+                    <select class="dropdown" id="bulkInfoAiModel"></select>
+                </div>
+                <div class="config-group">
+                    <label style="font-size: 12px; font-weight: bold;">Target Output Format <span style="color: #ba1a1a;">*</span></label>
+                    <select class="dropdown" id="bulkInfoTarget"></select>
+                </div>
+                <div style="display: flex; gap: 12px;">
+                    <div class="config-group" style="flex: 1;">
+                        <label style="font-size: 12px; font-weight: bold;">Output Type</label>
+                        <select class="dropdown" id="bulkInfoOutputType">
+                            <option value="html">HTML (.html)</option>
+                            <option value="csv">CSV (.csv)</option>
+                            <option value="pdf">PDF (.pdf)</option>
+                            <option value="txt">Plain Text (.txt)</option>
+                        </select>
+                    </div>
+                    <div class="config-group" style="flex: 1;">
+                        <label style="font-size: 12px; font-weight: bold;">Delivery</label>
+                        <select class="dropdown" id="bulkInfoDeliveryType" onchange="document.getElementById('bulkInfoServerFolderContainer').style.display = this.value === 'server' ? 'flex' : 'none'">
+                            <option value="local">Local Download</option>
+                            <option value="server">Save to Server Folder</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="bulkInfoServerFolderContainer" style="display:none; gap:6px; align-items:center;">
+                    <input type="text" id="bulkInfoServerFolder" class="text-input" placeholder="Server folder path..." style="flex: 1;">
+                    <button type="button" class="btn-secondary" onclick="openServerFolderBrowserForBulkInfo()" style="padding: 6px 12px; font-size: 12px; display: flex; align-items: center; gap: 4px;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">folder_open</span> Browse
+                    </button>
+                </div>
+                <div class="config-group">
+                    <label style="font-size: 12px; font-weight: bold;">Chat History</label>
+                    <select class="dropdown" id="bulkInfoChatHistory"></select>
+                </div>
+                <div class="config-group">
+                    <label style="font-size: 12px; font-weight: bold;">Remarks</label>
+                    <input type="text" id="bulkInfoRemarks" class="text-input" placeholder="Optional notes">
+                </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #e0e2ec; flex-shrink: 0;">
+                <button class="btn-secondary" onclick="closeBulkJobInfoModal()">Cancel</button>
+                <button class="btn-primary" onclick="saveBulkJobInfo()">Update Job</button>
+            </div>
         </div>
     </div>
 
@@ -1951,9 +2084,12 @@
                 if (mod === 'bulk') { 
                     title.innerText = "Bulk Processor"; 
                     if (appIcon) appIcon.innerText = "library_books";
+                    document.getElementById('bulkPanelToggleBtn').style.display = 'flex';
                     populateDropdowns('all'); 
                     populateBulkChatHistoryDropdown();
                     renderBulkTable();
+                } else {
+                    document.getElementById('bulkPanelToggleBtn').style.display = 'none';
                 }
                 
                 // Render chats for the active module
@@ -2194,6 +2330,10 @@
             }
 
             document.getElementById('globalModel').innerHTML = createOptions(appData.models);
+            if (document.getElementById('bulkAiModel')) {
+                document.getElementById('bulkAiModel').innerHTML = createOptions(appData.models);
+                document.getElementById('bulkInfoAiModel').innerHTML = createOptions(appData.models);
+            }
             document.getElementById('globalPersona').innerHTML = createOptions(appData.personas);
             
             // Set defaults from user preferences
@@ -3302,13 +3442,18 @@
         }
 
         function populateBulkChatHistoryDropdown() {
-            const sel = document.getElementById('bulkChatHistorySelect');
+            const sel = document.getElementById('bulkChatHistory');
             if (!sel) return;
             const chats = getSavedChats();
             const currentVal = sel.value;
             
-            sel.innerHTML = '<option value="">-- No Chat History --</option>' +
+            const options = '<option value="">-- No Chat History --</option>' +
                 chats.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.description)} (${c.module === 'converter' ? 'Converter' : 'Analyst'})</option>`).join('');
+            
+            sel.innerHTML = options;
+            
+            const selInfo = document.getElementById('bulkInfoChatHistory');
+            if (selInfo) selInfo.innerHTML = options;
                 
             if (chats.some(c => c.id === currentVal)) {
                 sel.value = currentVal;
@@ -3477,6 +3622,8 @@
 
         // --- BULK PROCESSOR ---
         let bulkQueue = [];
+        let bulkStagingFiles = [];
+        let bulkStagingMap = {}; // stores actual File objects by name for staging
         let bulkFileMap = {}; // stores actual File objects by queue id
         let isBulkRunning = false;
         let isBulkPaused = false;
@@ -3488,7 +3635,7 @@
             if (!event.target.files) return;
             Array.from(event.target.files).forEach(f => {
                 const displayName = f.webkitRelativePath || f.name;
-                addToQueue(displayName, "Local", f);
+                addToStaging(displayName, "Local", f);
             });
             event.target.value = '';
         }
@@ -3505,7 +3652,7 @@
                 }
             } else {
                 const files = event.dataTransfer ? event.dataTransfer.files : [];
-                if (files && files.length) Array.from(files).forEach(f => addToQueue(f.name, "Local", f));
+                if (files && files.length) Array.from(files).forEach(f => addToStaging(f.name, "Local", f));
             }
         }
 
@@ -3514,7 +3661,7 @@
             if (item.isFile) {
                 item.file(file => {
                     const relPath = path ? path + '/' + file.name : file.name;
-                    addToQueue(relPath, "Local", file);
+                    addToStaging(relPath, "Local", file);
                 });
             } else if (item.isDirectory) {
                 const dirReader = item.createReader();
@@ -3548,24 +3695,24 @@
                                 await processFolder(itemPath);
                             } else {
                                 const cleanItemPath = itemPath.replace(/^\//, '');
-                                addToQueue(cleanItemPath, "Server");
+                                addToStaging(cleanItemPath, "Server");
                             }
                         }
                     } else if (res.ok && data.items && data.items.length === 0) {
                         console.log("Selected folder is empty:", folderPath);
                     } else {
-                        addToQueue(cleanPath.replace(/^\//, ''), "Server");
+                        addToStaging(cleanPath.replace(/^\//, ''), "Server");
                     }
                 } catch (e) {
                     console.error("Error expanding server folder:", e);
-                    addToQueue(cleanPath.replace(/^\//, ''), "Server");
+                    addToStaging(cleanPath.replace(/^\//, ''), "Server");
                 }
             }
 
             if (isDir === true) {
                 await processFolder(cleanPath === '' ? '/' : cleanPath);
             } else if (isDir === false) {
-                addToQueue(cleanPath.replace(/^\//, ''), "Server");
+                addToStaging(cleanPath.replace(/^\//, ''), "Server");
             } else {
                 try {
                     const checkRes = await fetch(`/api/explorer?username=${encodeURIComponent(u)}&path=${encodeURIComponent(cleanPath || '/')}`);
@@ -3575,13 +3722,189 @@
                         return;
                     }
                 } catch (e) {}
-                addToQueue(cleanPath.replace(/^\//, ''), "Server");
+                addToStaging(cleanPath.replace(/^\//, ''), "Server");
             }
         }
 
         async function addBulkFromServer() {
             const path = prompt("Enter Server Path:");
             if (path) await addServerPathToQueue(path);
+        }
+
+        function addToStaging(name, type, file = null) {
+            if (!bulkStagingFiles.some(f => f.name === name)) {
+                bulkStagingFiles.push({ name, type });
+                if (file) {
+                    bulkStagingMap[name] = file;
+                }
+            }
+            renderStagingArea();
+        }
+
+        function removeFromStaging(name) {
+            bulkStagingFiles = bulkStagingFiles.filter(f => f.name !== name);
+            delete bulkStagingMap[name];
+            renderStagingArea();
+        }
+
+        function renderStagingArea() {
+            document.getElementById('bulkStagingCount').innerText = bulkStagingFiles.length;
+            const container = document.getElementById('bulkFilesAddedList');
+            if (bulkStagingFiles.length === 0) {
+                container.innerHTML = '<div style="color: var(--outline); font-size: 13px; text-align: center; padding: 40px 0;">No files added yet.</div>';
+                document.getElementById('sendToQueueBtn').disabled = true;
+                return;
+            }
+            document.getElementById('sendToQueueBtn').disabled = false;
+            
+            container.innerHTML = bulkStagingFiles.map(f => {
+                let icon = f.type === 'Local' ? 'upload_file' : 'folder';
+                return `<div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: white; border: 1px solid #c4c6cf; border-radius: 6px;">
+                    <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; overflow: hidden;">
+                        <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">${icon}</span>
+                        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 250px;" title="${f.name}">${f.name}</span>
+                        <span style="font-size: 10px; background: #eef1f6; padding: 2px 6px; border-radius: 4px; color: #444;">${f.type}</span>
+                    </div>
+                    <span class="material-symbols-outlined" style="cursor: pointer; color: #ba1a1a; font-size: 18px;" onclick="removeFromStaging('${f.name}')">delete</span>
+                </div>`;
+            }).join('');
+        }
+
+        function sendToQueue() {
+            const targetEl = document.getElementById('bulkTarget');
+            const targetVal = targetEl ? targetEl.value : '';
+            if (!targetVal) {
+                alert("Target Output Format is mandatory. Please select one.");
+                return;
+            }
+            const outputType = document.getElementById('bulkOutputType') ? document.getElementById('bulkOutputType').value : 'txt';
+            const delivery = document.getElementById('bulkDeliveryType') ? document.getElementById('bulkDeliveryType').value : 'local';
+            const chatHist = document.getElementById('bulkChatHistory') ? document.getElementById('bulkChatHistory').value : '';
+            const remarks = document.getElementById('bulkRemarks') ? document.getElementById('bulkRemarks').value : '';
+            const aiModel = document.getElementById('bulkAiModel') ? document.getElementById('bulkAiModel').value : '';
+            
+            let serverFolder = '';
+            if (delivery === 'server') {
+                serverFolder = document.getElementById('bulkServerFolder') ? document.getElementById('bulkServerFolder').value : '';
+            }
+
+            let maxId = 0;
+            bulkQueue.forEach(q => {
+                let parsed = parseInt(q.id);
+                if (!isNaN(parsed) && parsed > maxId) maxId = parsed;
+            });
+            let currentId = maxId;
+
+            bulkStagingFiles.forEach(f => {
+                currentId++;
+                const now = new Date();
+                const entry = {
+                    id: String(currentId),
+                    name: f.name,
+                    type: f.type,
+                    aiModel: aiModel,
+                    targetFormat: targetVal,
+                    outputType: outputType,
+                    delivery: delivery,
+                    chatHistory: chatHist,
+                    remarks: remarks,
+                    serverFolder: serverFolder,
+                    status: 'Ready',
+                    uploadTime: now.toLocaleTimeString(),
+                    uploadTimeISO: now.toISOString(),
+                    compTime: '-',
+                    elapsed: '-',
+                    submittedBy: typeof currentUsername !== 'undefined' ? currentUsername : 'User'
+                };
+                bulkQueue.push(entry);
+                if (bulkStagingMap[f.name]) {
+                    bulkFileMap[entry.id] = bulkStagingMap[f.name];
+                }
+            });
+            
+            bulkStagingFiles = [];
+            bulkStagingMap = {};
+            renderStagingArea();
+            saveBulkQueue();
+            renderBulkTable();
+        }
+
+        function openBulkJobInfoModal(id) {
+            const job = bulkQueue.find(j => j.id === id);
+            if (!job) return;
+            
+            document.getElementById('bulkInfoJobId').value = job.id;
+            
+            // Populate Read-only info
+            document.getElementById('bulkInfoRefLabel').innerText = job.id;
+            document.getElementById('bulkInfoFilenameLabel').innerText = job.name;
+            const statusBadgeMap = { Ready: 'badge-ready', Done: 'badge-done', Error: 'badge-error', Issues: 'badge-issues', Processing: 'badge-processing', Paused: 'badge-paused', Queued: 'badge-queued' };
+            const statusBadgeClass = statusBadgeMap[job.status] || 'badge-queued';
+            document.getElementById('bulkInfoStatusLabel').innerHTML = `<span class="badge ${statusBadgeClass}">${job.status}</span>`;
+            document.getElementById('bulkInfoQueuedLabel').innerText = job.uploadTime || '-';
+            document.getElementById('bulkInfoStartedLabel').innerText = job.startTimeStr || '-';
+            document.getElementById('bulkInfoFinishedLabel').innerText = job.compTime || '-';
+            document.getElementById('bulkInfoSubmittedByLabel').innerText = job.submittedBy || 'User';
+
+            // Populate AI Model
+            if (job.aiModel) document.getElementById('bulkInfoAiModel').value = job.aiModel;
+
+            // Populate Target Format
+            const targetEl = document.getElementById('bulkInfoTarget');
+            targetEl.innerHTML = document.getElementById('bulkTarget').innerHTML;
+            if (job.targetFormat) targetEl.value = job.targetFormat;
+            
+            // Output Type
+            if (job.outputType) document.getElementById('bulkInfoOutputType').value = job.outputType;
+            
+            // Delivery
+            if (job.delivery) {
+                const deliveryEl = document.getElementById('bulkInfoDeliveryType');
+                deliveryEl.value = job.delivery;
+                document.getElementById('bulkInfoServerFolderContainer').style.display = job.delivery === 'server' ? 'flex' : 'none';
+            }
+            if (job.serverFolder !== undefined) document.getElementById('bulkInfoServerFolder').value = job.serverFolder;
+            
+            // Chat History
+            const chatEl = document.getElementById('bulkInfoChatHistory');
+            chatEl.innerHTML = document.getElementById('bulkChatHistory').innerHTML;
+            if (job.chatHistory) chatEl.value = job.chatHistory;
+            
+            // Remarks
+            document.getElementById('bulkInfoRemarks').value = job.remarks || '';
+            
+            document.getElementById('bulkJobInfoModal').style.display = 'flex';
+        }
+
+        function closeBulkJobInfoModal() {
+            document.getElementById('bulkJobInfoModal').style.display = 'none';
+        }
+
+        function saveBulkJobInfo() {
+            const id = document.getElementById('bulkInfoJobId').value;
+            const job = bulkQueue.find(j => j.id === id);
+            if (!job) return;
+            
+            const targetVal = document.getElementById('bulkInfoTarget').value;
+            if (!targetVal) {
+                alert("Target Output Format is mandatory.");
+                return;
+            }
+            job.aiModel = document.getElementById('bulkInfoAiModel').value;
+            job.targetFormat = targetVal;
+            job.outputType = document.getElementById('bulkInfoOutputType').value;
+            job.delivery = document.getElementById('bulkInfoDeliveryType').value;
+            if (job.delivery === 'server') {
+                job.serverFolder = document.getElementById('bulkInfoServerFolder').value;
+            } else {
+                job.serverFolder = '';
+            }
+            job.chatHistory = document.getElementById('bulkInfoChatHistory').value;
+            job.remarks = document.getElementById('bulkInfoRemarks').value;
+            
+            saveBulkQueue();
+            renderBulkTable();
+            closeBulkJobInfoModal();
         }
 
         function escHtml(str) {
@@ -3944,7 +4267,7 @@
             const banner = document.getElementById('bulkJobBanner');
             if (!banner) return;
             const processingItems = bulkQueue.filter(f => f.status === 'Processing');
-            const queuedItems   = bulkQueue.filter(f => f.status === 'Queued');
+            const queuedItems   = bulkQueue.filter(f => f.status === 'Ready' || f.status === 'Queued');
             if (isBulkRunning && (processingItems.length > 0 || queuedItems.length > 0)) {
                 const proc = processingItems.length;
                 const rem  = queuedItems.length;
@@ -3991,6 +4314,7 @@
 
             tbody.innerHTML = sorted.map(f => {
                 let badge = "badge-queued";
+                if (f.status === 'Ready') badge = "badge-ready";
                 if (f.status === 'Done') badge = "badge-done";
                 if (f.status === 'Error') badge = "badge-error";
                 if (f.status === 'Issues') badge = "badge-issues";
@@ -3998,7 +4322,7 @@
                 if (f.status === 'Paused') badge = "badge-paused";
 
                 let actionsHtml = "";
-                if (f.status === 'Queued' || f.status === 'Processing') {
+                if (f.status === 'Ready' || f.status === 'Queued' || f.status === 'Processing') {
                     actionsHtml = `
                         <span class="material-symbols-outlined" style="cursor:pointer; color:#fbbc04;" onclick="pauseTask('${f.id}')" title="Pause">pause</span>
                         <span class="material-symbols-outlined" style="cursor:pointer; color:#ba1a1a;" onclick="deleteQueueEntry('${f.id}')" title="Delete">delete</span>
@@ -4020,82 +4344,20 @@
                 }
 
                 // Add info button to all actions
-                actionsHtml = `<span class="material-symbols-outlined" style="cursor:pointer; color:#006494;" onclick="showJobDetails('${f.id}')" title="Job Details">info</span>` + actionsHtml;
+                actionsHtml = `<span class="material-symbols-outlined" style="cursor:pointer; color:#006494;" onclick="openBulkJobInfoModal('${f.id}')" title="Job Configuration">info</span>` + actionsHtml;
 
-                const isReadOnly = (f.status === 'Done' || f.status === 'Processing');
-                const isDisabled = isReadOnly ? 'disabled' : '';
+                const deliveryLabel = f.delivery === 'server' ? `Server: ${escapeHtml(f.serverFolder || '/')}` : 'Local';
+                const outputLabel = (f.outputType || 'html').toUpperCase();
 
-                if (isReadOnly) {
-                    // Read-only display for Done / Processing rows
-                    const deliveryLabel = f.delivery === 'server' ? `Server: ${escapeHtml(f.serverFolder || '/')}` : 'Local';
-                    const chatLabel = (() => {
-                        if (!f.chatHistory) return '-';
-                        const ch = savedChats.find(c => c.id === f.chatHistory);
-                        return ch ? escapeHtml(ch.description) : f.chatHistory;
-                    })();
-                    const outputLabel = (f.outputType || 'html').toUpperCase();
-
-                    return `<tr style="opacity: ${f.status === 'Done' ? '0.75' : '1'};">
-                        <td>${f.id}</td>
-                        <td style="word-break: break-all;" title="${f.name}">${f.name}</td>
-                        <td><span style="font-size:12px;">${escapeHtml(f.targetFormat || '-')}</span></td>
-                        <td><span style="font-size:12px;">${outputLabel}</span></td>
-                        <td><span style="font-size:12px;">${deliveryLabel}</span></td>
-                        <td><span style="font-size:12px;">${chatLabel}</span></td>
-                        <td><span style="font-size:12px;">${escapeHtml(f.remarks || '-')}</span></td>
-                        <td style="font-size:12px; white-space:nowrap;">${escapeHtml(f.uploadTime || '-')}</td>
-                        <td><span class="badge ${badge}">${f.status}</span></td>
-                        <td><div style="display:flex; gap:8px; justify-content:center;">${actionsHtml}</div></td>
-                    </tr>`;
-                }
-
-                // Target Options
-                let targetOptions = '<option value="">-- Select --</option>';
-                if (codeTargets.length > 0) {
-                    targetOptions += '<optgroup label="Code Formats">' + codeTargets.map(fmt => `<option value="${fmt.name}" ${f.targetFormat === fmt.name ? 'selected' : ''}>${fmt.name}</option>`).join('') + '</optgroup>';
-                }
-                if (docTargets.length > 0) {
-                    targetOptions += '<optgroup label="Document Formats">' + docTargets.map(fmt => `<option value="${fmt.name}" ${f.targetFormat === fmt.name ? 'selected' : ''}>${fmt.name}</option>`).join('') + '</optgroup>';
-                }
-
-                // Chat Options
-                let chatOptionsHtml = chatOptionsBase.replace(`value="${f.chatHistory}"`, `value="${f.chatHistory}" selected`);
-                
-                // Delivery Options
-                let deliveryHtml = `
-                    <select class="dropdown" style="width:100%; padding: 4px; font-size:12px;" onchange="updateQueueItem('${f.id}', 'delivery', this.value)">
-                        <option value="local" ${f.delivery === 'local' ? 'selected' : ''}>Local</option>
-                        <option value="server" ${f.delivery === 'server' ? 'selected' : ''}>Server</option>
-                    </select>
-                `;
-                if (f.delivery === 'server') {
-                    deliveryHtml += `<div style="display:flex; gap:4px; margin-top:4px;"><input type="text" class="text-input" style="flex:1; padding:2px; font-size:11px;" value="${escapeHtml(f.serverFolder || '')}" onchange="updateQueueItem('${f.id}', 'serverFolder', this.value)" placeholder="Path..."><button type="button" class="btn-sm" style="padding:2px 4px;" onclick="openServerBrowserForRow('${f.id}')"><span class="material-symbols-outlined" style="font-size:14px;">folder</span></button></div>`;
-                }
-
-                return `<tr>
+                return `<tr style="opacity: ${f.status === 'Done' ? '0.75' : '1'};">
                     <td>${f.id}</td>
-                    <td style="word-break: break-all;" title="${f.name}">${f.name}</td>
-                    <td>
-                        <select class="dropdown" style="width:100%; padding: 4px; font-size:12px;" onchange="updateQueueItem('${f.id}', 'targetFormat', this.value)">
-                            ${targetOptions}
-                        </select>
+                    <td style="word-break: break-all;" title="${f.name}">
+                        <div style="font-weight: 500;">${f.name}</div>
+                        <div style="font-size: 11px; color: var(--outline); margin-top: 2px;">${escapeHtml(f.remarks || '-')}</div>
                     </td>
-                    <td>
-                        <select class="dropdown" style="width:100%; padding: 4px; font-size:12px;" onchange="updateQueueItem('${f.id}', 'outputType', this.value)">
-                            <option value="html" ${f.outputType === 'html' ? 'selected' : ''}>HTML</option>
-                            <option value="csv" ${f.outputType === 'csv' ? 'selected' : ''}>CSV</option>
-                            <option value="pdf" ${f.outputType === 'pdf' ? 'selected' : ''}>PDF</option>
-                            <option value="txt" ${f.outputType === 'txt' ? 'selected' : ''}>TXT</option>
-                        </select>
-                    </td>
-                    <td>${deliveryHtml}</td>
-                    <td>
-                        <select class="dropdown" style="width:100%; padding: 4px; font-size:12px;" onchange="updateQueueItem('${f.id}', 'chatHistory', this.value)">
-                            ${chatOptionsHtml}
-                        </select>
-                    </td>
-                    <td>
-                        <input type="text" class="text-input" style="width:100%; padding: 4px; font-size:12px;" value="${escapeHtml(f.remarks || '')}" onchange="updateQueueItem('${f.id}', 'remarks', this.value)" placeholder="Optional remarks...">
+                    <td style="white-space: nowrap; text-overflow: ellipsis; overflow: hidden; max-width: 150px;">
+                        <div style="font-size:12px;">${escapeHtml(f.targetFormat || '-')}</div>
+                        <div style="font-size: 11px; color: var(--outline); margin-top: 2px;">${outputLabel}</div>
                     </td>
                     <td style="font-size:12px; white-space:nowrap;">${escapeHtml(f.uploadTime || '-')}</td>
                     <td><span class="badge ${badge}">${f.status}</span></td>
@@ -4105,7 +4367,7 @@
 
             // Manage Action Buttons State
             const hasCompleted = bulkQueue.some(f => ['Done', 'Error', 'Issues', 'Paused'].includes(f.status));
-            const hasInProgress = bulkQueue.some(f => f.status === 'Processing' || f.status === 'Queued');
+            const hasInProgress = bulkQueue.some(f => f.status === 'Processing' || f.status === 'Ready' || f.status === 'Queued');
 
             document.getElementById('btnBulkClear').disabled = !hasCompleted && bulkQueue.length === 0;
             
@@ -4171,7 +4433,7 @@
         function resumeTask(id) {
             const task = bulkQueue.find(f => f.id === id);
             if (task && task.status === 'Paused') {
-                task.status = 'Queued';
+                task.status = 'Ready';
                 saveBulkQueue();
                 renderBulkTable();
                 if (!isBulkRunning) {
@@ -4183,37 +4445,48 @@
 
 
         function clearBulk(type) {
-            if (type === 'done') bulkQueue = bulkQueue.filter(f => f.status === 'Queued' || f.status === 'Processing' || f.status === 'Paused');
+            if (type === 'done') bulkQueue = bulkQueue.filter(f => f.status === 'Ready' || f.status === 'Queued' || f.status === 'Processing' || f.status === 'Paused');
             renderBulkTable();
         }
         function actionBulk(action) {
-            if (action === 'pause_cancel') bulkQueue.forEach(f => { if (f.status === 'Processing' || f.status === 'Queued') f.status = 'Paused'; });
+            if (action === 'pause_cancel') bulkQueue.forEach(f => { if (f.status === 'Processing' || f.status === 'Ready' || f.status === 'Queued') f.status = 'Paused'; });
             renderBulkTable();
         }
         function pauseTask(id) {
             const task = bulkQueue.find(f => f.id === id);
-            if (task && (task.status === 'Queued' || task.status === 'Processing')) {
+            if (task && (task.status === 'Ready' || task.status === 'Queued' || task.status === 'Processing')) {
                 task.status = 'Paused';
                 renderBulkTable();
             }
         }
         function cancelTask(id) {
             const task = bulkQueue.find(f => f.id === id);
-            if (task && (task.status === 'Queued' || task.status === 'Processing' || task.status === 'Paused')) {
+            if (task && (task.status === 'Ready' || task.status === 'Queued' || task.status === 'Processing' || task.status === 'Paused')) {
                 task.status = 'Error';
                 task.compTime = new Date().toLocaleTimeString();
                 renderBulkTable();
             }
         }
 
+        function toggleBulkLeftPanel() {
+            const pane = document.getElementById('bulkLeftPane');
+            if (pane) {
+                if (pane.style.display === 'none') {
+                    pane.style.display = 'flex';
+                } else {
+                    pane.style.display = 'none';
+                }
+            }
+        }
+
         async function startBulkProcess() {
             if (bulkQueue.length === 0) return alert('No files in queue.');
-            const pendingItems = bulkQueue.filter(f => f.status === 'Queued');
-            if (pendingItems.length === 0) return alert('No queued items to process.');
+            const pendingItems = bulkQueue.filter(f => f.status === 'Ready' || f.status === 'Queued');
+            if (pendingItems.length === 0) return alert('No Ready items to process.');
 
             const invalidItems = pendingItems.filter(f => !f.targetFormat);
             if (invalidItems.length > 0) {
-                return alert('Please select a Target Format for all queued items before starting.');
+                return alert('Please select a Target Format for all Ready items before starting.');
             }
 
             isBulkRunning = true; isBulkPaused = false;
@@ -4221,7 +4494,7 @@
             document.getElementById('bulkPauseBtn').style.display = 'flex';
             document.getElementById('bulkStopBtn').style.display = 'flex';
 
-            const model = document.getElementById('globalModel').value;
+            const globalModel = document.getElementById('globalModel').value;
             const persona = document.getElementById('globalPersona').value;
             const enableDlp = document.getElementById('dlpCheckbox')?.checked || false;
 
@@ -4230,7 +4503,9 @@
                 while (isBulkPaused) { await new Promise(r => setTimeout(r, 500)); }
 
                 let task = bulkQueue[i];
-                if (task.status !== 'Queued') continue;
+                if (task.status !== 'Ready' && task.status !== 'Queued') continue;
+                
+                const model = task.aiModel || globalModel;
                 
                 const taskTargetFmt = task.targetFormat;
                 const deliveryType = task.delivery || 'local';
@@ -4557,7 +4832,7 @@
         function stopBulkProcess() {
             isBulkRunning = false;
             isBulkPaused = false;
-            bulkQueue.forEach(f => { if (f.status === 'Processing') f.status = 'Queued'; });
+            bulkQueue.forEach(f => { if (f.status === 'Processing') f.status = 'Ready'; });
             saveBulkQueue();
             renderBulkTable();
             updateBulkJobBanner();
