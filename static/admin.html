@@ -72,13 +72,13 @@
 
             <div class="admin-layout">
                 <div class="admin-sidebar">
-                    <div class="admin-tab active" onclick="switchAdminView('users', this)">User Management</div>
+                    <div class="admin-tab active" onclick="switchAdminView('usage', this)">AI Usage & Meter</div>
+                    <div class="admin-tab" onclick="switchAdminView('users', this)">User Management</div>
                     <div class="admin-tab" onclick="switchAdminView('roles', this)">Role Management</div>
                     <div class="admin-tab" onclick="switchAdminView('formats', this)">Input & Target Formats</div>
                     <div class="admin-tab" onclick="switchAdminView('models', this)">AI Models</div>
-                    <div class="admin-tab" onclick="switchAdminView('personas', this)">Personas</div>
                     <div class="admin-tab" onclick="switchAdminView('aiproviders', this)">AI Providers</div>
-                    <div class="admin-tab" onclick="switchAdminView('settings', this)">Global Settings</div>
+                    <div class="admin-tab" onclick="switchAdminView('settings', this)">System Preferences</div>
                     <div class="admin-tab" onclick="switchAdminView('audit', this)">Audit Logs</div>
                 </div>
 
@@ -132,20 +132,33 @@
     </div>
 
     <div class="modal-overlay" id="roleEditorModal">
-        <div class="modal" style="width: 450px;">
+        <div class="modal" style="width: 680px; max-width: 95vw; max-height: 88vh; display: flex; flex-direction: column;">
             <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="roleModalTitle">Add/Edit Role</h3>
             <input type="hidden" id="editRoleId">
-            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
-                <div style="display: flex; flex-direction: column; gap: 4px;">
-                    <label style="font-size: 12px; font-weight: bold;">Role Name</label>
-                    <input type="text" id="roleName" class="text-input" placeholder="Enter role name...">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px; overflow-y: auto; flex: 1; padding-right: 4px;">
+                <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                    <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 200px;">
+                        <label style="font-size: 12px; font-weight: bold;">Role Name</label>
+                        <input type="text" id="roleName" class="text-input" placeholder="Enter role name...">
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 4px; flex: 2; min-width: 240px;">
+                        <label style="font-size: 12px; font-weight: bold;">Description</label>
+                        <input type="text" id="roleDescription" class="text-input" placeholder="Short description of this role...">
+                    </div>
                 </div>
-                <div style="display: flex; flex-direction: column; gap: 4px;">
-                    <label style="font-size: 12px; font-weight: bold;">Features</label>
-                    <div id="roleFeaturesContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <label style="font-size: 12px; font-weight: bold;">Feature &amp; System Administration Permissions</label>
+                        <div style="display: flex; gap: 6px;">
+                            <button type="button" class="btn-secondary btn-sm" style="font-size: 11px; padding: 3px 8px;" onclick="setAllRoleFeaturePermissions('write')">All Read/Write</button>
+                            <button type="button" class="btn-secondary btn-sm" style="font-size: 11px; padding: 3px 8px;" onclick="setAllRoleFeaturePermissions('read')">All Read-Only</button>
+                            <button type="button" class="btn-secondary btn-sm" style="font-size: 11px; padding: 3px 8px;" onclick="setAllRoleFeaturePermissions('none')">Clear All</button>
+                        </div>
+                    </div>
+                    <div id="roleFeaturesContainer" style="display: flex; flex-direction: column; gap: 12px;"></div>
                 </div>
             </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; border-top: 1px solid #e0e2ec; padding-top: 12px;">
                 <button class="btn-secondary" onclick="document.getElementById('roleEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveRole()">Save</button>
             </div>
@@ -190,6 +203,27 @@
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Output Language (Optional)</label>
+                    <select id="formatTargetLanguage" class="dropdown">
+                        <option value="">-- None (no language enforcement) --</option>
+                    </select>
+                    <span style="font-size: 11px; color: var(--outline);">For documents: outputs full document in this language. For code: comments, docstrings &amp; log messages.</span>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Default Output Type</label>
+                    <select id="formatDefaultOutputType" class="dropdown">
+                        <option value="html">html</option>
+                        <option value="pdf">pdf</option>
+                        <option value="txt">txt</option>
+                        <option value="csv">csv</option>
+                        <option value="docx">docx</option>
+                        <option value="xlsx">xlsx</option>
+                    </select>
+                    <span style="font-size: 11px; color: var(--outline);">Default file type produced by Bulk Processor (html, pdf, txt, csv, docx, xlsx).</span>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Output Template (Optional)</label>
                     <div style="display: flex; gap: 8px;">
                         <input type="text" id="formatTemplatePath" class="text-input"
@@ -213,10 +247,6 @@
                 </div>
 
                 <div style="display: flex; gap: 16px; margin-top: 4px;">
-                    <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
-                        <input type="checkbox" id="formatEnabled" checked
-                            style="accent-color: var(--md-sys-color-primary);"> Enabled
-                    </label>
                     <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer;">
                         <input type="checkbox" id="formatEnableDlp"
                             style="accent-color: var(--md-sys-color-primary);"> Enable DLP (Data Loss Prevention)
@@ -267,11 +297,6 @@
                         <option value="">-- None --</option>
                     </select>
                 </div>
-                <label
-                    style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
-                    <input type="checkbox" id="genericEnabled" checked
-                        style="accent-color: var(--md-sys-color-primary);"> Enabled
-                </label>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
                 <button class="btn-secondary"
@@ -322,6 +347,35 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="languageEditorModal" style="display: none;">
+        <div class="modal" style="width: 480px;">
+            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="languageModalTitle">Add/Edit Language</h3>
+            <input type="hidden" id="editLanguageId">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Language Name *</label>
+                    <input type="text" id="languageName" class="text-input" placeholder="e.g. English, French, Japanese">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Language Code (ISO)</label>
+                    <input type="text" id="languageCode" class="text-input" placeholder="e.g. en, fr, ja, es" style="font-family: monospace;">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Description</label>
+                    <input type="text" id="languageDescription" class="text-input" placeholder="e.g. Standard system language">
+                </div>
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
+                    <input type="checkbox" id="languageIsHighToken" style="accent-color: var(--md-sys-color-primary);">
+                    High-Token Script (CJK, Arabic, Cyrillic, Indic, etc.)
+                </label>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button class="btn-secondary" onclick="document.getElementById('languageEditorModal').style.display='none'">Cancel</button>
+                <button class="btn-primary" onclick="saveLanguage()">Save Language</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         let formatsList = [];
         let modelsList = [];
@@ -329,6 +383,8 @@
         let rolesList = [];
         let featuresList = [];
         let aiProvidersList = [];
+        let languagesList = [];
+        let currentSysPrefSubTab = 'languages';
 
         function togglePasswordVisibility(inputId, iconId) {
             const input = document.getElementById(inputId);
@@ -349,6 +405,7 @@
             models: { col: '', dir: '' },
             personas: { col: '', dir: '' },
             aiproviders: { col: '', dir: '' },
+            languages: { col: 'name', dir: 'asc' },
             audit: { col: '', dir: '' }
         };
 
@@ -375,6 +432,7 @@
             else if (context === 'models') renderGenericTable(container, 'model', modelsList);
             else if (context === 'personas') renderGenericTable(container, 'persona', personasList);
             else if (context === 'aiproviders') renderAiProvidersTable(container);
+            else if (context === 'languages') renderLanguagesAdminTable();
             else if (context === 'audit') loadAndRenderAudit(container);
         }
 
@@ -395,7 +453,7 @@
                 if(rolesRes.ok) rolesList = await rolesRes.json();
                 if(featuresRes.ok) featuresList = await featuresRes.json();
                 
-                switchAdminView('users', document.querySelector('.admin-tab.active'));
+                switchAdminView('usage', document.querySelector('.admin-tab.active'));
             } catch(e) {
                 console.error("Failed to initialize admin data.");
             }
@@ -403,29 +461,384 @@
 
         function switchAdminView(view, tabElement) {
             document.querySelectorAll('.admin-tab').forEach(e => e.classList.remove('active'));
-            tabElement.classList.add('active');
+            if (tabElement) tabElement.classList.add('active');
 
             const content = document.getElementById('adminContent');
+            if (view === 'usage') loadAndRenderUsage(content);
             if (view === 'users') loadAndRenderUsers(content);
             if (view === 'roles') renderRoles(content);
             if (view === 'formats') loadAndRenderFormats(content);
             if (view === 'models') loadAndRenderModels(content);
-            if (view === 'personas') loadAndRenderPersonas(content);
             if (view === 'aiproviders') loadAndRenderAiProviders(content);
             if (view === 'settings') loadAndRenderSettings(content);
             if (view === 'audit') loadAndRenderAudit(content);
         }
+
+        async function loadAndRenderUsage(container) {
+            container.innerHTML = `<h3>AI Usage &amp; Meter</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading AI usage statistics...</div>`;
+            try {
+                const res = await fetch('/api/usage/stats');
+                const d = await res.json();
+                if (!res.ok) {
+                    container.innerHTML = `<span class="badge badge-error">Failed to load AI usage statistics: ${escapeHtml(d.error || 'Unknown error')}</span>`;
+                    return;
+                }
+
+                const cur = d.preferred_currency || 'USD';
+                const sym = d.currency_symbol || '$';
+
+                const actTokens = d.active_meter ? (d.active_meter.total_tokens || 0) : 0;
+                const actInTokens = d.active_meter ? (d.active_meter.input_tokens || 0) : 0;
+                const actOutTokens = d.active_meter ? (d.active_meter.output_tokens || 0) : 0;
+                const actCost = d.active_meter ? (d.active_meter.cost_preferred || 0) : 0;
+                const actCostFormatted = actCost < 0.01 && actCost > 0 ? actCost.toFixed(4) : actCost.toFixed(2);
+                const actRequests = d.active_meter ? (d.active_meter.requests || 0) : 0;
+
+                const allTokens = d.all_time_total ? (d.all_time_total.total_tokens || 0) : 0;
+                const allCost = d.all_time_total ? (d.all_time_total.cost_preferred || 0) : 0;
+                const allCostFormatted = allCost < 0.01 && allCost > 0 ? allCost.toFixed(4) : allCost.toFixed(2);
+                const allRequests = d.all_time_total ? (d.all_time_total.requests || 0) : 0;
+
+                const resetText = d.meter_reset_at ? d.meter_reset_at : 'Since account creation';
+                const currencies = d.available_currencies || [];
+
+                let html = `
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+                        <div>
+                            <h3 style="margin: 0; display: flex; align-items: center; gap: 8px;">
+                                <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">speed</span>
+                                AI Usage &amp; Meter Statistics
+                            </h3>
+                            <span style="font-size: 12px; color: var(--outline);">
+                                Showing usage data for <strong>${escapeHtml(d.username)}</strong>. Only records belonging to your account are displayed.
+                            </span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <label style="font-size: 12px; font-weight: bold;">Preferred Currency:</label>
+                                <select class="dropdown" onchange="changeAdminAiUsageCurrency(this.value)" style="padding: 6px 12px; font-size: 12px; min-width: 100px;">
+                                    ${currencies.map(c => `<option value="${c.code}" ${c.code === cur ? 'selected' : ''}>${c.code} (${c.symbol} - ${c.name})</option>`).join('')}
+                                </select>
+                            </div>
+                            <button class="btn-secondary btn-sm" onclick="resetAdminAiUsageMeter()" style="display: flex; align-items: center; gap: 4px; padding: 6px 14px;">
+                                <span class="material-symbols-outlined" style="font-size: 16px;">restart_alt</span> Reset Active Meter
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Explanatory Notice Banner -->
+                    <div style="background: #e8f0fe; border-left: 4px solid var(--md-sys-color-primary); padding: 12px 16px; border-radius: 4px; margin-bottom: 20px; font-size: 12px; color: #1a1c1e; display: flex; align-items: flex-start; gap: 10px;">
+                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary); font-size: 20px; margin-top: 1px;">info</span>
+                        <div style="line-height: 1.5;">
+                            <strong>How the AI Usage Meter Works:</strong><br>
+                            Resetting the statistics will only reset your active token count and cost tally as of the reset moment. 
+                            <strong>It will not delete any historical records from the database.</strong> All transactions remain permanently stored so administrators can calculate total AI costs across all users.
+                        </div>
+                    </div>
+
+                    <!-- Active Meter vs All-Time Preserved Cards -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 24px;">
+                        <div class="settings-card" style="margin-bottom: 0; background: white; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--md-sys-color-primary); letter-spacing: 0.5px;">Active Meter (Since Reset)</span>
+                                <span class="badge badge-queued" style="font-size: 10px;">${actRequests} conversions</span>
+                            </div>
+                            <div style="font-size: 26px; font-weight: 700; color: #1a1c1e;">${actTokens.toLocaleString()} <span style="font-size: 14px; font-weight: 500; color: #74777f;">tokens</span></div>
+                            <div style="font-size: 16px; font-weight: 700; color: #2e7d32;">${sym}${actCostFormatted} ${cur}</div>
+                            <div style="font-size: 11px; color: #74777f; margin-top: 4px; border-top: 1px solid #f0f2f5; padding-top: 6px; display: flex; justify-content: space-between;">
+                                <span>Input: <strong>${actInTokens.toLocaleString()}</strong></span>
+                                <span>Output: <strong>${actOutTokens.toLocaleString()}</strong></span>
+                            </div>
+                            <span style="font-size: 11px; color: var(--outline);">Tracking since: <strong>${resetText}</strong></span>
+                        </div>
+
+                        <div class="settings-card" style="margin-bottom: 0; background: white; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: #74777f; letter-spacing: 0.5px;">All-Time Usage (Database Preserved)</span>
+                                <span class="badge badge-done" style="font-size: 10px;">${allRequests} conversions</span>
+                            </div>
+                            <div style="font-size: 26px; font-weight: 700; color: #1a1c1e;">${allTokens.toLocaleString()} <span style="font-size: 14px; font-weight: 500; color: #74777f;">tokens</span></div>
+                            <div style="font-size: 16px; font-weight: 700; color: #2e7d32;">${sym}${allCostFormatted} ${cur}</div>
+                            <div style="font-size: 11px; color: #74777f; margin-top: 4px; border-top: 1px solid #f0f2f5; padding-top: 6px;">
+                                Total Incurred In Database: <strong>${sym}${allCostFormatted} ${cur}</strong>
+                            </div>
+                            <span style="font-size: 11px; color: var(--outline);">Full historical record count: <strong>${d.history ? d.history.length : 0} logs</strong></span>
+                        </div>
+                    </div>
+
+                    <!-- Breakdown 1: By Conversion Type (Document vs Code) -->
+                    <div class="settings-card" style="margin-bottom: 24px; padding: 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec;">
+                        <h4 style="margin: 0 0 12px 0; display: flex; align-items: center; gap: 6px; color: #1a1c1e;">
+                            <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">category</span>
+                            Usage Breakdown by Conversion Type (Document vs Code)
+                        </h4>
+                        <div style="overflow-x: auto;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Conversion Type</th>
+                                        <th>Conversions</th>
+                                        <th>Total Tokens</th>
+                                        <th>Total Cost (${cur})</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                `;
+
+                const convBreakdown = d.breakdown_by_conversion || [];
+                if (convBreakdown.length === 0) {
+                    html += `<tr><td colspan="4" style="text-align:center; color:#74777f;">No conversions recorded yet.</td></tr>`;
+                } else {
+                    convBreakdown.forEach(cb => {
+                        const costFmt = cb.cost_preferred < 0.01 && cb.cost_preferred > 0 ? cb.cost_preferred.toFixed(4) : cb.cost_preferred.toFixed(2);
+                        const typeBadge = cb.type === 'document' ? 'badge-ready' : 'badge-queued';
+                        html += `
+                            <tr>
+                                <td><span class="badge ${typeBadge}" style="text-transform: capitalize;">${escapeHtml(cb.type)}</span></td>
+                                <td>${cb.requests.toLocaleString()}</td>
+                                <td>${cb.total_tokens.toLocaleString()}</td>
+                                <td style="font-weight: 600; color: #2e7d32;">${sym}${costFmt} ${cur}</td>
+                            </tr>
+                        `;
+                    });
+                }
+
+                html += `
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Breakdown 2: By AI Model -->
+                    <div class="settings-card" style="margin-bottom: 24px; padding: 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec;">
+                        <h4 style="margin: 0 0 12px 0; display: flex; align-items: center; gap: 6px; color: #1a1c1e;">
+                            <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">smart_toy</span>
+                            Usage Breakdown by AI Model
+                        </h4>
+                        <div style="overflow-x: auto;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>AI Model</th>
+                                        <th>Invocations</th>
+                                        <th>Input Tokens</th>
+                                        <th>Output Tokens</th>
+                                        <th>Total Tokens</th>
+                                        <th>Total Cost (${cur})</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                `;
+
+                const modelBreakdown = d.breakdown_by_model || [];
+                if (modelBreakdown.length === 0) {
+                    html += `<tr><td colspan="6" style="text-align:center; color:#74777f;">No model usage recorded yet.</td></tr>`;
+                } else {
+                    modelBreakdown.forEach(mb => {
+                        const costFmt = mb.cost_preferred < 0.01 && mb.cost_preferred > 0 ? mb.cost_preferred.toFixed(4) : mb.cost_preferred.toFixed(2);
+                        html += `
+                            <tr>
+                                <td style="font-weight: 600;">${escapeHtml(mb.model)}</td>
+                                <td>${mb.requests.toLocaleString()}</td>
+                                <td>${mb.input_tokens.toLocaleString()}</td>
+                                <td>${mb.output_tokens.toLocaleString()}</td>
+                                <td style="font-weight: 600;">${mb.total_tokens.toLocaleString()}</td>
+                                <td style="font-weight: 600; color: #2e7d32;">${sym}${costFmt} ${cur}</td>
+                            </tr>
+                        `;
+                    });
+                }
+
+                html += `
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Breakdown 3: Transaction History Log -->
+                    <div class="settings-card" style="margin-bottom: 24px; padding: 16px; background: white; border-radius: 8px; border: 1px solid #e0e2ec;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                            <h4 style="margin: 0; display: flex; align-items: center; gap: 6px; color: #1a1c1e;">
+                                <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">history</span>
+                                Transaction History &amp; Activity Log
+                            </h4>
+                            <input type="text" id="adminUsageSearchInput" placeholder="Filter transactions..." class="text-input" 
+                                   style="width: 200px; padding: 6px 12px; font-size: 12px;" 
+                                   oninput="filterTableRows('adminUsageSearchInput', 'adminUsageHistoryTableBody')" />
+                        </div>
+                        <div style="overflow-x: auto; max-height: 400px; overflow-y: auto;">
+                            <table>
+                                <thead style="position: sticky; top: 0; background: #f4f6fb; z-index: 2;">
+                                    <tr>
+                                        <th>Date / Time</th>
+                                        <th>Module</th>
+                                        <th>Target Format</th>
+                                        <th>Type</th>
+                                        <th>Model</th>
+                                        <th>Input</th>
+                                        <th>Output</th>
+                                        <th>Total Tokens</th>
+                                        <th>Cost (${cur})</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adminUsageHistoryTableBody">
+                `;
+
+                const historyLogs = d.history || [];
+                if (historyLogs.length === 0) {
+                    html += `<tr><td colspan="9" style="text-align:center; color:#74777f;">No conversion transactions logged yet.</td></tr>`;
+                } else {
+                    historyLogs.forEach(h => {
+                        const costFmt = h.cost_preferred < 0.01 && h.cost_preferred > 0 ? h.cost_preferred.toFixed(4) : h.cost_preferred.toFixed(2);
+                        const typeBadge = h.conversion_type === 'document' ? 'badge-ready' : 'badge-queued';
+                        html += `
+                            <tr>
+                                <td style="white-space: nowrap; font-size: 12px;">${escapeHtml(h.timestamp)}</td>
+                                <td><span class="badge" style="background:#eef1f6; color:#444;">${escapeHtml(h.module || 'Studio')}</span></td>
+                                <td style="font-weight: 500;">${escapeHtml(h.target_format || '-')}</td>
+                                <td><span class="badge ${typeBadge}">${escapeHtml(h.conversion_type)}</span></td>
+                                <td style="font-size: 12px;">${escapeHtml(h.model_name)}</td>
+                                <td>${h.input_tokens.toLocaleString()}</td>
+                                <td>${h.output_tokens.toLocaleString()}</td>
+                                <td style="font-weight: 600;">${h.total_tokens.toLocaleString()}</td>
+                                <td style="font-weight: 600; color: #2e7d32;">${sym}${costFmt}</td>
+                            </tr>
+                        `;
+                    });
+                }
+
+                html += `
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+
+                if (d.is_admin && d.admin_data) {
+                    const adm = d.admin_data;
+                    const admCostFmt = adm.all_users_cost_preferred < 0.01 && adm.all_users_cost_preferred > 0 ? adm.all_users_cost_preferred.toFixed(4) : adm.all_users_cost_preferred.toFixed(2);
+                    html += `
+                        <div class="settings-card" style="margin-bottom: 24px; padding: 16px; background: #fffcf4; border: 1px solid #ffe082; border-radius: 8px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                                <h4 style="margin: 0; display: flex; align-items: center; gap: 6px; color: #b78103;">
+                                    <span class="material-symbols-outlined" style="font-size: 20px;">admin_panel_settings</span>
+                                    Administrator System-Wide Overview (All Users)
+                                </h4>
+                                <span class="badge" style="background: #fff3cd; color: #856404; font-size: 11px;">Admin Only</span>
+                            </div>
+                            <p style="font-size: 12px; color: #666; margin: 0 0 14px 0;">
+                                Total AI tokens and costs incurred across all users in the system. User meter resets never delete these database records.
+                            </p>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px;">
+                                <div style="background: white; border: 1px solid #e0e2ec; border-radius: 6px; padding: 12px;">
+                                    <span style="font-size: 11px; color: #74777f; font-weight: 600;">TOTAL SYSTEM TOKENS</span>
+                                    <div style="font-size: 20px; font-weight: 700; color: #1a1c1e;">${adm.all_users_tokens.toLocaleString()}</div>
+                                </div>
+                                <div style="background: white; border: 1px solid #e0e2ec; border-radius: 6px; padding: 12px;">
+                                    <span style="font-size: 11px; color: #74777f; font-weight: 600;">TOTAL SYSTEM COST (${cur})</span>
+                                    <div style="font-size: 20px; font-weight: 700; color: #2e7d32;">${sym}${admCostFmt} ${cur}</div>
+                                </div>
+                                <div style="background: white; border: 1px solid #e0e2ec; border-radius: 6px; padding: 12px;">
+                                    <span style="font-size: 11px; color: #74777f; font-weight: 600;">TOTAL CONVERSIONS</span>
+                                    <div style="font-size: 20px; font-weight: 700; color: #1a1c1e;">${adm.all_users_requests.toLocaleString()}</div>
+                                </div>
+                            </div>
+                            <div style="overflow-x: auto;">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Username</th>
+                                            <th>Total Conversions</th>
+                                            <th>Total Tokens</th>
+                                            <th>Cost (${cur})</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                    `;
+
+                    const usersBreakdown = adm.users_breakdown || [];
+                    if (usersBreakdown.length === 0) {
+                        html += `<tr><td colspan="4" style="text-align:center; color:#74777f;">No user logs recorded.</td></tr>`;
+                    } else {
+                        usersBreakdown.forEach(u => {
+                            const uCostFmt = u.cost_preferred < 0.01 && u.cost_preferred > 0 ? u.cost_preferred.toFixed(4) : u.cost_preferred.toFixed(2);
+                            html += `
+                                <tr>
+                                    <td style="font-weight: 600;">${escapeHtml(u.username)}</td>
+                                    <td>${u.requests.toLocaleString()}</td>
+                                    <td>${u.tokens.toLocaleString()}</td>
+                                    <td style="font-weight: 600; color: #2e7d32;">${sym}${uCostFmt} ${cur}</td>
+                                </tr>
+                            `;
+                        });
+                    }
+
+                    html += `
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                container.innerHTML = html;
+            } catch (e) {
+                container.innerHTML = `<span class="badge badge-error">Failed to load AI usage statistics: ${escapeHtml(e.message)}</span>`;
+            }
+        }
+
+        async function changeAdminAiUsageCurrency(newCurrency) {
+            try {
+                const res = await fetch('/api/usage/currency', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ currency: newCurrency })
+                });
+                const d = await res.json();
+                if (res.ok) {
+                    loadAndRenderUsage(document.getElementById('adminContent'));
+                } else {
+                    alert("Failed to update preferred currency: " + (d.error || 'Unknown error'));
+                }
+            } catch (e) {
+                alert("Network error updating currency: " + e.message);
+            }
+        }
+
+        async function resetAdminAiUsageMeter() {
+            if (!confirm("Reset AI Usage Meter?\n\nThis will reset your active token count and cost tally as of today/now.\n\nAll historical transaction records remain safely preserved in the database for accounting and administrative auditing.")) {
+                return;
+            }
+            try {
+                const res = await fetch('/api/usage/reset_meter', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const d = await res.json();
+                if (res.ok) {
+                    alert(d.message || "Meter reset successfully.");
+                    loadAndRenderUsage(document.getElementById('adminContent'));
+                } else {
+                    alert("Failed to reset meter: " + (d.error || 'Unknown error'));
+                }
+            } catch (e) {
+                alert("Network error resetting meter: " + e.message);
+            }
+        }
+
+        let usersList = [];
 
         async function loadAndRenderUsers(container) {
             container.innerHTML = `<h3>User Management</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading users...</div>`;
             try {
                 const res = await fetch('/api/users');
                 const users = await res.json();
+                usersList = Array.isArray(users) ? users : [];
                 
                 // Apply sorting
                 const sort = activeSorts.users;
                 if (sort.col) {
-                    users.sort((a, b) => {
+                    usersList.sort((a, b) => {
                         let valA = sort.col === 'is_enabled' ? (a.is_enabled !== false) : (a[sort.col] || '');
                         let valB = sort.col === 'is_enabled' ? (b.is_enabled !== false) : (b[sort.col] || '');
                         
@@ -466,10 +879,10 @@
                             <tbody id="usersTableBody">
                 `;
                 
-                users.forEach(u => {
-                    const roleNames = u.roles.map(rid => {
+                usersList.forEach(u => {
+                    const roleNames = (u.roles || []).map(rid => {
                         const r = rolesList.find(x => x.id === rid);
-                        return r ? `<span class="badge badge-queued">${r.name}</span>` : '';
+                        return r ? `<span class="badge badge-queued">${escapeHtml(r.name)}</span>` : '';
                     }).join(' ');
                     
                     html += `
@@ -478,13 +891,13 @@
                             <td>${escapeHtml(u.fullname || '-')}</td>
                             <td>${escapeHtml(u.email || '-')}</td>
                             <td>${u.is_enabled !== false ? '<span style="color:green; font-weight:bold;">Yes</span>' : '<span style="color:red; font-weight:bold;">No</span>'}</td>
-                            <td>${new Date(u.created_at).toLocaleString()}</td>
+                            <td>${u.created_at ? new Date(u.created_at).toLocaleString() : '-'}</td>
                             <td>${u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'}</td>
-                            <td>${new Date(u.password_changed_at).toLocaleString()}</td>
+                            <td>${u.password_changed_at ? new Date(u.password_changed_at).toLocaleString() : '-'}</td>
                             <td>${u.failed_login_attempts || 0}</td>
                             <td>${roleNames}</td>
                             <td style="white-space: nowrap;">
-                                <button class="btn-sm" style="background:#eef1f6;" onclick='openUserModal(${JSON.stringify(u)})'>Edit</button>
+                                <button class="btn-sm" style="background:#eef1f6;" onclick="openUserModal(${u.id})">Edit</button>
                                 <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="resetFailedLogins(${u.id})" ${!u.failed_login_attempts ? 'disabled opacity="0.5" title="No failed logins"' : ''}><span class="material-symbols-outlined" style="font-size:14px; vertical-align:-3px;">lock_open</span> Reset Logins</button>
                                 ${u.username !== 'admin' ? `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteUser(${u.id})">Delete</button>` : ''}
                             </td>
@@ -506,7 +919,6 @@
                 });
                 const data = await res.json();
                 if (data.status === 'success') {
-                    // Re-render users
                     loadAndRenderUsers(document.getElementById('adminContent'));
                 } else {
                     alert(data.error);
@@ -517,7 +929,6 @@
         }
 
         function renderRoles(container) {
-            // Apply sorting (keeping Nexus Studio at top if default sort)
             const sort = activeSorts.roles;
             if (sort.col) {
                 rolesList.sort((a, b) => {
@@ -551,7 +962,8 @@
                     <thead>
                         <tr>
                             <th style="cursor:pointer;" onclick="toggleSort('roles', 'name')">Role Name${renderSortArrow('roles', 'name')}</th>
-                            <th>Features</th>
+                            <th>Description</th>
+                            <th>Feature &amp; System Administration Permissions</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -559,17 +971,26 @@
             `;
             
             rolesList.forEach(r => {
-                const featNames = r.features.map(fid => {
+                const perms = r.feature_permissions || {};
+                const featBadges = (r.features || []).map(fid => {
                     const f = featuresList.find(x => x.id === fid);
-                    return f ? `<span class="badge badge-queued">${f.name}</span>` : '';
+                    if (!f) return '';
+                    const lvl = perms[String(fid)] || perms[fid] || 'write';
+                    const isRead = lvl === 'read';
+                    const badgeStyle = isRead
+                        ? 'background:#fff8e1; color:#e65100; border:1px solid #ffe082;'
+                        : 'background:#e8f0fe; color:#006494; border:1px solid #c2dbff;';
+                    const lvlLabel = isRead ? 'Read-Only' : 'R/W';
+                    return `<span class="badge" style="${badgeStyle} margin: 2px; display: inline-flex; align-items: center; gap: 4px;">${escapeHtml(f.name)} <small style="opacity:0.85; font-weight:700;">(${lvlLabel})</small></span>`;
                 }).join(' ');
                 
                 html += `
                     <tr>
                         <td><b>${escapeHtml(r.name)}</b></td>
-                        <td>${featNames}</td>
+                        <td style="font-size:12px; color:#555;">${escapeHtml(r.description || '-')}</td>
+                        <td>${featBadges || '<span style="color:#999; font-size:12px;">No Access</span>'}</td>
                         <td style="white-space: nowrap;">
-                            <button class="btn-sm" style="background:#eef1f6;" onclick='openRoleModal(${JSON.stringify(r)})'>Edit</button>
+                            <button class="btn-sm" style="background:#eef1f6;" onclick="openRoleModal(${r.id})">Edit</button>
                             ${['Admin','Developer','Analyst','Nexus Studio'].includes(r.name) ? '' : `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteRole(${r.id})">Delete</button>`}
                         </td>
                     </tr>`;
@@ -577,7 +998,13 @@
             container.innerHTML = html + `</tbody></table>`;
         }
 
-        function openUserModal(user = null) {
+        function openUserModal(userOrId = null) {
+            let user = null;
+            if (userOrId && typeof userOrId === 'object') {
+                user = userOrId;
+            } else if (userOrId !== null && userOrId !== undefined && userOrId !== '') {
+                user = usersList.find(u => u.id === Number(userOrId)) || null;
+            }
             document.getElementById('userModalTitle').innerText = user ? "Edit User" : "Add User";
             document.getElementById('editUserId').value = user ? user.id : "";
             document.getElementById('userUsername').value = user ? user.username : "";
@@ -593,7 +1020,7 @@
             
             let rolesHtml = "";
             rolesList.forEach(r => {
-                const isChecked = user && user.roles.includes(r.id) ? "checked" : "";
+                const isChecked = user && Array.isArray(user.roles) && user.roles.includes(r.id) ? "checked" : "";
                 rolesHtml += `<label><input type="checkbox" class="user-role-cb" value="${r.id}" ${isChecked}> ${escapeHtml(r.name)}</label>`;
             });
             document.getElementById('userRolesContainer').innerHTML = rolesHtml;
@@ -650,30 +1077,104 @@
             }
         }
 
-        function openRoleModal(role = null) {
+        function setAllRoleFeaturePermissions(level) {
+            document.querySelectorAll('.role-feat-perm-select').forEach(sel => {
+                sel.value = level;
+            });
+        }
+
+        function openRoleModal(roleOrId = null) {
+            let role = null;
+            if (roleOrId && typeof roleOrId === 'object') {
+                role = roleOrId;
+            } else if (roleOrId !== null && roleOrId !== undefined && roleOrId !== '') {
+                role = rolesList.find(r => r.id === Number(roleOrId)) || null;
+            }
             document.getElementById('roleModalTitle').innerText = role ? "Edit Role" : "Add Role";
             document.getElementById('editRoleId').value = role ? role.id : "";
             document.getElementById('roleName').value = role ? role.name : "";
+            if (document.getElementById('roleDescription')) {
+                document.getElementById('roleDescription').value = role ? (role.description || "") : "";
+            }
             
-            let featsHtml = "";
-            const sortedFeatures = [...featuresList].sort((a, b) => {
-                if (a.name === 'Nexus Studio') return -1;
-                if (b.name === 'Nexus Studio') return 1;
-                return a.name.localeCompare(b.name);
-            });
-            sortedFeatures.forEach(f => {
-                const isChecked = role && role.features.includes(f.id) ? "checked" : "";
-                featsHtml += `<label><input type="checkbox" class="role-feat-cb" value="${f.id}" ${isChecked}> ${escapeHtml(f.name)} - <small style="color:#666;">${escapeHtml(f.description)}</small></label>`;
-            });
-            document.getElementById('roleFeaturesContainer').innerHTML = featsHtml;
+            const perms = (role && role.feature_permissions) ? role.feature_permissions : {};
+            const roleFeats = (role && Array.isArray(role.features)) ? role.features : [];
+
+            const dashboardOrder = ['Nexus Studio', 'Bulk Upload', 'File Explorer', 'Admin Panel', 'AI Usage & Meter'];
+            const adminOrder = ['My Preferences', 'User Management', 'Role Management', 'Artefact Types', 'AI Models', 'AI Providers', 'DLP Patterns', 'Languages', 'Policies & Quotas', 'Audit Logs'];
+
+            const dashFeatures = featuresList.filter(f => f.category === 'dashboard' || dashboardOrder.includes(f.name))
+                .sort((a, b) => {
+                    const ia = dashboardOrder.indexOf(a.name);
+                    const ib = dashboardOrder.indexOf(b.name);
+                    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                });
+            const adminFeatures = featuresList.filter(f => !dashFeatures.includes(f))
+                .sort((a, b) => {
+                    const ia = adminOrder.indexOf(a.name);
+                    const ib = adminOrder.indexOf(b.name);
+                    if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                    return a.name.localeCompare(b.name);
+                });
+
+            const renderGroup = (title, icon, items) => {
+                if (!items.length) return '';
+                let rows = items.map(f => {
+                    let currentLevel = 'none';
+                    if (perms[String(f.id)] || perms[f.id]) {
+                        currentLevel = perms[String(f.id)] || perms[f.id];
+                    } else if (roleFeats.includes(f.id)) {
+                        currentLevel = 'write';
+                    }
+                    return `
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-bottom:1px solid #f0f2f7; gap:12px;">
+                            <div style="display:flex; flex-direction:column; gap:2px; flex:1;">
+                                <span style="font-size:13px; font-weight:600; color:#1a1c1e;">${escapeHtml(f.name)}</span>
+                                <span style="font-size:11px; color:#666;">${escapeHtml(f.description || '')}</span>
+                            </div>
+                            <select class="dropdown role-feat-perm-select" data-feature-id="${f.id}" style="width:155px; padding:5px 8px; font-size:12px; font-weight:500;">
+                                <option value="none" ${currentLevel === 'none' ? 'selected' : ''}>No Access</option>
+                                <option value="read" ${currentLevel === 'read' ? 'selected' : ''}>Read-Only</option>
+                                <option value="write" ${currentLevel === 'write' ? 'selected' : ''}>Read / Write</option>
+                            </select>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div style="border:1px solid #e0e2ec; border-radius:8px; overflow:hidden; background:#fff;">
+                        <div style="background:#f4f6fb; padding:8px 12px; font-size:12px; font-weight:700; color:var(--md-sys-color-primary); display:flex; align-items:center; gap:6px; border-bottom:1px solid #e0e2ec;">
+                            <span class="material-symbols-outlined" style="font-size:16px;">${icon}</span>
+                            ${title}
+                        </div>
+                        <div>${rows}</div>
+                    </div>
+                `;
+            };
+
+            document.getElementById('roleFeaturesContainer').innerHTML =
+                renderGroup('Dashboard Features (Workspace Cards & Modules)', 'dashboard', dashFeatures) +
+                renderGroup('System Administration Options', 'admin_panel_settings', adminFeatures);
             document.getElementById('roleEditorModal').style.display = 'flex';
         }
 
         async function saveRole() {
             const id = document.getElementById('editRoleId').value;
+            const featurePermissions = {};
+            const features = [];
+            document.querySelectorAll('.role-feat-perm-select').forEach(sel => {
+                const fid = parseInt(sel.getAttribute('data-feature-id'));
+                const val = sel.value;
+                if (val === 'read' || val === 'write') {
+                    featurePermissions[fid] = val;
+                    features.push(fid);
+                }
+            });
             const payload = {
                 name: document.getElementById('roleName').value.trim(),
-                features: Array.from(document.querySelectorAll('.role-feat-cb:checked')).map(cb => parseInt(cb.value))
+                description: document.getElementById('roleDescription') ? document.getElementById('roleDescription').value.trim() : '',
+                features: features,
+                feature_permissions: featurePermissions
             };
             if(id) payload.id = parseInt(id);
             
@@ -686,7 +1187,6 @@
                 const data = await res.json();
                 if(res.ok) {
                     document.getElementById('roleEditorModal').style.display = 'none';
-                    // reload roles
                     const rRes = await fetch('/api/roles');
                     rolesList = await rRes.json();
                     renderRoles(document.getElementById('adminContent'));
@@ -721,13 +1221,11 @@
         }
 
         function renderFormatsTable(container) {
-            // Apply sorting
             const sort = activeSorts.formats;
             if (sort.col) {
                 formatsList.sort((a, b) => {
-                    let valA = sort.col === 'enabled' ? (a.enabled !== false) : (a[sort.col] || '');
-                    let valB = sort.col === 'enabled' ? (b.enabled !== false) : (b[sort.col] || '');
-                    
+                    let valA = a[sort.col] || '';
+                    let valB = b[sort.col] || '';
                     if (typeof valA === 'string') {
                         return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
                     } else {
@@ -753,10 +1251,10 @@
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'name')">Name${renderSortArrow('formats', 'name')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'type')">Type${renderSortArrow('formats', 'type')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'usage')">Usage${renderSortArrow('formats', 'usage')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'target_language')">Language${renderSortArrow('formats', 'target_language')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'default_ai_model')">Default AI Model${renderSortArrow('formats', 'default_ai_model')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'guardrails')">Guardrails${renderSortArrow('formats', 'guardrails')}</th>
                                 <th style="cursor:pointer;" onclick="toggleSort('formats', 'description')">Description${renderSortArrow('formats', 'description')}</th>
-                                <th style="cursor:pointer;" onclick="toggleSort('formats', 'enabled')">Enabled${renderSortArrow('formats', 'enabled')}</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
@@ -766,17 +1264,15 @@
                 html += `<tr><td colspan="8" style="text-align:center; color:#74777f;">No formats found.</td></tr>`;
             } else {
                 formatsList.forEach(f => {
-                    const badgeType = f.enabled ? 'badge-done' : 'badge-paused';
-                    const enabledText = f.enabled ? 'Yes' : 'No';
                     html += `
                         <tr>
                             <td><b>${escapeHtml(f.name)}</b></td>
                             <td><span class="badge badge-queued">${escapeHtml(f.type)}</span></td>
                             <td><span class="badge badge-queued">${escapeHtml(f.usage)}</span></td>
+                            <td><span style="font-size:12px; color:var(--md-sys-color-primary); font-weight:600;">${escapeHtml(f.target_language || '-')}</span></td>
                             <td><span class="badge" style="background:#e8f0fe; color:#1a73e8;">${escapeHtml(f.default_ai_model || 'Auto / Default')}</span></td>
                             <td><span style="font-size:12px; color:#555; max-width:180px; display:inline-block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(f.guardrails || '')}">${escapeHtml(f.guardrails || '-')}</span></td>
                             <td><span style="font-size:12px; color:#555;">${escapeHtml(f.description || '-')}</span></td>
-                            <td><span class="badge ${badgeType}">${enabledText}</span></td>
                             <td style="white-space: nowrap;">
                                 <button class="btn-sm" style="background:#eef1f6;" onclick="openFormatModal(${f.id})">Edit</button>
                                 <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteFormat(${f.id})">Delete</button>
@@ -816,26 +1312,46 @@
                 modelSelect.innerHTML = modelHtml;
             }
 
+            const langSelect = document.getElementById('formatTargetLanguage');
+            const existingLang = id ? ((formatsList.find(x => x.id === id) || {}).target_language || '') : '';
+            if (langSelect) {
+                const langs = (languagesList && languagesList.length > 0) 
+                    ? languagesList.map(l => l.name)
+                    : [];
+                if (existingLang && !langs.includes(existingLang)) langs.push(existingLang);
+                langs.sort((a,b) => a.localeCompare(b));
+                langSelect.innerHTML = '<option value="">-- None (no language enforcement) --</option>' +
+                    langs.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('');
+                if (existingLang) langSelect.value = existingLang;
+            }
+
             if (id) {
                 const f = formatsList.find(x => x.id === id);
                 document.getElementById('formatName').value = f.name;
                 document.getElementById('formatUsage').value = f.usage;
                 document.getElementById('formatType').value = f.type;
                 if (modelSelect) modelSelect.value = f.default_ai_model || "";
+                if (langSelect) langSelect.value = f.target_language || "";
+                if (document.getElementById('formatDefaultOutputType')) {
+                    document.getElementById('formatDefaultOutputType').value = f.default_output_type || "html";
+                }
                 document.getElementById('formatTemplatePath').value = f.template_path || "";
                 document.getElementById('formatGuardrails').value = f.guardrails || "";
                 document.getElementById('formatDescription').value = f.description;
-                document.getElementById('formatEnabled').checked = f.enabled;
                 document.getElementById('formatEnableDlp').checked = !!f.enable_dlp;
             } else {
                 document.getElementById('formatName').value = "";
                 document.getElementById('formatUsage').value = "both";
                 document.getElementById('formatType').value = "code";
                 if (modelSelect) modelSelect.value = "";
+                const langInput = document.getElementById('formatTargetLanguage');
+                if (langInput) langInput.value = "";
+                if (document.getElementById('formatDefaultOutputType')) {
+                    document.getElementById('formatDefaultOutputType').value = "html";
+                }
                 document.getElementById('formatTemplatePath').value = "";
                 document.getElementById('formatGuardrails').value = "";
                 document.getElementById('formatDescription').value = "";
-                document.getElementById('formatEnabled').checked = true;
                 document.getElementById('formatEnableDlp').checked = false;
             }
             modal.style.display = 'flex';
@@ -848,10 +1364,11 @@
                 usage: document.getElementById('formatUsage').value,
                 type: document.getElementById('formatType').value,
                 default_ai_model: document.getElementById('formatDefaultAiModel').value,
+                target_language: document.getElementById('formatTargetLanguage') ? document.getElementById('formatTargetLanguage').value.trim() : '',
+                default_output_type: document.getElementById('formatDefaultOutputType') ? document.getElementById('formatDefaultOutputType').value : 'html',
                 template_path: document.getElementById('formatTemplatePath').value.trim(),
                 guardrails: document.getElementById('formatGuardrails').value.trim(),
                 description: document.getElementById('formatDescription').value.trim(),
-                enabled: document.getElementById('formatEnabled').checked,
                 enable_dlp: document.getElementById('formatEnableDlp').checked
             };
             if (id) payload.id = parseInt(id);
@@ -970,26 +1487,13 @@
             }
         }
 
-        async function loadAndRenderPersonas(container) {
-            container.innerHTML = `<h3>Personas</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading personas...</div>`;
-            try {
-                const res = await fetch('/api/personas');
-                personasList = await res.json();
-                renderGenericTable(container, 'persona', personasList);
-            } catch (e) {
-                container.innerHTML = `<h3>Personas</h3><div class="badge badge-error">Failed to load personas.</div>`;
-            }
-        }
-
         function renderGenericTable(container, type, list) {
             const context = type === 'model' ? 'models' : 'personas';
-            // Apply sorting
             const sort = activeSorts[context];
             if (sort.col) {
                 list.sort((a, b) => {
-                    let valA = sort.col === 'enabled' ? (a.enabled !== false) : (a[sort.col] || '');
-                    let valB = sort.col === 'enabled' ? (b.enabled !== false) : (b[sort.col] || '');
-                    
+                    let valA = a[sort.col] || '';
+                    let valB = b[sort.col] || '';
                     if (typeof valA === 'string') {
                         return sort.dir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
                     } else {
@@ -1019,7 +1523,6 @@
                             <th style="cursor:pointer;" onclick="toggleSort('${context}', 'id')">ID${renderSortArrow(context, 'id')}</th>
                             <th style="cursor:pointer;" onclick="toggleSort('${context}', 'name')">Name${renderSortArrow(context, 'name')}</th>
                             ${type === 'model' ? '<th>Provider</th>' : ''}
-                            <th style="cursor:pointer;" onclick="toggleSort('${context}', 'enabled')">Enabled${renderSortArrow(context, 'enabled')}</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -1029,14 +1532,11 @@
                 html += `<tr><td colspan="4" style="text-align:center; color:#74777f;">No ${title.toLowerCase()} found.</td></tr>`;
             } else {
                 list.forEach(item => {
-                    const badgeType = item.enabled ? 'badge-done' : 'badge-paused';
-                    const enabledText = item.enabled ? 'Yes' : 'No';
                     html += `
                         <tr>
                             <td>${item.id}</td>
                             <td><b>${escapeHtml(item.name)}</b></td>
                             ${type === 'model' ? `<td><span class="badge badge-queued">${escapeHtml(item.provider_name || 'None')}</span></td>` : ''}
-                            <td><span class="badge ${badgeType}">${enabledText}</span></td>
                             <td>
                                 <button class="btn-sm" style="background:#eef1f6;" onclick="openGenericModal('${type}', ${item.id})">Edit</button>
                                 <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteGeneric('${type}', ${item.id})">Delete</button>
@@ -1068,13 +1568,11 @@
             if (id) {
                 const item = list.find(x => x.id === id);
                 document.getElementById('genericName').value = item.name;
-                document.getElementById('genericEnabled').checked = item.enabled;
                 if (type === 'model') {
                     document.getElementById('genericProviderId').value = item.provider_id || "";
                 }
             } else {
                 document.getElementById('genericName').value = "";
-                document.getElementById('genericEnabled').checked = true;
                 if (type === 'model') {
                     document.getElementById('genericProviderId').value = "";
                 }
@@ -1086,8 +1584,7 @@
             const id = document.getElementById('editGenericId').value;
             const type = document.getElementById('editGenericType').value;
             const payload = {
-                name: document.getElementById('genericName').value.trim(),
-                enabled: document.getElementById('genericEnabled').checked
+                name: document.getElementById('genericName').value.trim()
             };
             if (type === 'model') {
                 payload.provider_id = document.getElementById('genericProviderId').value;
@@ -1151,12 +1648,210 @@
         }
 
         async function loadAndRenderSettings(container) {
+            container.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+                    <div>
+                        <h3 style="margin: 0;">System Preferences</h3>
+                        <span style="font-size: 12px; color: var(--outline);">Configure system-wide lookups, languages, and security policies.</span>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button id="sysPrefTabLanguages" class="btn-sm" 
+                            style="${currentSysPrefSubTab === 'languages' ? 'background:var(--md-sys-color-primary); color:white;' : 'background:#eef1f6; color:var(--md-sys-color-on-surface); font-weight:500;'}" 
+                            onclick="switchSysPrefTab('languages')">
+                            <span class="material-symbols-outlined" style="font-size:16px; vertical-align:middle; margin-right:4px;">translate</span>Languages
+                        </button>
+                        <button id="sysPrefTabPolicies" class="btn-sm" 
+                            style="${currentSysPrefSubTab === 'policies' ? 'background:var(--md-sys-color-primary); color:white;' : 'background:#eef1f6; color:var(--md-sys-color-on-surface); font-weight:500;'}" 
+                            onclick="switchSysPrefTab('policies')">
+                            <span class="material-symbols-outlined" style="font-size:16px; vertical-align:middle; margin-right:4px;">tune</span>Policies & Security
+                        </button>
+                    </div>
+                </div>
+                <div id="sysPrefSubContent">
+                    <div style="color: #666; font-size: 13px; padding: 12px 0;">Loading preferences...</div>
+                </div>
+            `;
+            if (currentSysPrefSubTab === 'languages') {
+                await loadAndRenderLanguages();
+            } else {
+                await loadAndRenderPolicies();
+            }
+        }
+
+        async function switchSysPrefTab(subTab) {
+            currentSysPrefSubTab = subTab;
+            const container = document.getElementById('adminContent');
+            if (container) loadAndRenderSettings(container);
+        }
+
+        async function loadAndRenderLanguages() {
+            const container = document.getElementById('sysPrefSubContent');
+            if (!container) return;
+            container.innerHTML = `<div style="color: #666; font-size: 13px; padding: 12px 0;">Loading languages...</div>`;
+            try {
+                const res = await fetch('/api/languages');
+                languagesList = await res.json();
+                renderLanguagesAdminTable();
+            } catch (e) {
+                container.innerHTML = `<span class="badge badge-error">Failed to load languages: ${escapeHtml(e.message)}</span>`;
+            }
+        }
+
+        function renderLanguagesAdminTable() {
+            const container = document.getElementById('sysPrefSubContent');
+            if (!container) return;
+            if (currentSysPrefSubTab !== 'languages') return;
+
+            const sort = activeSorts.languages || { col: 'name', dir: 'asc' };
+            if (sort.col) {
+                languagesList.sort((a, b) => {
+                    let vA = (a[sort.col] !== undefined && a[sort.col] !== null) ? a[sort.col] : '';
+                    let vB = (b[sort.col] !== undefined && b[sort.col] !== null) ? b[sort.col] : '';
+                    if (typeof vA === 'boolean') vA = vA ? 1 : 0;
+                    if (typeof vB === 'boolean') vB = vB ? 1 : 0;
+                    if (typeof vA === 'string') {
+                        return sort.dir === 'asc' ? vA.localeCompare(vB) : vB.localeCompare(vA);
+                    }
+                    return sort.dir === 'asc' ? (vA > vB ? 1 : -1) : (vA < vB ? 1 : -1);
+                });
+            }
+
+            let html = `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                    <div>
+                        <span style="font-size: 13px; font-weight: 600; color: var(--md-sys-color-on-surface);">Language Lookups (${languagesList.length})</span>
+                        <div style="font-size: 11px; color: var(--outline);">Look up source for Artefact Types and Nexus Studio generation</div>
+                    </div>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <input type="text" id="searchLanguageInput" placeholder="Search languages..." class="text-input" 
+                               style="width: 220px; padding: 6px 12px; font-size: 13px;" 
+                               oninput="filterTableRows('searchLanguageInput', 'languageTableBody')" />
+                        <button class="btn-sm" style="background:var(--md-sys-color-primary); color:white; display:flex; align-items:center; gap:4px;" onclick="openLanguageModal()">
+                            <span class="material-symbols-outlined" style="font-size:16px;">add</span> Add Language
+                        </button>
+                    </div>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="cursor:pointer;" onclick="toggleSort('languages', 'name')">Language Name${renderSortArrow('languages', 'name')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('languages', 'code')">Code${renderSortArrow('languages', 'code')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('languages', 'is_high_token')">Script / Tokens${renderSortArrow('languages', 'is_high_token')}</th>
+                                <th style="cursor:pointer;" onclick="toggleSort('languages', 'description')">Description${renderSortArrow('languages', 'description')}</th>
+                                <th style="text-align: right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="languageTableBody">
+            `;
+
+            if (languagesList.length === 0) {
+                html += `<tr><td colspan="5" style="text-align:center; color:#74777f; padding: 20px;">No languages found. Click "+ Add Language" to configure.</td></tr>`;
+            } else {
+                languagesList.forEach(l => {
+                    const tokenBadge = l.is_high_token 
+                        ? '<span class="badge" style="background:#fff3e0; color:#e65100; font-weight:500;">High Token Script</span>' 
+                        : '<span class="badge" style="background:#f1f3f4; color:#5f6368;">Standard</span>';
+                    const codeDisplay = l.code ? `<code style="background:#eef1f6; padding:2px 6px; border-radius:4px; font-size:11px;">${escapeHtml(l.code)}</code>` : '<span style="color:#aaa;">-</span>';
+                    html += `
+                        <tr>
+                            <td style="font-weight:600; color:var(--md-sys-color-on-surface);">${escapeHtml(l.name)}</td>
+                            <td>${codeDisplay}</td>
+                            <td>${tokenBadge}</td>
+                            <td style="font-size:12px; color:#555; max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(l.description || '')}">${escapeHtml(l.description || '-')}</td>
+                            <td style="white-space: nowrap; text-align: right;">
+                                <button class="btn-sm" style="background:#eef1f6;" onclick="openLanguageModal(${l.id})">Edit</button>
+                                <button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteLanguage(${l.id}, '${escapeHtml(l.name).replace(/'/g, "\\'")}')">Delete</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            }
+
+            container.innerHTML = html + `</tbody></table></div>`;
+        }
+
+        function openLanguageModal(id = null) {
+            const modal = document.getElementById('languageEditorModal');
+            document.getElementById('languageModalTitle').innerText = id ? "Edit Language" : "Add Language";
+            document.getElementById('editLanguageId').value = id || "";
+
+            if (id) {
+                const l = languagesList.find(x => x.id === id);
+                document.getElementById('languageName').value = l.name || "";
+                document.getElementById('languageCode').value = l.code || "";
+                document.getElementById('languageDescription').value = l.description || "";
+                document.getElementById('languageIsHighToken').checked = !!l.is_high_token;
+            } else {
+                document.getElementById('languageName').value = "";
+                document.getElementById('languageCode').value = "";
+                document.getElementById('languageDescription').value = "";
+                document.getElementById('languageIsHighToken').checked = false;
+            }
+            modal.style.display = 'flex';
+        }
+
+        async function saveLanguage() {
+            const idVal = document.getElementById('editLanguageId').value;
+            const name = document.getElementById('languageName').value.trim();
+            const code = document.getElementById('languageCode').value.trim();
+            const description = document.getElementById('languageDescription').value.trim();
+            const isHighToken = document.getElementById('languageIsHighToken').checked;
+
+            if (!name) {
+                alert("Language name is required.");
+                return;
+            }
+
+            const payload = {
+                name: name,
+                code: code,
+                description: description,
+                is_high_token: isHighToken
+            };
+            if (idVal) payload.id = parseInt(idVal);
+
+            try {
+                const res = await fetch('/api/languages', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    document.getElementById('languageEditorModal').style.display = 'none';
+                    await loadAndRenderLanguages();
+                } else {
+                    alert("Error: " + (data.error || "Failed to save language."));
+                }
+            } catch (e) {
+                alert("Network error: " + e.message);
+            }
+        }
+
+        async function deleteLanguage(id, name) {
+            if (!confirm(`Are you sure you want to delete language '${name}'?`)) return;
+            try {
+                const res = await fetch(`/api/languages?id=${id}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (res.ok) {
+                    await loadAndRenderLanguages();
+                } else {
+                    alert("Error: " + (data.error || "Failed to delete language."));
+                }
+            } catch (e) {
+                alert("Network error: " + e.message);
+            }
+        }
+
+        async function loadAndRenderPolicies() {
+            const container = document.getElementById('sysPrefSubContent');
+            if (!container) return;
             try {
                 const res = await fetch('/api/settings');
                 const data = await res.json();
                 container.innerHTML = `
-                    <h3 style="margin: 0 0 16px 0;">App-Level Global Settings</h3>
-                    <div class="settings-card">
+                    <div class="settings-card" style="max-width: 440px;">
                         <h4 style="margin: 0 0 8px 0;">Security Policies</h4>
                         <div style="display: flex; flex-direction: column; gap: 4px; max-width: 250px;">
                             <label style="font-size: 12px; font-weight: bold;">Password Expiration (Months)</label>
@@ -1171,7 +1866,7 @@
                             <input type="number" id="settingMaxAttempts" class="text-input" value="${data.max_failed_login_attempts || 5}">
                         </div>
                     </div>
-                    <button class="btn-primary" onclick="saveSettings()">Save Settings</button>
+                    <button class="btn-primary" onclick="saveSettings()">Save Policies</button>
                 `;
             } catch(e) {
                 container.innerHTML = "Failed to load settings.";
@@ -1191,17 +1886,17 @@
                     max_failed_login_attempts: attempts
                 })
             });
-            alert("Global Settings Applied.");
+            alert("Security Policies Applied.");
         }
 
         async function loadAndRenderAiProviders(container) {
-            container.innerHTML = \`<h3>AI Providers</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading AI Providers...</div>\`;
+            container.innerHTML = `<h3>AI Providers</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading AI Providers...</div>`;
             try {
                 const res = await fetch('/api/ai_providers');
                 aiProvidersList = await res.json();
                 renderAiProvidersTable(container);
             } catch (e) {
-                container.innerHTML = \`<h3>AI Providers</h3><div class="badge badge-error">Failed to load AI Providers.</div>\`;
+                container.innerHTML = `<h3>AI Providers</h3><div class="badge badge-error">Failed to load AI Providers.</div>`;
             }
         }
 
@@ -1220,7 +1915,7 @@
                 });
             }
 
-            let html = \`
+            let html = `
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
                     <h3 style="margin: 0;">AI Providers</h3>
                     <div style="display: flex; gap: 10px; align-items: center;">
@@ -1233,33 +1928,33 @@
                 <table>
                     <thead>
                         <tr>
-                            <th style="cursor:pointer;" onclick="toggleSort('\${context}', 'name')">Name\${renderSortArrow(context, 'name')}</th>
-                            <th style="cursor:pointer;" onclick="toggleSort('\${context}', 'provider_type')">Type\${renderSortArrow(context, 'provider_type')}</th>
-                            <th style="cursor:pointer;" onclick="toggleSort('\${context}', 'is_active')">Active\${renderSortArrow(context, 'is_active')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${context}', 'name')">Name${renderSortArrow(context, 'name')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${context}', 'provider_type')">Type${renderSortArrow(context, 'provider_type')}</th>
+                            <th style="cursor:pointer;" onclick="toggleSort('${context}', 'is_active')">Active${renderSortArrow(context, 'is_active')}</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody id="aiProvidersTableBody">
-            \`;
+            `;
             if (aiProvidersList.length === 0) {
-                html += \`<tr><td colspan="4" style="text-align:center; color:#74777f;">No AI Providers found.</td></tr>\`;
+                html += `<tr><td colspan="4" style="text-align:center; color:#74777f;">No AI Providers found.</td></tr>`;
             } else {
                 aiProvidersList.forEach(item => {
                     const badgeType = item.is_active ? 'badge-done' : 'badge-paused';
                     const activeText = item.is_active ? 'Active' : 'Inactive';
-                    html += \`
+                    html += `
                         <tr>
-                            <td><b>\${escapeHtml(item.name)}</b></td>
-                            <td><span class="badge badge-queued">\${escapeHtml(item.provider_type)}</span></td>
-                            <td><span class="badge \${badgeType}">\${activeText}</span></td>
+                            <td><b>${escapeHtml(item.name)}</b></td>
+                            <td><span class="badge badge-queued">${escapeHtml(item.provider_type)}</span></td>
+                            <td><span class="badge ${badgeType}">${activeText}</span></td>
                             <td>
-                                <button class="btn-sm" style="background:#eef1f6;" onclick="openAiProviderModal(\${item.id})">Edit</button>
-                                \${!item.is_active ? \\\`<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteAiProvider(\${item.id})">Delete</button>\\\` : ''}
+                                <button class="btn-sm" style="background:#eef1f6;" onclick="openAiProviderModal(${item.id})">Edit</button>
+                                ${!item.is_active ? `<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a;" onclick="deleteAiProvider(${item.id})">Delete</button>` : ''}
                             </td>
-                        </tr>\`;
+                        </tr>`;
                 });
             }
-            container.innerHTML = html + \`</tbody></table>\`;
+            container.innerHTML = html + `</tbody></table>`;
         }
 
         function openAiProviderModal(id = null) {
@@ -1319,7 +2014,7 @@
         async function deleteAiProvider(id) {
             if (confirm('Are you sure you want to delete this AI Provider?')) {
                 try {
-                    const res = await fetch(\`/api/ai_providers?id=\${id}\`, { method: 'DELETE' });
+                    const res = await fetch(`/api/ai_providers?id=${id}`, { method: 'DELETE' });
                     if (res.status === 200) {
                         aiProvidersList = aiProvidersList.filter(x => x.id !== id);
                         renderAiProvidersTable(document.getElementById('adminContent'));

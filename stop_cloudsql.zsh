@@ -1,0 +1,1 @@
+gcloud sql instances patch opusnexus-db --activation-policy=NEVER --project=project-1ed62a57-14ba-42fb-963

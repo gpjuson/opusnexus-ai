@@ -45,14 +45,6 @@
             <div class="action-header" style="flex-wrap: wrap; gap: 12px;">
                 <span style="font-size: 13px; font-weight: bold;">Target Output Format:</span>
                 <select class="dropdown" id="bulkTarget" style="flex: 1; min-width: 160px;"></select>
-
-                <span style="font-size: 13px; font-weight: bold;">Target Output Type:</span>
-                <select class="dropdown" id="bulkOutputType" style="min-width: 140px;">
-                    <option value="html">HTML (.html)</option>
-                    <option value="csv">CSV (.csv)</option>
-                    <option value="pdf">PDF (.pdf)</option>
-                    <option value="txt">Plain Text (.txt)</option>
-                </select>
                 
                 <span style="width: 1px; height: 24px; background: #e0e2ec; margin: 0 4px;"></span>
                 <span style="font-size: 13px; font-weight: bold;">Delivery:</span>
@@ -104,7 +96,23 @@
                 </div>
             </div>
 
-            <div style="display: flex; gap: 12px; margin-top: auto; padding-top: 10px;">
+            <!-- Projected Token and Cost Indicator -->
+            <div id="bulkCostEstimateIndicator" style="margin: 12px 0 6px 0; padding: 10px 14px; background: #f0f4f9; border-radius: 8px; border: 1px solid #d0d7de; font-size: 13px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <span style="display:flex; align-items:center; gap:4px; color: var(--md-sys-color-primary); font-weight: 500;">
+                        <span class="material-symbols-outlined" style="font-size: 18px;">toll</span> Projected Tokens:
+                    </span>
+                    <span id="bulkEstTokensVal" style="font-weight: 700;">~0 tokens</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <span style="display:flex; align-items:center; gap:4px; color: #2e7d32; font-weight: 500;">
+                        <span class="material-symbols-outlined" style="font-size: 18px;">payments</span> Estimated Cost:
+                    </span>
+                    <span id="bulkEstCostVal" style="font-weight: 700; color: #2e7d32;">$0.0000 USD</span>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 12px; margin-top: auto; padding-top: 6px;">
                 <button class="btn-primary" id="bulkStartBtn" onclick="startBulkProcess()"><span class="material-symbols-outlined">layers</span> Start Batch Job</button>
                 <button class="btn-secondary" id="bulkPauseBtn" onclick="isBulkPaused = !isBulkPaused" style="display:none;"><span class="material-symbols-outlined">pause</span> Pause Job</button>
                 <button class="btn-primary" id="bulkStopBtn" onclick="isBulkRunning = false; renderBulkTable();" style="display:none; background-color: #ba1a1a;"><span class="material-symbols-outlined">stop</span> Stop Job</button>
@@ -138,7 +146,7 @@
                 const data = await res.json();
                 appData.formats = data.formats;
                 
-                const targets = appData.formats.filter(f => f.enabled && f.usage !== 'input');
+                const targets = appData.formats.filter(f => f.usage !== 'input');
                 const codeTargets = targets.filter(f => f.type === 'code');
                 const docTargets = targets.filter(f => f.type === 'doc' || f.type === 'both');
                 
@@ -200,6 +208,27 @@
             const hasInProgress = bulkQueue.some(f => f.status === 'Processing' || f.status === 'Queued');
             document.getElementById('btnBulkClear').disabled = !hasCompleted && bulkQueue.length === 0;
             document.getElementById('btnBulkPause').disabled = !hasInProgress;
+            updateBulkEstimatedCost();
+        }
+
+        function updateBulkEstimatedCost() {
+            const tokensEl = document.getElementById('bulkEstTokensVal');
+            const costEl = document.getElementById('bulkEstCostVal');
+            if (!tokensEl || !costEl) return;
+            const queuedTasks = bulkQueue.filter(f => f.status === 'Queued' || f.status === 'Processing');
+            const count = queuedTasks.length;
+            if (count === 0) {
+                tokensEl.innerText = '~0 tokens';
+                costEl.innerText = '$0.0000 USD';
+                return;
+            }
+            // Estimate ~1200 input tokens and ~800 output tokens per bulk item average
+            const estInputTokens = count * 1200;
+            const estOutputTokens = count * 800;
+            const totalTokens = estInputTokens + estOutputTokens;
+            const costUsd = (estInputTokens * 0.075 / 1000000.0) + (estOutputTokens * 0.30 / 1000000.0);
+            tokensEl.innerText = `~${totalTokens.toLocaleString()} tokens (${count} jobs)`;
+            costEl.innerText = `~$${costUsd < 0.01 ? costUsd.toFixed(4) : costUsd.toFixed(3)} USD`;
         }
 
         async function startBulkProcess() {

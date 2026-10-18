@@ -8,6 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script src="js/usage_alert.js"></script>
     <style>
         *, *::before, *::after { box-sizing: border-box; }
 
@@ -274,6 +275,15 @@
             margin-top: 0 !important;
             padding-top: 0 !important;
         }
+        /* Template-driven preview: output rendered in a sandboxed page that mimics the artefact template */
+        .preview-body.templated { padding: 0; overflow: hidden; }
+        .preview-body.templated #previewContent { height: 100%; white-space: normal; }
+        #previewFrame { width: 100%; height: 100%; border: 0; display: block; background: #e9ebef; }
+        .preview-template-badge {
+            font-size: 10.5px; font-weight: 500; color: var(--primary); background: #e8f0fe;
+            padding: 2px 8px; border-radius: 10px; display: none; align-items: center; gap: 4px; max-width: 260px;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
         .preview-placeholder {
             height: 100%; display: flex; flex-direction: column;
             align-items: center; justify-content: center; color: var(--outline);
@@ -284,8 +294,25 @@
 
         .chat-pane {
             height: 280px; flex-shrink: 0; display: flex; flex-direction: column;
+            transition: height 0.2s ease;
         }
         .chat-pane .pane-card { flex: 1; }
+        .chat-pane .pane-card-header {
+            cursor: pointer; user-select: none; transition: background 0.15s;
+        }
+        .chat-pane .pane-card-header:hover { background: #e8ecf5; }
+        .chat-pane-body {
+            flex: 1; min-height: 0; display: flex; flex-direction: column;
+        }
+        .chat-pane.collapsed {
+            height: auto !important; min-height: 0 !important;
+        }
+        .chat-pane.collapsed .pane-card-header {
+            border-bottom: none;
+        }
+        .chat-pane.collapsed .chat-pane-body {
+            display: none !important;
+        }
         .chat-thread {
             flex: 1; overflow-y: auto; padding: 12px 16px;
             display: flex; flex-direction: column; gap: 10px;
@@ -428,6 +455,7 @@
         <a href="user_guide.html#nexus-studio" target="_blank" class="btn-icon" title="View User Guide" style="text-decoration:none;">
             <span class="material-symbols-outlined">help</span>
         </a>
+        <span id="usageLimitAlert" style="display:none;"></span>
         <div class="user-chip">
             <span class="material-symbols-outlined">person</span>
             <span id="userFullnameText">Loading...</span>
@@ -450,16 +478,21 @@
         <div class="left-panel-body" id="leftPanelBody" style="padding-bottom: 0;">
 
             <div style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 16px;">
-            <!-- AI Model -->
-            <div class="config-group">
-                <label>AI Model</label>
-                <select class="dropdown" id="modelSelect" aria-label="Select AI Model"></select>
+            <!-- Advisor Mode -->
+            <div style="display: flex !important; flex-direction: row !important; align-items: center !important; gap: 8px; margin: 2px 0 6px 0; user-select: none; width: 100%; white-space: nowrap;">
+                <input type="checkbox" id="advisorModeCheckbox" style="accent-color: var(--primary); width: 16px; height: 16px; cursor: pointer; margin: 0; flex-shrink: 0;">
+                <label for="advisorModeCheckbox" style="font-size: 13px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--on-surface); white-space: nowrap; line-height: 1;">
+                    <span class="material-symbols-outlined" style="font-size: 18px; color: var(--primary); vertical-align: middle;">explore</span> Advisor Mode
+                </label>
             </div>
 
             <!-- Target Output Format -->
             <div class="config-group">
-                <label>Target Output Format</label>
-                <select class="dropdown" id="targetDocSelect" aria-label="Select Target Format"></select>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                    <label style="margin: 0;">Target Output Format</label>
+                    <span id="targetDocLangHint" style="font-size: 11px; color: var(--primary); font-style: italic;"></span>
+                </div>
+                <select class="dropdown" id="targetDocSelect" aria-label="Select Target Format" onchange="onTargetDocChange()"></select>
             </div>
 
             <!-- References & Sources -->
@@ -483,14 +516,33 @@
                 <div class="file-chips" id="fileChips"></div>
             </div>
 
-            <div class="config-group" style="margin-top: 12px; display: flex; align-items: center; gap: 8px;">
-                <input type="checkbox" id="advisorModeCheckbox" style="accent-color: var(--primary); width: 16px; height: 16px; cursor: pointer;">
-                <label for="advisorModeCheckbox" style="font-size: 13px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                    <span class="material-symbols-outlined" style="font-size: 18px; color: var(--primary);">explore</span> Advisor Mode
-                </label>
+            <!-- Projected Token and Cost Indicator -->
+            <div id="costEstimateIndicator" style="margin: 10px 0 0 0; padding: 10px 12px; background: #f0f4f9; border-radius: 8px; border: 1px solid #d0d7de; font-size: 12px; display: flex; flex-direction: column; gap: 5px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="display:flex; align-items:center; gap:4px; color: var(--primary); font-weight: 500;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">toll</span> Projected Tokens:
+                    </span>
+                    <span id="estTokensVal" style="font-weight: 700;">~0 tokens</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="display:flex; align-items:center; gap:4px; color: #2e7d32; font-weight: 500;">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">payments</span> Estimated Cost:
+                    </span>
+                    <span id="estCostVal" style="font-weight: 700; color: #2e7d32;">$0.0000 USD</span>
+                </div>
+                <div id="estBreakdown" style="font-size: 10.5px; color: var(--outline); line-height: 1.4;"></div>
+                <div id="actualUsageRow" style="display: none; border-top: 1px dashed #c4c6cf; padding-top: 6px; margin-top: 2px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="display:flex; align-items:center; gap:4px; color: #6a1b9a; font-weight: 600;">
+                            <span class="material-symbols-outlined" style="font-size: 16px;">fact_check</span> Actual (last run):
+                        </span>
+                        <span id="actualUsageVal" style="font-weight: 700; color: #6a1b9a;"></span>
+                    </div>
+                    <div id="actualUsageDetail" style="font-size: 10.5px; color: var(--outline); margin-top: 2px;"></div>
+                </div>
             </div>
 
-            <div class="generate-bar" style="border-top: none; padding: 12px 0 0 0; background: transparent;">
+            <div class="generate-bar" style="border-top: none; padding: 10px 0 0 0; background: transparent;">
                 <button class="btn-primary" id="generateBtn" onclick="generateDocument()" style="width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px;">
                     <span class="material-symbols-outlined">auto_awesome</span>
                     Generate / Convert
@@ -536,7 +588,9 @@
             <div class="preview-pane">
                 <div class="pane-card" style="flex:1;">
                     <div class="pane-card-header">
-                        <span>Output Preview</span>
+                        <span style="display:flex; align-items:center; gap:8px; min-width:0;">Output Preview
+                            <span class="preview-template-badge" id="previewTemplateBadge" title=""></span>
+                        </span>
                         <div style="display:flex; gap:4px; align-items:center;">
                             <button class="btn-icon" id="copyBtn" onclick="copyPreviewToClipboard()" title="Copy to Clipboard">
                                 <span class="material-symbols-outlined">content_copy</span>
@@ -560,27 +614,37 @@
             <!-- Chat Pane (bottom) -->
             <div class="chat-pane" id="chatPane">
                 <div class="pane-card">
-                    <div class="pane-card-header">
-                        <span>Refine with AI</span>
-                        <span style="font-size:11px; color:var(--outline); font-weight:400;">Suggest changes, adjust format, or ask questions</span>
-                    </div>
-                    <!-- Active Chat History Banner -->
-                    <div id="activeChatBanner" style="display: none; align-items: center; justify-content: space-between; background: #e8f0fe; padding: 6px 16px; border-bottom: 1px solid #d0e1fd; font-size: 11px; font-weight: 500; color: #1a73e8;">
-                        <span>Active Chat: <strong id="activeChatName">None</strong></span>
-                        <span class="material-symbols-outlined" style="cursor: pointer; font-size: 16px;" onclick="unloadActiveChat()" title="Unload Context">close</span>
-                    </div>
-                    <div class="chat-thread" id="chatThread">
-                        <div class="chat-empty" id="chatEmpty">
-                            Generate or convert output first, then chat here to refine it.
+                    <div class="pane-card-header" onclick="toggleChatPane()" title="Click to collapse / expand">
+                        <span style="display:flex; align-items:center; gap:6px;">
+                            <span class="material-symbols-outlined" style="font-size:18px; color:var(--primary);">chat</span>
+                            Refine with AI
+                        </span>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span style="font-size:11px; color:var(--outline); font-weight:400;">Suggest changes, adjust format, or ask questions</span>
+                            <button class="btn-icon" type="button" onclick="event.stopPropagation(); toggleChatPane()" title="Collapse / Expand Refine with AI" style="padding:2px;">
+                                <span class="material-symbols-outlined" id="chatPaneToggleIcon" style="font-size:20px;">expand_more</span>
+                            </button>
                         </div>
                     </div>
-                    <div class="chat-input-bar">
-                        <textarea class="chat-textarea" id="chatInput"
-                            placeholder="Generate output first to enable chat refinement..."
-                            rows="1" oninput="autoResize(this)" onkeydown="handleChatKey(event)"></textarea>
-                        <button class="btn-primary" id="sendBtn" onclick="sendChatMessage()" disabled style="padding: 8px 14px; border-radius: 8px;">
-                            <span class="material-symbols-outlined" style="font-size: 18px;">send</span>
-                        </button>
+                    <div class="chat-pane-body" id="chatPaneBody">
+                        <!-- Active Chat History Banner -->
+                        <div id="activeChatBanner" style="display: none; align-items: center; justify-content: space-between; background: #e8f0fe; padding: 6px 16px; border-bottom: 1px solid #d0e1fd; font-size: 11px; font-weight: 500; color: #1a73e8;">
+                            <span>Active Chat: <strong id="activeChatName">None</strong></span>
+                            <span class="material-symbols-outlined" style="cursor: pointer; font-size: 16px;" onclick="unloadActiveChat()" title="Unload Context">close</span>
+                        </div>
+                        <div class="chat-thread" id="chatThread">
+                            <div class="chat-empty" id="chatEmpty">
+                                Generate or convert output first, then chat here to refine it.
+                            </div>
+                        </div>
+                        <div class="chat-input-bar">
+                            <textarea class="chat-textarea" id="chatInput"
+                                placeholder="Generate output first to enable chat refinement..."
+                                rows="1" oninput="autoResize(this)" onkeydown="handleChatKey(event)"></textarea>
+                            <button class="btn-primary" id="sendBtn" onclick="sendChatMessage()" disabled style="padding: 8px 14px; border-radius: 8px;">
+                                <span class="material-symbols-outlined" style="font-size: 18px;">send</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -601,9 +665,15 @@
         </div>
         <div class="modal-body">
             <p style="font-size:13px; color:var(--outline); margin:0;">Select format to download:</p>
-            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px;">
+                <button class="btn-secondary" onclick="downloadAs('docx')" style="justify-content:center; padding:12px;" title="Word document built on the Artefact Type's Output Template">
+                    <span class="material-symbols-outlined">article</span> Word (.docx)
+                </button>
                 <button class="btn-secondary" onclick="downloadAs('pdf')" style="justify-content:center; padding:12px;">
                     <span class="material-symbols-outlined">picture_as_pdf</span> PDF (.pdf)
+                </button>
+                <button class="btn-secondary" onclick="downloadAs('md')" style="justify-content:center; padding:12px;">
+                    <span class="material-symbols-outlined">description</span> Markdown (.md)
                 </button>
                 <button class="btn-secondary" onclick="downloadAs('txt')" style="justify-content:center; padding:12px;">
                     <span class="material-symbols-outlined">article</span> Plain Text (.txt)
@@ -634,9 +704,15 @@
         <div class="modal-body" style="display:flex; flex-direction:column; gap:16px;">
             <div>
                 <label style="font-size:12px; font-weight:bold; color:var(--on-surface); display:block; margin-bottom:8px;">Select Format to Save:</label>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:10px;">
                     <button class="btn-secondary save-fmt-btn active" id="saveFmtPdf" onclick="selectSaveServerFormat('pdf')" style="justify-content:center; padding:10px; border-color:var(--primary);">
                         <span class="material-symbols-outlined">picture_as_pdf</span> PDF (.pdf)
+                    </button>
+                    <button class="btn-secondary save-fmt-btn" id="saveFmtDocx" onclick="selectSaveServerFormat('docx')" style="justify-content:center; padding:10px;" title="Word document built on the Artefact Type's Output Template">
+                        <span class="material-symbols-outlined">article</span> Word (.docx)
+                    </button>
+                    <button class="btn-secondary save-fmt-btn" id="saveFmtMd" onclick="selectSaveServerFormat('md')" style="justify-content:center; padding:10px;">
+                        <span class="material-symbols-outlined">description</span> Markdown (.md)
                     </button>
                     <button class="btn-secondary save-fmt-btn" id="saveFmtHtml" onclick="selectSaveServerFormat('html')" style="justify-content:center; padding:10px;">
                         <span class="material-symbols-outlined">html</span> HTML (.html)
@@ -653,11 +729,14 @@
                 <label style="font-size:12px; font-weight:bold; color:var(--on-surface); display:block; margin-bottom:6px;">Target Server File Path:</label>
                 <div style="display:flex; gap:8px; align-items:center;">
                     <input type="text" id="saveServerFilePath" class="text-input" placeholder="e.g. exports/my_document.pdf" style="flex:1;">
-                    <button class="btn-secondary" onclick="browseServerFolderForSaveModal()" style="padding:6px 12px; font-size:12px; display:flex; align-items:center; gap:4px; flex-shrink:0;">
+                    <button class="btn-secondary" onclick="browseServerFolderForSaveModal()" style="padding:6px 12px; font-size:12px; display:flex; align-items:center; gap:4px; flex-shrink:0;" title="Browse existing server folders">
                         <span class="material-symbols-outlined" style="font-size:16px;">folder_open</span> Browse Folder
                     </button>
+                    <button class="btn-secondary" onclick="createNewFolderFromSaveModal()" style="padding:6px 12px; font-size:12px; display:flex; align-items:center; gap:4px; flex-shrink:0;" title="Create a new folder on the server">
+                        <span class="material-symbols-outlined" style="font-size:16px;">create_new_folder</span> New Folder
+                    </button>
                 </div>
-                <span style="font-size:11px; color:var(--outline); margin-top:4px; display:block;">File path relative to your user server workspace directory.</span>
+                <span style="font-size:11px; color:var(--outline); margin-top:4px; display:block;">File path relative to your user server workspace directory. You can also type a new folder path directly.</span>
             </div>
         </div>
         <div class="modal-footer">
@@ -707,7 +786,7 @@
         <div class="modal-header" style="flex-shrink: 0;">
             <span style="display:flex; align-items:center; gap:8px;">
                 <span class="material-symbols-outlined" style="color:var(--primary);">folder_open</span>
-                Select Server Reference (Folder or File)
+                <span id="serverBrowserModalTitle">Select Server Reference (Folder or File)</span>
             </span>
             <button class="btn-icon" onclick="closeModal('serverBrowserModal')">
                 <span class="material-symbols-outlined">close</span>
@@ -723,6 +802,9 @@
                 <div style="font-size: 13px; font-weight: 500; color: var(--on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: white; padding: 4px 10px; border-radius: 6px; border: 1px solid #c4c6cf; flex: 1;" id="serverBrowserBreadcrumb">
                     /
                 </div>
+                <button class="btn-secondary" onclick="createServerBrowserFolder()" style="padding: 4px 10px; font-size: 12px; display: flex; align-items: center; gap: 4px; flex-shrink: 0;" id="serverBrowserNewFolderBtn" title="Create a new folder in the current folder">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">create_new_folder</span> New Folder
+                </button>
             </div>
             <input type="text" id="serverBrowserSearch" class="text-input" placeholder="Search items..." oninput="filterServerBrowserItems()" style="width: 180px; padding: 5px 10px; font-size: 12px; flex-shrink: 0;">
         </div>
@@ -775,6 +857,7 @@ let currentUsername = 'default_user';
 let sourcesData = []; // Array of source objects { id, name, type, content }
 let currentPreviewText = '';
 let currentRecommendedFilename = '';
+let currentRecommendedFixedExt = ''; // literal extension mandated by the Artefact Type's Default Output Filename
 let isGenerating = false;
 let abortController = null;
 let chatHistory = []; // Local memory of current document refine chat
@@ -819,12 +902,36 @@ function toggleLeftPanel() {
     }
 }
 
+function toggleChatPane(forceCollapse) {
+    const chatPane = document.getElementById('chatPane');
+    const icon = document.getElementById('chatPaneToggleIcon');
+    if (!chatPane) return;
+    const shouldCollapse = typeof forceCollapse === 'boolean' ? forceCollapse : !chatPane.classList.contains('collapsed');
+    chatPane.classList.toggle('collapsed', shouldCollapse);
+    if (icon) {
+        icon.innerText = shouldCollapse ? 'expand_less' : 'expand_more';
+    }
+    try {
+        localStorage.setItem('nexusChatCollapsed', shouldCollapse ? '1' : '0');
+    } catch (e) {}
+}
+
 // ── INIT ──
 window.addEventListener('DOMContentLoaded', async () => {
+    try {
+        if (localStorage.getItem('nexusChatCollapsed') === '1') {
+            toggleChatPane(true);
+        }
+    } catch (e) {}
     await checkAuth();
+    if (window.OpusUsageAlert) {
+        OpusUsageAlert.init('usageLimitAlert', { onClick: () => { window.location.href = 'index.html#usage'; } });
+    }
     await loadConfig();
     await initSavedChats();
 });
+
+let userPreferredCurrency = 'USD';
 
 async function checkAuth() {
     try {
@@ -840,7 +947,32 @@ async function checkAuth() {
         }
         currentUser = data;
         currentUsername = data.username;
+        userPreferredCurrency = data.preferred_currency || 'USD';
         document.getElementById('userFullnameText').innerText = data.fullname || data.username;
+        const isAdmin = Array.isArray(data.roles) && data.roles.includes('Admin');
+        const perms = data.feature_permissions || {};
+        const studioAccess = isAdmin ? 'write' : (perms['Nexus Studio'] || ((Array.isArray(data.features) && data.features.includes('Nexus Studio')) ? 'write' : 'none'));
+        if (studioAccess === 'none') {
+            window.location.href = 'index.html';
+            return;
+        }
+        if (studioAccess === 'read') {
+            const genBtn = document.getElementById('generateBtn');
+            if (genBtn) {
+                genBtn.disabled = true;
+                genBtn.innerHTML = '<span class="material-symbols-outlined">visibility</span> Read-Only Access';
+            }
+            const sendBtn = document.getElementById('sendBtn');
+            if (sendBtn) sendBtn.disabled = true;
+            const chatInput = document.getElementById('chatInput');
+            if (chatInput) {
+                chatInput.disabled = true;
+                chatInput.placeholder = 'Read-Only mode — conversion and refinement disabled.';
+            }
+            const saveServerBtn = document.getElementById('saveServerBtn');
+            if (saveServerBtn) saveServerBtn.style.display = 'none';
+        }
+        updateEstimatedTokensAndCost();
     } catch (e) {
         window.location.href = 'login.html';
     }
@@ -851,28 +983,69 @@ async function loadConfig() {
         const res = await fetch('/api/config');
         appConfig = await res.json();
         populateModels();
+        populateLanguages();
         populateTargetDocs();
+        updateEstimatedTokensAndCost();
     } catch (e) {
         console.error('Failed to load config:', e);
     }
 }
 
-function isEnabled(item) {
-    return item.is_active === undefined ? (item.enabled !== false) : item.is_active;
+function modelOptionLabel(m) {
+    return m.label || `${m.name} (${m.thinking_level || 'Medium'})`;
 }
 
 function populateModels() {
-    const sel = document.getElementById('modelSelect');
-    const models = appConfig.models.filter(isEnabled);
-    sel.innerHTML = '<option value="Auto">Auto (Default from Format)</option>' +
-        models.map(m => `<option value="${escHtml(m.name)}">${escHtml(m.name)}</option>`).join('');
-    sel.value = "Auto";
+    // Model dropdown removed; resolved from Artefact Types or User Preferences
+}
+
+function getSelectedModel() {
+    const val = document.getElementById('targetDocSelect') ? document.getElementById('targetDocSelect').value : '';
+    const fmt = appConfig.formats ? appConfig.formats.find(f => f.name === val) : null;
+    let modelName = '';
+    if (fmt && fmt.default_ai_model && fmt.default_ai_model.trim()) {
+        modelName = fmt.default_ai_model.trim();
+    } else if (currentUser && currentUser.default_model && currentUser.default_model.trim()) {
+        modelName = currentUser.default_model.trim();
+    }
+    if (!modelName) modelName = 'Auto';
+    const m = (appConfig.models || []).find(x => x.name === modelName);
+    return { model: m ? m.name : modelName, model_id: m ? m.id : null };
+}
+
+function getSelectedArtefactLanguage() {
+    const val = document.getElementById('targetDocSelect') ? document.getElementById('targetDocSelect').value : '';
+    const fmt = appConfig.formats ? appConfig.formats.find(f => f.name === val) : null;
+    return (fmt && fmt.target_language) ? fmt.target_language.trim() : '';
+}
+
+function populateLanguages() {
+    // Looked up from Artefact Types configured in System Preferences / System Administration
+}
+
+function onTargetDocChange() {
+    const val = document.getElementById('targetDocSelect') ? document.getElementById('targetDocSelect').value : '';
+    const fmt = appConfig.formats ? appConfig.formats.find(f => f.name === val) : null;
+    const hint = document.getElementById('targetDocLangHint');
+    const mInfo = getSelectedModel();
+    const parts = [];
+    if (mInfo && mInfo.model && mInfo.model !== 'Auto') {
+        parts.push(mInfo.model);
+    }
+    if (fmt && fmt.target_language) {
+        parts.push(fmt.target_language);
+    }
+    if (hint) {
+        hint.innerText = parts.length > 0 ? `(${parts.join(' · ')})` : '';
+    }
+    loadPreviewStyle(val);
+    updateEstimatedTokensAndCost();
 }
 
 function populateTargetDocs() {
     const sel = document.getElementById('targetDocSelect');
     const targets = appConfig.formats.filter(f =>
-        isEnabled(f) && (f.usage === 'target' || f.usage === 'both')
+        (f.usage === 'target' || f.usage === 'both')
     );
     const codeTargets = targets.filter(f => f.type === 'code');
     const docTargets = targets.filter(f => f.type === 'doc' || f.type === 'both');
@@ -889,6 +1062,116 @@ function populateTargetDocs() {
             '</optgroup>';
     }
     sel.innerHTML = html;
+    onTargetDocChange();
+}
+
+const CURRENCY_SYMBOLS = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', SGD: 'S$', PHP: '₱', AUD: 'A$', CAD: 'C$', INR: '₹', CNY: '¥', CHF: 'CHF' };
+
+function fmtMoney(amount, symbol, cur) {
+    const v = Number(amount || 0);
+    return `${symbol}${v < 0.01 ? v.toFixed(4) : v.toFixed(3)} ${cur}`;
+}
+
+let estimateTimer = null;
+let estimateSeq = 0;
+
+// Projection is computed server-side from the artefact type (category, template size,
+// output language), the model's pricing and its thinking level. Debounced.
+function updateEstimatedTokensAndCost() {
+    clearTimeout(estimateTimer);
+    estimateTimer = setTimeout(fetchEstimate, 350);
+}
+
+async function fetchEstimate() {
+    const tokensEl = document.getElementById('estTokensVal');
+    const costEl = document.getElementById('estCostVal');
+    const breakdownEl = document.getElementById('estBreakdown');
+    if (!tokensEl || !costEl) return;
+
+    const targetDoc = document.getElementById('targetDocSelect') ? document.getElementById('targetDocSelect').value : '';
+    const sourceChars = sourcesData.reduce((n, s) => n + (s.content ? s.content.length : 0), 0);
+    const sel = getSelectedModel();
+    const seq = ++estimateSeq;
+    try {
+        const res = await fetch('/api/usage/estimate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: targetDoc || 'Review only',
+                model: sel.model, model_id: sel.model_id,
+                source_chars: sourceChars,
+                language: getSelectedArtefactLanguage()
+            })
+        });
+        if (!res.ok || seq !== estimateSeq) return;
+        const e = await res.json();
+        const sym = e.currency_symbol || CURRENCY_SYMBOLS[e.currency] || '$';
+        tokensEl.innerText = `~${(e.total_tokens || 0).toLocaleString()} tokens`;
+        costEl.innerText = `~${fmtMoney(e.cost_preferred, sym, e.currency)}`;
+        if (breakdownEl) {
+            breakdownEl.innerHTML =
+                `<div><strong>${escHtml(e.category_label || '')}</strong> · ${escHtml(e.model || '')} (${escHtml(e.thinking_level || '')} thinking)</div>` +
+                `<div>Input ~${(e.input_tokens || 0).toLocaleString()}${e.template_tokens ? ` (incl. template ~${e.template_tokens.toLocaleString()})` : ''} · ` +
+                `Output ~${(e.output_tokens || 0).toLocaleString()} · Thinking ~${(e.thinking_tokens || 0).toLocaleString()}</div>` +
+                `<div>Likely range: ${(e.total_tokens_low || 0).toLocaleString()} – ${(e.total_tokens_high || 0).toLocaleString()} tokens ` +
+                `(${fmtMoney(e.cost_preferred_low, sym, e.currency)} – ${fmtMoney(e.cost_preferred_high, sym, e.currency)}). ` +
+                `General estimate; actual usage is recorded after generation.</div>`;
+        }
+    } catch (err) {
+        console.error('Estimate failed', err);
+    }
+}
+
+function showActualUsage(usage) {
+    if (!usage) return;
+    const row = document.getElementById('actualUsageRow');
+    const val = document.getElementById('actualUsageVal');
+    const detail = document.getElementById('actualUsageDetail');
+    if (!row || !val) return;
+    const cur = usage.currency || userPreferredCurrency || 'USD';
+    const sym = usage.currency_symbol || CURRENCY_SYMBOLS[cur] || '$';
+    val.innerText = `${(usage.total_tokens || 0).toLocaleString()} tokens · ${fmtMoney(usage.cost_preferred, sym, cur)}`;
+    let diff = '';
+    if (usage.projected_tokens) {
+        const pct = Math.round(((usage.total_tokens - usage.projected_tokens) / usage.projected_tokens) * 100);
+        diff = ` · ${pct >= 0 ? '+' : ''}${pct}% vs projected ${usage.projected_tokens.toLocaleString()}`;
+    }
+    detail.innerText = `Input ${(usage.input_tokens || 0).toLocaleString()} · Output ${(usage.output_tokens || 0).toLocaleString()}` +
+        ` · ${usage.model || ''} (${usage.thinking_level || ''}${usage.thinking_applied === false ? ', thinking not supported by model' : ''})${diff}`;
+    row.style.display = 'block';
+    if (window.OpusUsageAlert) OpusUsageAlert.refresh();
+}
+
+// ── TEMPLATE-DRIVEN PREVIEW ──
+let previewStyle = { kind: 'none', is_document: false, css: '', header_html: '', footer_html: '', template_name: '' };
+let previewStyleFor = null;
+
+async function loadPreviewStyle(formatName) {
+    const badge = document.getElementById('previewTemplateBadge');
+    previewStyleFor = formatName;
+    if (!formatName) {
+        previewStyle = { kind: 'none', is_document: false, css: '', header_html: '', footer_html: '', template_name: '' };
+        if (badge) badge.style.display = 'none';
+        if (currentPreviewText) showPreview(currentPreviewText);
+        return;
+    }
+    try {
+        const res = await fetch('/api/templates/preview_style?format=' + encodeURIComponent(formatName));
+        if (!res.ok || previewStyleFor !== formatName) return;
+        previewStyle = await res.json();
+        if (badge) {
+            if (previewStyle.template_name) {
+                badge.style.display = 'inline-flex';
+                badge.innerHTML = `<span class="material-symbols-outlined" style="font-size:13px;">style</span>${escHtml(previewStyle.template_name)}`;
+                badge.title = `Preview follows the "${formatName}" template layout: ${previewStyle.template_name}`;
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+        if (currentPreviewText) showPreview(currentPreviewText);
+    } catch (e) {
+        console.error('Failed to load template preview style', e);
+    }
 }
 
 // ── AUTH ──
@@ -951,6 +1234,7 @@ function removeSource(id) {
     sourcesData = sourcesData.filter(s => s.id !== id);
     const el = document.getElementById(id);
     if (el) el.remove();
+    updateEstimatedTokensAndCost();
 }
 
 function addFileSource(file) {
@@ -958,6 +1242,7 @@ function addFileSource(file) {
         const id = 'src_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
         sourcesData.push({ id, name: file.name, type: 'local', content });
         renderFileChip(id, file.name, getFileExt(file.name), 'local');
+        updateEstimatedTokensAndCost();
     });
 }
 
@@ -993,60 +1278,86 @@ let serverBrowserTreeData = null;
 let serverBrowserCurrentItems = [];
 
 async function openServerBrowser() {
+    serverBrowserFolderOnlyMode = false;
+    serverBrowserFolderCallback = null;
+    const titleEl = document.getElementById('serverBrowserModalTitle');
+    if (titleEl) titleEl.innerText = 'Select Server Reference (Folder or File)';
+    const confirmBtn = document.getElementById('serverBrowserConfirmBtn');
+    if (confirmBtn) {
+        confirmBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:16px;">check</span> Add Reference';
+    }
     openModal('serverBrowserModal');
     serverBrowserSelectedItem = null;
-    serverBrowserCurrentPath = '/';
+    const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+    const homePath = '/' + u + '/';
+    serverBrowserCurrentPath = homePath;
     updateServerSelectionStatus();
     await loadServerBrowserTree();
-    await loadServerBrowserFolder('/');
+    await loadServerBrowserFolder(homePath);
 }
 
 async function loadServerBrowserTree() {
     const treeDiv = document.getElementById('serverBrowserTree');
-    treeDiv.innerHTML = '<span style="color:var(--outline); font-style:italic;">Loading tree...</span>';
+    if (!treeDiv) return;
+    treeDiv.innerHTML = '<div style="display:flex; align-items:center; gap:6px; color:var(--outline); font-style:italic; padding:4px 0;"><span class="material-symbols-outlined" style="font-size:16px; animation:spin 0.8s linear infinite;">sync</span> Loading tree...</div>';
     try {
-        const res = await fetch(`/api/explorer_tree?username=${encodeURIComponent(currentUsername)}`);
+        const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+        const res = await fetch(`/api/explorer_tree?username=${encodeURIComponent(u)}`);
+        if (!res.ok) {
+            treeDiv.innerHTML = `<span style="color:#ba1a1a; font-size:11px;">Failed to load tree (HTTP ${res.status})</span>`;
+            return;
+        }
         const data = await res.json();
-        if (data.tree) {
+        if (data.tree && data.tree.length > 0) {
             serverBrowserTreeData = data.tree;
             renderServerTreeNodes(data.tree, treeDiv);
         } else {
-            treeDiv.innerHTML = '<span style="color:#ba1a1a;">Failed to load tree</span>';
+            treeDiv.innerHTML = '<span style="color:var(--outline); font-size:11px; font-style:italic;">No folders found</span>';
         }
     } catch (e) {
-        treeDiv.innerHTML = '<span style="color:#ba1a1a;">Error loading tree</span>';
+        console.error('Error loading tree:', e);
+        treeDiv.innerHTML = `<span style="color:#ba1a1a; font-size:11px;">Error loading tree: ${escHtml(e.message)}</span>`;
     }
 }
 
 function renderServerTreeNodes(nodes, container) {
+    if (!container) return;
     container.innerHTML = '';
+    if (!nodes || nodes.length === 0) {
+        container.innerHTML = '<span style="color:var(--outline); font-size:11px; font-style:italic;">No folders found</span>';
+        return;
+    }
     const ul = document.createElement('div');
     ul.style.display = 'flex';
     ul.style.flexDirection = 'column';
-    ul.style.gap = '3px';
+    ul.style.gap = '2px';
 
     function buildNodeHtml(node, depth = 0) {
         const itemDiv = document.createElement('div');
-        itemDiv.style.paddingLeft = (depth * 12) + 'px';
+        itemDiv.style.paddingLeft = (depth * 10 + 4) + 'px';
         itemDiv.style.display = 'flex';
         itemDiv.style.alignItems = 'center';
-        itemDiv.style.gap = '4px';
+        itemDiv.style.gap = '6px';
         itemDiv.style.cursor = 'pointer';
-        itemDiv.style.padding = '3px 6px';
+        itemDiv.style.padding = '4px 6px';
         itemDiv.style.borderRadius = '4px';
         itemDiv.style.fontSize = '12px';
         
-        const isCurrent = serverBrowserCurrentPath === node.path || serverBrowserCurrentPath === node.path.replace(/\/$/, '');
+        const normCurrent = (serverBrowserCurrentPath || '/').replace(/\/$/, '') || '/';
+        const normNode = (node.path || '/').replace(/\/$/, '') || '/';
+        const isCurrent = normCurrent === normNode;
         if (isCurrent) {
             itemDiv.style.background = '#e8f0fe';
             itemDiv.style.color = '#1a73e8';
             itemDiv.style.fontWeight = 'bold';
+        } else {
+            itemDiv.onmouseover = () => { if (normCurrent !== normNode) itemDiv.style.background = '#f1f3f4'; };
+            itemDiv.onmouseout = () => { if (normCurrent !== normNode) itemDiv.style.background = 'transparent'; };
         }
 
-        const icon = node.children && node.children.length > 0 ? 'folder' : 'folder';
         itemDiv.innerHTML = `
-            <span class="material-symbols-outlined" style="font-size:16px; color:var(--primary);">${icon}</span>
-            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(node.name)}</span>
+            <span class="material-symbols-outlined" style="font-size:16px; color:var(--primary); flex-shrink:0;">folder</span>
+            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escHtml(node.name)}">${escHtml(node.name)}</span>
         `;
 
         itemDiv.onclick = (e) => {
@@ -1068,9 +1379,12 @@ function renderServerTreeNodes(nodes, container) {
 
 async function loadServerBrowserFolder(path) {
     serverBrowserCurrentPath = path;
-    document.getElementById('serverBrowserBreadcrumb').innerText = path || '/';
+    const breadcrumb = document.getElementById('serverBrowserBreadcrumb');
+    if (breadcrumb) breadcrumb.innerText = path || '/';
     const tableBody = document.getElementById('serverBrowserItemsTable');
-    tableBody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--outline); padding: 20px;">Loading folder...</td></tr>';
+    if (tableBody) {
+        tableBody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--outline); padding: 20px;">Loading folder...</td></tr>';
+    }
     
     const goUpBtn = document.getElementById('serverBrowserGoUpBtn');
     if (goUpBtn) goUpBtn.disabled = (path === '/' || path === '');
@@ -1083,14 +1397,16 @@ async function loadServerBrowserFolder(path) {
             serverBrowserCurrentItems = data.items;
             renderServerBrowserItems(data.items);
         } else {
-            tableBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Error: ${escHtml(data.error || 'Failed to load folder')}</td></tr>`;
+            if (tableBody) tableBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Error: ${escHtml(data.error || 'Failed to load folder')}</td></tr>`;
         }
     } catch (e) {
-        tableBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Network error loading folder: ${escHtml(e.message)}</td></tr>`;
+        if (tableBody) tableBody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#ba1a1a;">Network error loading folder: ${escHtml(e.message)}</td></tr>`;
     }
 
     if (serverBrowserTreeData) {
         renderServerTreeNodes(serverBrowserTreeData, document.getElementById('serverBrowserTree'));
+    } else {
+        loadServerBrowserTree();
     }
 }
 
@@ -1180,22 +1496,68 @@ function serverBrowserGoUp() {
     loadServerBrowserFolder(parentPath);
 }
 
+async function createServerBrowserFolder() {
+    const curPath = serverBrowserCurrentPath || '/';
+    const rawName = prompt(`Enter a name for the new folder in "${curPath}":`);
+    if (rawName === null) return;
+    const folderName = rawName.trim().replace(/^[\/\\]+|[\/\\]+$/g, '');
+    if (!folderName) {
+        alert('Please enter a valid folder name.');
+        return;
+    }
+    if (/[\\:*?"<>|]/.test(folderName)) {
+        alert('Folder name cannot contain any of the following characters: \\ : * ? " < > |');
+        return;
+    }
+    const basePath = curPath === '/' ? '' : curPath.replace(/\/$/, '');
+    const newPath = basePath + '/' + folderName;
+    const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+
+    try {
+        const res = await fetch('/api/explorer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: u, action: 'create_folder', path: newPath })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            alert('Failed to create folder: ' + (data.error || 'Unknown error'));
+            return;
+        }
+        await loadServerBrowserTree();
+        await loadServerBrowserFolder(curPath);
+        selectServerItem(newPath, folderName, true);
+    } catch (e) {
+        alert('Network error creating folder: ' + e.message);
+    }
+}
+
 let serverBrowserFolderOnlyMode = false;
 let serverBrowserFolderCallback = null;
 
-function openServerBrowserForFolder(callback) {
+async function openServerBrowserForFolder(callback) {
     serverBrowserFolderOnlyMode = true;
     serverBrowserFolderCallback = callback;
     serverBrowserSelectedItem = null;
+    const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+    const homePath = '/' + u + '/';
+    if (!serverBrowserCurrentPath || serverBrowserCurrentPath === '/') {
+        serverBrowserCurrentPath = homePath;
+    }
     
+    const titleEl = document.getElementById('serverBrowserModalTitle');
+    if (titleEl) titleEl.innerText = 'Select Server Folder';
+
     const confirmBtn = document.getElementById('serverBrowserConfirmBtn');
     if (confirmBtn) {
         confirmBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:16px;">folder</span> Select Folder';
         confirmBtn.disabled = false;
     }
     
-    loadServerBrowserFolder(serverBrowserCurrentPath || '');
+    updateServerSelectionStatus();
     openModal('serverBrowserModal');
+    await loadServerBrowserTree();
+    await loadServerBrowserFolder(serverBrowserCurrentPath);
 }
 
 function confirmServerSelection() {
@@ -1224,6 +1586,7 @@ function confirmServerSelection() {
     
     renderFileChip(id, itemPath, isDir ? 'SERVER FOLDER' : 'SERVER FILE', 'server');
     closeModal('serverBrowserModal');
+    updateEstimatedTokensAndCost();
 }
 
 let currentSaveServerFormat = 'pdf';
@@ -1236,7 +1599,7 @@ function openSaveServerModal() {
 
 function selectSaveServerFormat(fmt) {
     currentSaveServerFormat = fmt;
-    ['saveFmtPdf', 'saveFmtHtml', 'saveFmtCsv', 'saveFmtTxt'].forEach(id => {
+    ['saveFmtPdf', 'saveFmtDocx', 'saveFmtMd', 'saveFmtHtml', 'saveFmtCsv', 'saveFmtTxt'].forEach(id => {
         const btn = document.getElementById(id);
         if (btn) {
             btn.classList.remove('active');
@@ -1251,9 +1614,47 @@ function selectSaveServerFormat(fmt) {
 
     const pathInput = document.getElementById('saveServerFilePath');
     if (pathInput) {
-        let baseName = currentRecommendedFilename ? currentRecommendedFilename.replace(/\.[^/.]+$/, '') : ('output_' + Date.now());
-        pathInput.value = baseName + '.' + fmt;
+        const existingVal = pathInput.value.trim().replace(/^\/+/, '');
+        const existingParts = existingVal.split('/').filter(Boolean);
+        const existingDir = existingParts.length > 1 ? existingParts.slice(0, -1).join('/') : '';
+        const newFilename = buildConformingFilename(fmt);
+        pathInput.value = existingDir ? `${existingDir}/${newFilename}` : newFilename;
     }
+}
+
+// Resolve the output filename per the Artefact Type's Default Output Filename.
+// Placeholders: {TargetOutputFormat}, {SourceFileName}, {ext}, {Date}, {DateTime}.
+// A literal extension in the pattern (e.g. "{SourceFileName}.tut") always wins over the chosen format.
+function buildConformingFilename(ext) {
+    if (currentRecommendedFilename) {
+        return currentRecommendedFixedExt ? currentRecommendedFilename : `${currentRecommendedFilename}.${ext}`;
+    }
+    const targetFmt = document.getElementById('targetDocSelect') ? document.getElementById('targetDocSelect').value : '';
+    const primarySource = sourcesData.length > 0 ? sourcesData[0].name.split('/').pop().replace(/\.[^/.]+$/, '') : '';
+    const fmtConfig = (appConfig && appConfig.formats) ? appConfig.formats.find(f => f.name === targetFmt) : null;
+    let pattern = (fmtConfig && fmtConfig.default_output_filename && fmtConfig.default_output_filename.trim())
+        || (primarySource ? '{TargetOutputFormat} - {SourceFileName}' : (targetFmt ? '{TargetOutputFormat}' : ''));
+    if (!pattern) return `Nexus_Studio_${Date.now()}.${ext}`;
+    let fixedExt = '';
+    if (!/\{ext\}/i.test(pattern)) {
+        const m = pattern.match(/\.([A-Za-z0-9]{1,10})$/);
+        if (m) { fixedExt = m[1]; pattern = pattern.slice(0, -(m[0].length)); }
+    } else {
+        pattern = pattern.replace(/\.?\{ext\}/gi, '');
+    }
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const dateTime = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    let name = pattern
+        .replace(/\{TargetOutputFormat\}/gi, targetFmt)
+        .replace(/\{SourceFileName\}/gi, primarySource)
+        .replace(/\{DateTime\}/gi, dateTime)
+        .replace(/\{Date\}/gi, date)
+        .replace(/[\\/:*?"<>|\r\n\t]+/g, '_')
+        .replace(/\s+-\s*$|^\s*-\s+/g, '')
+        .trim().replace(/^[ ._]+|[ ._]+$/g, '') || targetFmt || 'output';
+    return `${name}.${fixedExt || ext}`;
 }
 
 function browseServerFolderForSaveModal() {
@@ -1261,10 +1662,84 @@ function browseServerFolderForSaveModal() {
         const pathInput = document.getElementById('saveServerFilePath');
         if (pathInput) {
             const fileName = pathInput.value.split('/').filter(Boolean).pop() || ('output_' + Date.now() + '.' + currentSaveServerFormat);
-            const folderClean = folderPath === '/' ? '' : folderPath.replace(/\/$/, '');
+            const folderClean = folderPath === '/' ? '' : folderPath.replace(/^\/+|\/+$/g, '');
             pathInput.value = folderClean ? (folderClean + '/' + fileName) : fileName;
         }
     });
+}
+
+async function createNewFolderFromSaveModal() {
+    const pathInput = document.getElementById('saveServerFilePath');
+    const currentVal = pathInput ? pathInput.value.trim().replace(/^\/+/, '') : '';
+    const parts = currentVal.split('/').filter(Boolean);
+    const fileName = parts.length > 0 ? parts[parts.length - 1] : buildConformingFilename(currentSaveServerFormat || 'pdf');
+    const currentFolder = parts.length > 1 ? ('/' + parts.slice(0, -1).join('/')) : '/';
+
+    const rawName = prompt(`Enter new folder name to create in "${currentFolder}":`);
+    if (rawName === null) return;
+    const folderName = rawName.trim().replace(/^[\/\\]+|[\/\\]+$/g, '');
+    if (!folderName) {
+        alert('Please enter a valid folder name.');
+        return;
+    }
+    if (/[\\:*?"<>|]/.test(folderName)) {
+        alert('Folder name cannot contain any of the following characters: \\ : * ? " < > |');
+        return;
+    }
+
+    const baseFolder = currentFolder === '/' ? '' : currentFolder.replace(/^\/+|\/+$/g, '');
+    const newFolderRel = baseFolder ? `${baseFolder}/${folderName}` : folderName;
+    const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+
+    try {
+        const res = await fetch('/api/explorer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: u, action: 'create_folder', path: '/' + newFolderRel })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            alert('Failed to create folder: ' + (data.error || 'Unknown error'));
+            return;
+        }
+        serverBrowserCurrentPath = '/' + newFolderRel;
+        if (pathInput) {
+            pathInput.value = `${newFolderRel}/${fileName}`;
+        }
+    } catch (e) {
+        alert('Network error creating folder: ' + e.message);
+    }
+}
+
+function convertToMarkdown(content) {
+    if (!content) return '';
+    let text = content.trim();
+    if (!text.includes('<') || !text.includes('>')) {
+        return text;
+    }
+    text = text.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+               .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
+    text = text.replace(/<h1[^>]*>(.*?)<\/h1>/gis, '# $1\n\n')
+               .replace(/<h2[^>]*>(.*?)<\/h2>/gis, '## $1\n\n')
+               .replace(/<h3[^>]*>(.*?)<\/h3>/gis, '### $1\n\n')
+               .replace(/<h4[^>]*>(.*?)<\/h4>/gis, '#### $1\n\n')
+               .replace(/<h5[^>]*>(.*?)<\/h5>/gis, '##### $1\n\n')
+               .replace(/<h6[^>]*>(.*?)<\/h6>/gis, '###### $1\n\n');
+    text = text.replace(/<(strong|b)[^>]*>(.*?)<\/\1>/gis, '**$2**');
+    text = text.replace(/<(em|i)[^>]*>(.*?)<\/\1>/gis, '*$2*');
+    text = text.replace(/<pre><code[^>]*>(.*?)<\/code><\/pre>/gis, '```\n$1\n```\n\n');
+    text = text.replace(/<code[^>]*>(.*?)<\/code>/gis, '`$1`');
+    text = text.replace(/<a\s+(?:[^>]*?\s+)?href="([^"]*)"[^>]*>(.*?)<\/a>/gis, '[$2]($1)');
+    text = text.replace(/<li[^>]*>(.*?)<\/li>/gis, '- $1\n');
+    text = text.replace(/<\/?(ul|ol)[^>]*>/gis, '\n');
+    text = text.replace(/<p[^>]*>(.*?)<\/p>/gis, '$1\n\n')
+               .replace(/<br\s*[\/]?>/gis, '\n')
+               .replace(/<hr\s*[\/]?>/gis, '\n---\n');
+    text = text.replace(/<[^>]+>/g, '');
+    const decoder = document.createElement('textarea');
+    decoder.innerHTML = text;
+    text = decoder.value;
+    return text.replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function convertHtmlToCsv(html) {
@@ -1333,11 +1808,39 @@ async function execSaveToServer() {
     const path = pathInput ? pathInput.value.trim() : '';
     if (!path) { alert('Please enter or select a valid target file path.'); return; }
 
+    if (currentSaveServerFormat === 'docx') {
+        try {
+            const res = await fetch('/api/export/docx', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    content: currentPreviewText,
+                    format: document.getElementById('targetDocSelect')?.value || '',
+                    filename: path.split('/').pop(),
+                    save_path: path
+                })
+            });
+            const d = await res.json();
+            if (res.ok) {
+                alert('Saved to server successfully at: ' + (d.saved_file_path || path) +
+                      (d.template_used ? `\nBuilt on template: ${d.template_used}` : ''));
+                closeModal('saveServerModal');
+            } else {
+                alert('Failed to save: ' + (d.error || 'Unknown error'));
+            }
+        } catch (e) {
+            alert('Failed to save: ' + e.message);
+        }
+        return;
+    }
+
     let fileContent = currentPreviewText;
     let isB64 = false;
 
     if (currentSaveServerFormat === 'csv') {
         fileContent = convertHtmlToCsv(currentPreviewText);
+    } else if (currentSaveServerFormat === 'md') {
+        fileContent = convertToMarkdown(currentPreviewText);
     } else if (currentSaveServerFormat === 'txt') {
         const tmp = document.createElement('div');
         tmp.innerHTML = currentPreviewText;
@@ -1430,7 +1933,7 @@ async function generateDocument(approvedPlan, userComments) {
     const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
     const getPlan = advisorMode && !approvedPlan;
 
-    const model = document.getElementById('modelSelect').value;
+    const { model, model_id } = getSelectedModel();
     const persona = '';
 
     const combinedSourceText = sourcesData.map(s => `--- Source: ${s.name} ---\n${s.content}`).join('\n\n');
@@ -1442,9 +1945,12 @@ async function generateDocument(approvedPlan, userComments) {
         instructions: `You are acting as an expert analyst/developer. Generate or convert a complete ${targetDoc} output from the provided reference sources/code. Format the output appropriately (as structured rich HTML for document targets or syntax-highlighted / clear code blocks for code targets).`,
         chat_history: chatHistory,
         model: model,
+        model_id: model_id,
         persona: persona,
         template_content: '',
-        source_references: sourcesData.map(s => (s.type === 'local' && s.content) ? `--- Source: ${s.name} ---\n${s.content}` : s.name)
+        source_references: sourcesData.map(s => (s.type === 'local' && s.content) ? `--- Source: ${s.name} ---\n${s.content}` : s.name),
+        source_name: sourcesData.length > 0 ? sourcesData[0].name : '',
+        language: getSelectedArtefactLanguage()
     };
 
     if (getPlan) {
@@ -1473,6 +1979,7 @@ async function generateDocument(approvedPlan, userComments) {
             signal: abortController.signal
         });
         const result = await res.json();
+        if (res.ok && result.usage) showActualUsage(result.usage);
 
         if (!res.ok) {
             alert('Error: ' + (result.error || 'Unknown error'));
@@ -1492,7 +1999,10 @@ async function generateDocument(approvedPlan, userComments) {
 
         const outputText = result.output_text || result.ai_notes || '';
         currentPreviewText = outputText;
-        if (result.recommended_filename) currentRecommendedFilename = result.recommended_filename;
+        if (result.recommended_filename) {
+            currentRecommendedFilename = result.recommended_filename;
+            currentRecommendedFixedExt = result.recommended_filename_fixed_ext || '';
+        }
         showPreview(outputText);
         // Enable chat
         document.getElementById('sendBtn').disabled = false;
@@ -1522,15 +2032,104 @@ function setGeneratingState(generating) {
         : '<span class="material-symbols-outlined">auto_awesome</span> Generate / Convert';
     streaming.classList.toggle('active', generating);
     if (generating) {
+        document.getElementById('previewBody').classList.remove('templated');
         document.getElementById('previewPlaceholder').style.display = 'none';
         document.getElementById('previewContent').style.display = 'block';
         document.getElementById('previewContent').innerHTML = '<p style="color:var(--outline); font-style:italic; margin-top:0;">Processing output...</p>';
     }
 }
 
+// Minimal Markdown -> HTML (headings, lists, tables, code, quotes, emphasis, links)
+function markdownToHtml(md) {
+    const inline = s => escHtml(s)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+        .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+        .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>');
+    const lines = (md || '').replace(/\r\n/g, '\n').split('\n');
+    let html = '', i = 0, para = [];
+    const flushPara = () => { if (para.length) { html += `<p>${inline(para.join(' '))}</p>`; para = []; } };
+    while (i < lines.length) {
+        const line = lines[i];
+        if (/^```/.test(line)) {
+            flushPara();
+            const buf = []; i++;
+            while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+            i++;
+            html += `<pre><code>${escHtml(buf.join('\n'))}</code></pre>`;
+            continue;
+        }
+        const h = line.match(/^(#{1,6})\s+(.*)$/);
+        if (h) { flushPara(); html += `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`; i++; continue; }
+        if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flushPara(); html += '<hr>'; i++; continue; }
+        if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+            flushPara();
+            const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+            html += '<table><thead><tr>' + cells(line).map(c => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>';
+            i += 2;
+            while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
+                html += '<tr>' + cells(lines[i]).map(c => `<td>${inline(c)}</td>`).join('') + '</tr>';
+                i++;
+            }
+            html += '</tbody></table>';
+            continue;
+        }
+        if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+            flushPara();
+            const ordered = /^\s*\d+[.)]\s+/.test(line);
+            html += ordered ? '<ol>' : '<ul>';
+            while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) {
+                html += `<li>${inline(lines[i].replace(/^\s*([-*+]|\d+[.)])\s+/, ''))}</li>`;
+                i++;
+            }
+            html += ordered ? '</ol>' : '</ul>';
+            continue;
+        }
+        if (/^\s*>\s?/.test(line)) {
+            flushPara();
+            const buf = [];
+            while (i < lines.length && /^\s*>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ''));
+            html += `<blockquote>${inline(buf.join(' '))}</blockquote>`;
+            continue;
+        }
+        if (!line.trim()) { flushPara(); i++; continue; }
+        para.push(line.trim());
+        i++;
+    }
+    flushPara();
+    return html;
+}
+
+function buildTemplatedPreviewDocument(bodyHtml, outputCss) {
+    const base = `
+        html, body { margin: 0; padding: 0; background: #e9ebef; }
+        .page { background: #fff; width: 210mm; max-width: calc(100% - 24px); min-height: 240px; margin: 18px auto;
+                padding: 20mm; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,0.18);
+                font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-size: 11pt; line-height: 1.5; color: #1a1a1a; overflow-wrap: anywhere; }
+        h1, h2, h3, h4 { line-height: 1.25; margin: 1.1em 0 0.4em; }
+        table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+        th, td { border: 1px solid #c8ccd4; padding: 4px 7px; text-align: left; vertical-align: top; }
+        th { background: #f2f3f5; }
+        img { max-width: 100%; }
+        pre { background: #f6f8fa; padding: 10px 12px; border-radius: 4px; overflow-x: auto; font-size: 0.9em; }
+        code { font-family: Consolas, 'Courier New', monospace; }
+        blockquote { border-left: 3px solid #c8ccd4; margin: 8px 0; padding: 2px 12px; color: #555; }
+        .tpl-header { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+                      border-bottom: 1px solid #d0d4dc; padding-bottom: 8px; margin-bottom: 18px; font-size: 8.5pt; color: #555; }
+        .tpl-header img { max-height: 42px; max-width: 45%; }
+        .tpl-footer { border-top: 1px solid #d0d4dc; margin-top: 28px; padding-top: 6px; font-size: 8pt; color: #666; text-align: center; }
+        pre.code-page { background: transparent; padding: 0; margin: 0; white-space: pre; font-size: 12px; line-height: 1.45; color: #1a1a1a; }
+    `;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank">
+        <style>${base}</style><style>${previewStyle.css || ''}</style><style>${outputCss || ''}</style></head>
+        <body><div class="page">${previewStyle.header_html || ''}${bodyHtml}${previewStyle.footer_html || ''}</div></body></html>`;
+}
+
 function showPreview(text) {
     const placeholder = document.getElementById('previewPlaceholder');
     const content = document.getElementById('previewContent');
+    const body = document.getElementById('previewBody');
     placeholder.style.display = 'none';
     content.style.display = 'block';
 
@@ -1543,8 +2142,42 @@ function showPreview(text) {
         cleaned = lines.join('\n').trim();
     }
     cleaned = cleaned.replace(/^\s+/, '');
+    const isHtml = cleaned.startsWith('<!DOCTYPE') || cleaned.startsWith('<html') || (cleaned.startsWith('<') && cleaned.endsWith('>'));
 
-    if (cleaned.startsWith('<!DOCTYPE') || cleaned.startsWith('<html') || (cleaned.startsWith('<') && cleaned.endsWith('>'))) {
+    // Follow the artefact type's template whenever it has one, and always for document artefacts
+    const useTemplate = previewStyle && (previewStyle.template_name || previewStyle.is_document);
+    if (useTemplate) {
+        let bodyHtml = '', outputCss = '';
+        if (previewStyle.is_document || isHtml) {
+            if (isHtml) {
+                // The template's styling wins: AI-emitted CSS is only used when there is no template
+                outputCss = previewStyle.template_name ? '' :
+                    [...cleaned.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n');
+                const bodyMatch = cleaned.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+                bodyHtml = (bodyMatch ? bodyMatch[1] : cleaned)
+                    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+                    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
+            } else {
+                bodyHtml = markdownToHtml(cleaned);
+            }
+        } else {
+            bodyHtml = `<pre class="code-page">${escHtml(cleaned)}</pre>`;
+        }
+        body.classList.add('templated');
+        content.style.fontFamily = 'inherit';
+        content.innerHTML = '';
+        const frame = document.createElement('iframe');
+        frame.id = 'previewFrame';
+        frame.title = 'Output preview';
+        // Sandboxed: no scripts run from generated output
+        frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+        frame.srcdoc = buildTemplatedPreviewDocument(bodyHtml, outputCss);
+        content.appendChild(frame);
+        return;
+    }
+
+    body.classList.remove('templated');
+    if (isHtml) {
         content.style.fontFamily = 'inherit';
         content.style.whiteSpace = 'normal';
         content.innerHTML = cleaned;
@@ -1587,7 +2220,7 @@ async function sendChatMessage(approvedPlan, userComments, overrideMsg) {
     document.getElementById('sendBtn').disabled = true;
 
     const targetDoc = document.getElementById('targetDocSelect').value || 'Review only';
-    const model = document.getElementById('modelSelect').value;
+    const { model, model_id } = getSelectedModel();
     const combinedSourceText = sourcesData.map(s => `--- Source: ${s.name} ---\n${s.content}`).join('\n\n');
 
     const payload = {
@@ -1597,9 +2230,12 @@ async function sendChatMessage(approvedPlan, userComments, overrideMsg) {
         instructions: text,
         chat_history: chatHistory,
         model: model,
+        model_id: model_id,
         persona: '',
         template_content: '',
-        source_references: sourcesData.map(s => (s.type === 'local' && s.content) ? `--- Source: ${s.name} ---\n${s.content}` : s.name)
+        source_references: sourcesData.map(s => (s.type === 'local' && s.content) ? `--- Source: ${s.name} ---\n${s.content}` : s.name),
+        source_name: sourcesData.length > 0 ? sourcesData[0].name : '',
+        language: getSelectedArtefactLanguage()
     };
 
     if (getPlan) {
@@ -1616,6 +2252,7 @@ async function sendChatMessage(approvedPlan, userComments, overrideMsg) {
             body: JSON.stringify(payload)
         });
         const result = await res.json();
+        if (res.ok && result.usage) showActualUsage(result.usage);
         removeTyping(typingId);
 
         if (!res.ok) {
@@ -1634,6 +2271,10 @@ async function sendChatMessage(approvedPlan, userComments, overrideMsg) {
 
         const outputText = result.output_text || result.ai_notes || '';
         currentPreviewText = outputText;
+        if (result.recommended_filename) {
+            currentRecommendedFilename = result.recommended_filename;
+            currentRecommendedFixedExt = result.recommended_filename_fixed_ext || '';
+        }
         showPreview(outputText);
 
         const aiReply = result.ai_reply || 'Output has been updated based on your request.';
@@ -1766,37 +2407,22 @@ function downloadAs(format) {
     if (!currentPreviewText) return;
     const content = currentPreviewText;
 
-    // Build filename: "{TargetFormat} - {PrimarySourceName}" or fall back to recommended
-    const targetFmt = document.getElementById('targetDocSelect') ? document.getElementById('targetDocSelect').value : '';
-    const primarySource = sourcesData.length > 0 ? sourcesData[0].name.split('/').pop().replace(/\.[^/.]+$/, '') : '';
-    let filename;
-    if (currentRecommendedFilename) {
-        filename = currentRecommendedFilename.replace(/\.[^/.]+$/, ''); // strip extension, will be re-added
-    } else if (targetFmt && primarySource) {
-        filename = `${targetFmt} - ${primarySource}`;
-        const fmtConfig = appConfig.formats.find(f => f.name === targetFmt);
-        if (fmtConfig && fmtConfig.default_output_filename) {
-            filename = fmtConfig.default_output_filename
-                .replace(/{TargetOutputFormat}/g, targetFmt)
-                .replace(/{SourceFileName}/g, primarySource)
-                .replace(/\.{ext}/gi, '');
-        }
-    } else {
-        filename = 'Nexus_Studio_' + Date.now();
-    }
+    // Filename conforms to the Artefact Type's Default Output Filename
+    const filename = buildConformingFilename(format);
     let blob;
 
-    if (format === 'txt') {
+    if (format === 'md') {
+        const mdContent = convertToMarkdown(content);
+        blob = new Blob([mdContent], { type: 'text/markdown' });
+    } else if (format === 'txt') {
         const cleanContent = content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
                                     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
         const tmp = document.createElement('div');
         tmp.innerHTML = cleanContent;
         const plain = tmp.innerText || tmp.textContent || cleanContent;
         blob = new Blob([plain], { type: 'text/plain' });
-        filename += '.txt';
     } else if (format === 'html') {
         blob = new Blob([content], { type: 'text/html' });
-        filename += '.html';
     } else if (format === 'rtf') {
         const cleanContent = content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
                                     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
@@ -1804,10 +2430,13 @@ function downloadAs(format) {
         tmp.innerHTML = cleanContent;
         const plain = tmp.innerText || tmp.textContent || cleanContent;
         blob = new Blob([plain], { type: 'application/rtf' });
-        filename += '.rtf';
     } else if (format === 'pdf') {
         closeModal('downloadModal');
-        printAsPdf(content, filename);
+        printAsPdf(content, filename.replace(/\.pdf$/i, ''));
+        return;
+    } else if (format === 'docx') {
+        closeModal('downloadModal');
+        exportDocx(content, filename);
         return;
     }
 
@@ -1820,6 +2449,37 @@ function downloadAs(format) {
     closeModal('downloadModal');
 }
 
+
+// ── DOCX EXPORT ──
+// Built server-side on the Artefact Type's .docx Output Template (styles, cover page,
+// header/footer, heading numbering, table formats and TOC come from the template).
+async function exportDocx(content, filename) {
+    try {
+        const res = await fetch('/api/export/docx', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                content: content,
+                format: document.getElementById('targetDocSelect')?.value || '',
+                filename: filename
+            })
+        });
+        if (!res.ok) {
+            let msg = 'Unknown error';
+            try { msg = (await res.json()).error || msg; } catch (e) {}
+            alert('Failed to export DOCX: ' + msg);
+            return;
+        }
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) {
+        alert('Failed to export DOCX: ' + e.message);
+    }
+}
 
 // ── PDF EXPORT ──
 function printAsPdf(htmlContent, baseFilename) {
@@ -1987,6 +2647,7 @@ async function loadSavedChat(chatId) {
     loadedChatId = chatId;
     currentPreviewText = '';
     document.getElementById('previewPlaceholder').style.display = 'flex';
+    document.getElementById('previewBody').classList.remove('templated');
     document.getElementById('previewContent').style.display = 'none';
     document.getElementById('previewContent').innerHTML = '';
     

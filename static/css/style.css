@@ -31,7 +31,8 @@ body { font-family: var(--font-family); background-color: var(--md-sys-color-sur
 .btn-primary { background-color: var(--md-sys-color-primary); color: white; border: none; padding: 10px 20px; border-radius: 100px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 13px;}
 .btn-secondary { background-color: #e0e2ec; color: #1a1c1e; border: none; padding: 10px 20px; border-radius: 100px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 13px;}
 .btn-sm { padding: 6px 12px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; font-size: 11px;}
-.dropdown, .text-input { padding: 8px 12px; border: 1px solid var(--md-sys-color-outline); border-radius: 8px; font-family: inherit; font-size: 13px; background: white;}
+.dropdown, .text-input { padding: 8px 12px; border: 1px solid #c4c6cf; border-radius: 8px; font-family: inherit; font-size: 13px; background: white; color: var(--md-sys-color-on-surface); transition: border-color 0.2s; }
+.dropdown:focus, .text-input:focus { outline: none; border-color: var(--md-sys-color-primary); box-shadow: 0 0 0 3px rgba(0, 100, 148, 0.1); }
 
 /* Tables & Badges */
 table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }

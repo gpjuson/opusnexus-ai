@@ -24,7 +24,7 @@
             justify-content: center;
         }
         .container {
-            max-width: 900px;
+            max-width: 920px;
             width: 100%;
             background: white;
             min-height: 100vh;
@@ -35,13 +35,31 @@
         h1, h2, h3 { color: var(--md-sys-color-primary); }
         h1 { border-bottom: 2px solid var(--md-sys-color-primary); padding-bottom: 10px; }
         h2 { border-bottom: 1px solid #e0e2ec; padding-bottom: 8px; margin-top: 40px; }
+        h3 { margin-top: 24px; margin-bottom: 8px; font-size: 17px; }
         a { color: var(--md-sys-color-primary); text-decoration: none; font-weight: 500; }
         a:hover { text-decoration: underline; }
-        .toc { background: var(--md-sys-color-surface); padding: 20px; border-radius: 12px; border: 1px solid #e0e2ec; margin-bottom: 40px; }
-        .toc ul { list-style: none; padding-left: 0; }
+        .toc { background: var(--md-sys-color-surface); padding: 20px 24px; border-radius: 12px; border: 1px solid #e0e2ec; margin-bottom: 40px; }
+        .toc ul { list-style: none; padding-left: 0; margin: 0; }
         .toc li { margin-bottom: 10px; }
         .toc li::before { content: '• '; color: var(--md-sys-color-primary); font-weight: bold; }
-        p { line-height: 1.6; }
+        .toc ul ul { padding-left: 20px; margin-top: 6px; }
+        .toc ul ul li { margin-bottom: 6px; font-size: 14px; }
+        p, li { line-height: 1.6; }
+        ul { padding-left: 20px; }
+        li { margin-bottom: 8px; }
+        code { background: #eef1f6; padding: 2px 6px; border-radius: 4px; font-size: 0.92em; }
+        .callout {
+            background: #f0f6fb;
+            border-left: 4px solid var(--md-sys-color-primary);
+            padding: 12px 16px;
+            border-radius: 6px;
+            margin: 16px 0;
+            font-size: 14px;
+        }
+        .callout.warning {
+            background: #fff8e1;
+            border-left-color: #e8a200;
+        }
     </style>
 </head>
 <body>
@@ -52,87 +70,238 @@
             <h2>Table of Contents</h2>
             <ul>
                 <li><a href="#creating-account">Creating a User Account</a></li>
-                <li><a href="#logging-in">Logging into the System</a></li>
-                <li><a href="#dashboard">Dashboard</a></li>
+                <li><a href="#logging-in">Logging into the System &amp; Session Security</a></li>
+                <li><a href="#dashboard">Dashboard &amp; Navigation Bar</a></li>
                 <li><a href="#nexus-studio">Using Nexus Studio</a></li>
                 <li><a href="#bulk-processor">Using the Bulk Processor</a></li>
                 <li><a href="#file-explorer">Using the File Explorer</a></li>
-                <li><a href="#system-administrator">Using the System Administrator</a></li>
-                <li><a href="#settings">System Settings</a></li>
+                <li><a href="#system-administrator">Using System Administration</a>
+                    <ul>
+                        <li><a href="#my-preferences">My Preferences</a></li>
+                        <li><a href="#ai-usage-meter">AI Usage &amp; Meter</a></li>
+                        <li><a href="#admin-management">Administrative Management Tabs</a></li>
+                        <li><a href="#settings">Languages &amp; Policies &amp; Quotas</a></li>
+                    </ul>
+                </li>
             </ul>
         </div>
 
         <section id="creating-account">
             <h2>Creating a User Account</h2>
-            <p>User accounts are generally managed by System Administrators. To request access, contact your organization's IT or administrative team.</p>
-            <p>If you are an administrator, you can create new users via the <strong>System Administrator</strong> module under the <strong>User Management</strong> tab. You will need to provide a username, full name, email address, and initial password, along with assigning appropriate roles.</p>
+            <p>User accounts are managed by System Administrators. To request access, contact your organization's IT or administrative team.</p>
+            <p>If you are an administrator, you can create and manage user accounts via the <strong>System Administration</strong> module under the <strong>User Management</strong> tab:</p>
+            <ul>
+                <li>Click <strong>+ Add User</strong> and provide a unique <strong>Username</strong>, <strong>Full Name</strong> (mandatory), <strong>Email Address</strong> (mandatory), and initial <strong>Password</strong>.</li>
+                <li>Ensure the <strong>Account Enabled</strong> checkbox is selected so the user can sign in.</li>
+                <li>Assign one or more <strong>Roles</strong> (such as <em>Nexus Studio</em>, <em>Developer</em>, <em>Analyst</em>, <em>Admin</em>, or custom roles) to grant feature permissions.</li>
+            </ul>
         </section>
 
         <section id="logging-in">
-            <h2>Logging into the System</h2>
-            <p>Navigate to the login page (<code>/login.html</code>). Enter your Username and Password provided by your administrator. Upon successful authentication, you will be redirected to the Dashboard.</p>
-            <p>If you forget your password, click the "Forgot Password" link to request a reset link sent to your registered email address.</p>
+            <h2>Logging into the System &amp; Session Security</h2>
+            <p>Navigate to the login page (<code>/login.html</code>) and enter your <strong>Username</strong> and <strong>Password</strong>. You can press and hold the eye icon in the password field to temporarily reveal your password while typing. Upon successful authentication, you will be redirected to the Dashboard.</p>
+            <ul>
+                <li><strong>Forgot Password &amp; Password Reset:</strong> If you forget your password, click the <strong>Forgot Password?</strong> link on the login screen and enter your registered email address to receive a time-limited reset link (<code>/reset-password.html</code>). New passwords must be at least 8 characters long and include at least one uppercase letter, one lowercase letter, and one special symbol.</li>
+                <li><strong>Account Lockout Protection:</strong> If you exceed the maximum number of failed login attempts configured in System Preferences, your account will be temporarily locked. Contact a System Administrator to reset your failed login counter.</li>
+                <li><strong>Password Expiration:</strong> Passwords expire according to the organization's password expiration policy (in months). If your password has expired, you will be prompted to reset it before logging in.</li>
+                <li><strong>Inactivity Timeout Warning:</strong> For security, the system monitors session activity. When your session is approaching the inactivity timeout (default: 30 minutes), an <strong>Inactivity Warning</strong> modal will appear at 10 minutes and 5 minutes before expiration. Click <strong>Stay Logged In</strong> to continue working; otherwise, you will be automatically signed out.</li>
+            </ul>
         </section>
 
         <section id="dashboard">
-            <h2>Dashboard</h2>
-            <p>The Dashboard is your central hub for accessing all modules within OpusNexus AI. It displays cards for each feature you have access to, such as Nexus Studio, Bulk Processor, File Explorer, and System Administration.</p>
-            <p>Click on any card to navigate directly to that module.</p>
+            <h2>Dashboard &amp; Navigation Bar</h2>
+            <p>The Dashboard is your central hub for accessing OpusNexus AI modules and monitoring your AI token consumption in real time.</p>
+            <h3>Module Cards</h3>
+            <ul>
+                <li><strong>Nexus Studio:</strong> Interactive workspace for AI-powered document generation, analysis, and source code conversion.</li>
+                <li><strong>Bulk Processor:</strong> Batch queueing and execution engine for converting or analyzing multiple files and folders simultaneously.</li>
+                <li><strong>File Explorer:</strong> Server workspace file and folder manager.</li>
+                <li><strong>System Administration:</strong> Accessible to all users for managing personal preferences (<strong>My Preferences</strong>) and viewing token/cost metrics (<strong>AI Usage &amp; Meter</strong>), as well as system-wide administration tabs for authorized administrators.</li>
+                <li><strong>User Guide:</strong> Opens this reference guide in a new browser tab.</li>
+            </ul>
+            <h3>AI Token &amp; Cost Meter Card</h3>
+            <p>Displayed directly on the Dashboard, the <strong>AI Token &amp; Cost Meter</strong> provides an at-a-glance summary of your usage:</p>
+            <ul>
+                <li><strong>Active Meter (Since Reset):</strong> Shows your cumulative tokens, total cost in your preferred currency (e.g., USD, EUR, GBP, SGD, PHP, JPY), total conversions, and the date/time since your meter was last reset.</li>
+                <li><strong>AI Usage Limits:</strong> Displays rolling <strong>Hourly (60 min)</strong> and <strong>Weekly (7 days)</strong> token consumption progress bars against the active AI provider's or administrator-configured limits.</li>
+                <li><strong>Quick Actions:</strong> Click <strong>Reset</strong> to reset your active personal counter (all underlying historical logs remain preserved in the database for accounting), or click <strong>Full Breakdown</strong> to open the detailed <strong>AI Usage &amp; Meter</strong> view.</li>
+            </ul>
+            <h3>Top Navigation Bar</h3>
+            <ul>
+                <li><strong>Help Icon (<code>?</code>):</strong> Opens the section of this User Guide corresponding to your active module.</li>
+                <li><strong>AI Limit Warning Chip:</strong> If the shared hourly or weekly token allowance for the active AI provider drops to <strong>10% or less</strong> (or reaches 0%), a pulsing warning badge appears in the top bar next to your name. Clicking it opens the <strong>AI Usage &amp; Meter</strong> breakdown.</li>
+                <li><strong>Disk Space Indicator:</strong> Displayed when using the File Explorer to show your current server storage usage vs. your allocated quota.</li>
+            </ul>
         </section>
 
         <section id="nexus-studio">
+            <span id="code-converter"></span>
             <h2>Using Nexus Studio</h2>
-            <p>Nexus Studio is your unified workspace for analyzing, transforming, and converting both documents (PDFs, Word documents, Excel, CSV, TXT) and source code (Java, Python, InfoBasic, Shell scripts, etc.) using AI.</p>
-            <p>You can upload reference documents or code files, select your target output format, generate outputs, and refine them interactively using AI chat.</p>
+            <p><strong>Nexus Studio</strong> is your unified workspace for generating, analyzing, transforming, and converting both documents (BRD, FSD, technical specifications, reviews) and source code (InfoBasic, L3 Java, L3 Python, Shell scripts, unit tests, etc.) using AI.</p>
+            
+            <h3>Control Panel (Left Pane)</h3>
+            <p>The Control Panel can be collapsed/expanded using the menu icon in the top bar or resized by dragging its right border.</p>
             <ul>
-                <li><strong>AI Model:</strong> Select from the dropdown the desired AI model to use for analysis or code conversion.</li>
-                <li><strong>Target Output Format:</strong> Choose your target output format. Both Document Formats (e.g. FSD, BRD, Review) and Code Formats (e.g. InfoBasic, L3 Java, L3 Python, Shell scripts) are supported.</li>
-                <li><strong>References & Sources:</strong> Upload documents, source code files, or paste raw text snippets that serve as input for the analysis or conversion. You can also pick existing server files or folders using the interactive Server Reference Picker.</li>
-                <li><strong>Advisor Mode:</strong> Enable Advisor Mode to request a structured plan before output generation.</li>
-                <li><strong>Generate / Convert:</strong> Process inputs and produce your target document or code output. Each run is automatically logged in the system Audit Logs.</li>
-                <li><strong>Refine with AI:</strong> Interactively chat with AI to request specific modifications, format adjustments, or additional analysis. You can save chat refinement histories for future reuse.</li>
-                <li><strong>Export & Download:</strong> Download the output preview in PDF (.pdf), Plain Text (.txt), or HTML (.html) formats.</li>
-                <li><strong>Save to Server:</strong> Save generated outputs directly to the server workspace in <strong>PDF (.pdf)</strong>, <strong>HTML (.html)</strong>, <strong>CSV (.csv)</strong>, or <strong>Plain Text (.txt)</strong> formats using an interactive <strong>Browse Folder</strong> picker to select your target folder.</li>
+                <li><strong>Advisor Mode:</strong> Check <strong>Advisor Mode</strong> before clicking <em>Generate / Convert</em> (or before sending a refinement chat) to have the AI produce a structured <strong>Proposed Plan &amp; Clarifications Needed</strong> first. In the <strong>Advisor Plan Review</strong> modal (which can be maximized to full screen), you can review the plan, add <strong>Optional Comments or Guidance</strong>, and click <strong>Approve &amp; Proceed</strong> (or <strong>Discard</strong>).</li>
+                <li><strong>Target Output Format:</strong> Select the desired target artefact from <strong>Code Formats</strong> or <strong>Document Formats</strong>.
+                    <ul>
+                        <li>The <strong>AI Model</strong> (including its configured <strong>Thinking Level</strong>) and <strong>Output Language</strong> are automatically resolved from the selected Artefact Type's configuration (or your <strong>Preferred AI Model</strong> in <em>My Preferences</em>) and displayed as a hint next to the format label.</li>
+                        <li>Mandatory <strong>Guardrails</strong>, <strong>Default References</strong>, <strong>Output Templates</strong>, and <strong>Data Loss Prevention (DLP)</strong> rules configured for that Artefact Type are automatically applied.</li>
+                    </ul>
+                </li>
+                <li><strong>References &amp; Sources (Docs / Code):</strong>
+                    <ul>
+                        <li><strong>Local Upload:</strong> Click or drag and drop multiple files (<code>.docx</code>, <code>.pdf</code>, <code>.xlsx</code>, <code>.csv</code>, <code>.txt</code>, <code>.py</code>, <code>.java</code>, <code>.js</code>, <code>.ts</code>, <code>.c</code>, <code>.cpp</code>, <code>.cs</code>, <code>.h</code>, <code>.sh</code>, <code>.ksh</code>, <code>.sql</code>, <code>.xml</code>, <code>.json</code>, <code>.b</code>, <code>.bp</code>).</li>
+                        <li><strong>From Server (Folder / File):</strong> Click to open the interactive two-pane <strong>Server Reference Browser</strong>. Navigate the folder tree on the left or search items on the right to attach individual server files or an entire server folder (including all nested subfolders and files).</li>
+                        <li><strong>Smart Document Parsing:</strong> When processing Word (<code>.docx</code>) and archive sources, OpusNexus AI automatically extracts body text, <strong>Document Comments</strong>, <strong>Embedded Documents/Spreadsheets/PDFs/ZIPs</strong>, and <strong>Embedded Images/Diagrams</strong> (passed as visual context to multimodal AI models), while automatically ignoring any <strong>strikethrough</strong> text.</li>
+                    </ul>
+                </li>
+                <li><strong>Projected Tokens &amp; Estimated Cost:</strong>
+                    <ul>
+                        <li>Displays a live pre-run estimate of <strong>Projected Tokens</strong> and <strong>Estimated Cost</strong> in your preferred currency—factoring in source size, template tokens, output language, model pricing, and thinking level—along with a likely low/high range.</li>
+                        <li>Immediately after generation or chat refinement, an <strong>Actual (last run)</strong> row appears showing exact input/output tokens, billed cost, and percentage variance against the projection.</li>
+                    </ul>
+                </li>
+                <li><strong>Generate / Convert:</strong> Runs the AI transformation. Authorship metadata (your logged-in Full Name and current system date/time) is automatically supplied to the model, and each execution is recorded in both the <strong>AI Usage &amp; Meter</strong> log and the system <strong>Audit Logs</strong>.</li>
+                <li><strong>Saved Chats:</strong>
+                    <ul>
+                        <li>Click <strong>Save Current</strong> to store the refinement instructions from your current chat session for future reuse.</li>
+                        <li>Search saved chats, click <strong>Load</strong> to activate a saved chat (which displays the <strong>Active Chat</strong> banner and automatically replays its refinement steps against your current sources), or delete/clear saved chats.</li>
+                    </ul>
+                </li>
+            </ul>
+
+            <h3>Output Preview &amp; Export (Top Right Pane)</h3>
+            <ul>
+                <li><strong>Template-Driven Preview:</strong> When the selected Target Output Format is linked to an official <strong>Output Template</strong> (such as a Word <code>.docx</code> or <code>.html</code> template), a template badge appears in the header and the Output Preview renders in a page layout matching the template's fonts, headings, table styles, margins, header/logo, and footer.</li>
+                <li><strong>Copy to Clipboard:</strong> Copies the generated output (both rich HTML and plain text) to your clipboard.</li>
+                <li><strong>Download Output:</strong> Click the download icon to export your output in:
+                    <ul>
+                        <li><strong>Word (<code>.docx</code>):</strong> Built server-side directly on the Artefact Type's <code>.docx</code> Output Template, preserving its cover page, styles, section numbering, headers/footers, table formatting, and Table of Contents.</li>
+                        <li><strong>PDF (<code>.pdf</code>)</strong>, <strong>Markdown (<code>.md</code>)</strong>, <strong>Plain Text (<code>.txt</code>)</strong>, or <strong>HTML (<code>.html</code>)</strong>.</li>
+                    </ul>
+                    All downloaded files automatically follow the Artefact Type's <strong>Default Output Filename</strong> naming pattern.
+                </li>
+                <li><strong>Save Output to Server:</strong> Click the save icon to write the output directly to your server workspace in <strong>PDF (<code>.pdf</code>)</strong>, <strong>Word (<code>.docx</code>)</strong>, <strong>Markdown (<code>.md</code>)</strong>, <strong>HTML (<code>.html</code>)</strong>, <strong>CSV (<code>.csv</code>)</strong>, or <strong>Plain Text (<code>.txt</code>)</strong> formats. The target filename is pre-filled using the Artefact Type's naming pattern, and you can click <strong>Browse Folder</strong> to pick the destination folder.</li>
+            </ul>
+
+            <h3>Refine with AI (Bottom Right Pane)</h3>
+            <ul>
+                <li>After generating an initial output, use the <strong>Refine with AI</strong> chat bar to request targeted modifications, format adjustments, or additional sections.</li>
+                <li><strong>One-Click Re-Run:</strong> Click on any of your previous user message bubbles in the chat thread to immediately re-run that instruction.</li>
             </ul>
         </section>
 
         <section id="bulk-processor">
             <h2>Using the Bulk Processor</h2>
-            <p>The Bulk Processor allows you to apply a specific conversion or document analysis task to multiple files simultaneously.</p>
+            <p>The <strong>Bulk Processor</strong> enables you to queue and execute conversions or document analyses across multiple files and server folders in a batch.</p>
             <ul>
-                <li><strong>File Queueing:</strong> Upload multiple local files/zip archives, or click <strong>Server Files</strong> to pick files or folders directly from the server using the interactive Server Folder/File Picker.</li>
-                <li><strong>Target Format:</strong> Select your target output format from both Code formats and Document formats (e.g., BRD, FSD, L3 Java, Python), matching Nexus Studio's target formats.</li>
-                <li><strong>Delivery Options:</strong> Download converted files as a local ZIP archive, or select <strong>Save to Server Folder</strong>. When saving to server, click <strong>Browse</strong> to visually select target server directories.</li>
-                <li><strong>Job Remarks (Optional):</strong> Add custom descriptions or notes to your batch processing job.</li>
-                <li><strong>Execution & Audit:</strong> Monitor batch execution progress in real-time. Pause, resume, or cancel jobs as needed. Detailed execution logs, including user info, target format, and job remarks, are automatically recorded in the system Audit Logs.</li>
+                <li><strong>Batch Configuration (Step 1):</strong>
+                    <ul>
+                        <li><strong>Remarks:</strong> Add optional notes or batch identifiers that will be recorded in the job queue and Audit Logs.</li>
+                        <li><strong>Target Output Format (Mandatory):</strong> Select any enabled Code or Document format. The format's configured default output type, AI model, and output language are automatically applied and shown as a hint.</li>
+                        <li><strong>Delivery:</strong> Choose <strong>Local Download</strong> (automatically downloads each converted file as it finishes) or <strong>Save to Server Folder</strong> (click <strong>Browse</strong> to select the destination folder on the server; existing files are never overwritten—numeric suffixes like <code>_1</code>, <code>_2</code> are appended automatically).</li>
+                        <li><strong>Chat History:</strong> Optionally select a <strong>Saved Chat</strong> created in Nexus Studio. For each file in the batch, the Bulk Processor will perform the initial conversion and then sequentially replay every refinement instruction from that saved chat.</li>
+                    </ul>
+                </li>
+                <li><strong>Staging Input Sources (Step 2 &amp; 3):</strong>
+                    <ul>
+                        <li>Drag and drop multiple local files onto the dropzone, or click <strong>Select Server Files</strong> to pick individual server files or an entire server folder (all files inside the folder and its subfolders are staged automatically).</li>
+                        <li>Review the <strong>Files Added</strong> staging list, which calculates the <strong>Projected Tokens</strong> and <strong>Estimated Cost</strong> for each staged file and displays the batch total.</li>
+                        <li>Click <strong>Send to Queue</strong> to add the staged items to the Job Queue with status <code>Ready</code>.</li>
+                    </ul>
+                </li>
+                <li><strong>Job Queue Monitoring &amp; Execution (Right Pane):</strong>
+                    <ul>
+                        <li>Search queued jobs by filename or Reference ID, and click any column header (<strong>Ref ID</strong>, <strong>Filename</strong>, <strong>Target Format</strong>, <strong>Queued</strong>, <strong>Status</strong>, <strong>Projected Tokens / Cost</strong>, <strong>Actual Tokens / Cost</strong>) to sort the queue.</li>
+                        <li>Compare <strong>Projected Tokens / Cost</strong> against real-time <strong>Actual Tokens / Cost</strong> (including percentage variance and cumulative totals across all queued jobs in the table footer).</li>
+                        <li><strong>Per-Job Configuration &amp; Actions:</strong> Click the <strong>Info (<code>i</code>)</strong> icon on any job row to inspect timestamps/metadata or override that individual job's <strong>AI Model</strong>, <strong>Target Output Format</strong>, <strong>Output Type</strong> (<code>.html</code>, <code>.md</code>, <code>.csv</code>, <code>.pdf</code>, <code>.txt</code>), <strong>Delivery</strong>, <strong>Chat History</strong>, or <strong>Remarks</strong>. You can also pause, resume, or delete individual jobs, or view and copy detailed error messages if a job fails.</li>
+                        <li><strong>Batch Controls:</strong> Click <strong>Start Batch Job</strong> to begin processing, <strong>Pause / Resume</strong> or <strong>Stop</strong> during execution, and <strong>Clear all done jobs</strong> to clean up completed entries.</li>
+                    </ul>
+                </li>
             </ul>
         </section>
 
         <section id="file-explorer">
             <h2>Using the File Explorer</h2>
-            <p>The File Explorer gives you access to the server's file system allocated to your account.</p>
-            <p>You can view, download, rename, move, and delete files that have been generated by the AI or uploaded by you. System administrators have access to view files across all users.</p>
-            <p><strong>Note that any document saved in the server are stored in a non-persistent/temporary storage and are not automatically backed up. Any document/file stored is lost (non-recoverable) once the server is restarted.</strong></p>
+            <p>The <strong>File Explorer</strong> provides a two-pane interface to manage your personal server workspace directory.</p>
+            <ul>
+                <li><strong>Folders Tree (Left Pane):</strong> Browse your directory hierarchy. Click <strong>+ New</strong> to create a subfolder inside the currently selected folder.</li>
+                <li><strong>File Content Panel (Right Pane):</strong> View all subfolders and files within the selected directory along with their file sizes.
+                    <ul>
+                        <li><strong>Upload Files:</strong> Click <strong>Upload Files</strong> in the toolbar to upload one or more local files into the current folder.</li>
+                        <li><strong>Download:</strong> Click directly on any file row to download it to your computer.</li>
+                        <li><strong>Move (Drag &amp; Drop):</strong> Drag any file or subfolder row from the right panel and drop it onto a target folder in the left Folder Tree to move it.</li>
+                        <li><strong>Rename &amp; Delete:</strong> Use the edit (pencil) and delete (trash) action buttons on any row to rename or delete files and subfolders.</li>
+                    </ul>
+                </li>
+                <li><strong>Storage Quota:</strong> Your current disk space consumption vs. maximum quota is displayed in the top navigation bar. System administrators can access and manage files across user directories.</li>
+            </ul>
+            <div class="callout warning">
+                <strong>Important Storage Notice:</strong> Any document or file saved on the server is stored in non-persistent/temporary storage and is not automatically backed up. Files stored on the server may be lost and non-recoverable if the server instance is restarted or redeployed. Always download important outputs to your local machine.
+            </div>
         </section>
 
         <section id="system-administrator">
-            <h2>Using the System Administrator</h2>
-            <p>The System Administrator module is restricted to users with the Admin role. It provides access to:</p>
+            <h2>Using System Administration</h2>
+            <p>The <strong>System Administration</strong> module is accessible to all users from the Dashboard. It provides personal preference and usage tracking tabs for every user, plus system-wide configuration tabs for users with administrative role permissions.</p>
+
+            <h3 id="my-preferences">My Preferences (All Users)</h3>
             <ul>
-                <li><strong>User Management:</strong> Create, edit, and delete user accounts. You can view the number of failed login attempts for each user. If a user exceeds the maximum allowed attempts, their account is locked, and an admin can reset their failed login count here.</li>
-                <li><strong>Role Management:</strong> Define roles and assign specific feature permissions.</li>
-                <li><strong>Artefact Types & Personas:</strong> Configure input/target formats and AI personas. In the Add/Edit Artefact Type popup modal, admins can enable <strong>DLP (Data Loss Prevention)</strong> to automatically scan and scrub sensitive PII threats when generating outputs for that format.</li>
-                <li><strong>AI Models:</strong> Manage the list of available AI models.</li>
-                <li><strong>Audit Logs:</strong> View system-wide activity logs—including Nexus Studio and Bulk Processor executions, user logins, and administrative changes—for compliance and tracking.</li>
+                <li><strong>Profile Settings:</strong>
+                    <ul>
+                        <li>Update your <strong>Full Name</strong> and <strong>Email Address</strong> (used for authorship headers in generated artefacts and password reset emails).</li>
+                        <li><strong>Control Panel Side:</strong> Choose whether workspace control panels appear on the <strong>Right Side</strong> (default) or <strong>Left Side</strong>.</li>
+                        <li><strong>Preferred AI Model:</strong> Select your default AI model (and thinking level), which is used whenever a Target Output Format does not specify its own Default AI Model.</li>
+                        <li><strong>Preferred Currency (AI Meter &amp; Costs):</strong> Choose your display currency (<code>USD</code>, <code>EUR</code>, <code>GBP</code>, <code>JPY</code>, <code>SGD</code>, <code>PHP</code>, <code>AUD</code>, <code>CAD</code>, <code>INR</code>, <code>CNY</code>, <code>CHF</code>) for all cost projections, meters, and usage tables across the app.</li>
+                    </ul>
+                </li>
+                <li><strong>Security &amp; Password Change:</strong> Update your account password by providing your Current Password and confirming your New Password.</li>
+            </ul>
+
+            <h3 id="ai-usage-meter">AI Usage &amp; Meter (All Users &amp; Admins)</h3>
+            <ul>
+                <li><strong>Active Meter &amp; Current Usage vs. Limits:</strong> Track your active token count, input/output token split, total cost in your preferred currency, and rolling <strong>Hourly (60 min)</strong> and <strong>Weekly (7 days)</strong> provider limit progress bars (including your personal share of shared provider limits).</li>
+                <li><strong>Reset Active Meter:</strong> Click <strong>Reset Active Meter</strong> to zero out your active personal tally from that moment forward. Historical records are never deleted from the database and remain visible (greyed out) in the transaction log for auditing.</li>
+                <li><strong>Usage Breakdowns:</strong> View aggregated tables for <strong>Usage Breakdown by Conversion Type (Document vs. Code)</strong> and <strong>Usage Breakdown by AI Model</strong> (including Thinking Level).</li>
+                <li><strong>Transaction History &amp; Activity Log:</strong> Search and inspect every AI invocation, comparing <strong>Actual Tokens &amp; Cost</strong> against <strong>Projected Tokens &amp; Cost</strong>.</li>
+                <li><strong>Administrator System-Wide Overview (Admins Only):</strong> Administrators see an additional <strong>All-Time Usage (Database Preserved)</strong> card and a system-wide overview showing <strong>Total System Tokens</strong>, <strong>Total System Cost</strong>, <strong>Total Conversions</strong>, and a per-user usage breakdown across all accounts.</li>
+            </ul>
+
+            <h3 id="admin-management">Administrative Management Tabs (Authorized Roles)</h3>
+            <ul>
+                <li><strong>User Management:</strong> Create, edit, enable/disable, search, sort, and delete user accounts. View account creation date, last login, last password change, assigned roles, and failed login counts. Click <strong>Reset Logins</strong> to unlock an account that has exceeded the maximum failed login attempts.</li>
+                <li><strong>Role Management:</strong> Create and edit roles with granular feature permissions (<em>Nexus Studio</em>, <em>Bulk Upload</em>, <em>File Explorer</em>, <em>Admin Panel</em>, <em>User Management</em>, <em>Role Management</em>, <em>Artefact Types</em>, <em>Personas</em>, <em>AI Models</em>, <em>DLP Patterns</em>, <em>Settings</em>, <em>Audit Logs</em>, and <em>AI Usage &amp; Meter</em>).</li>
+                <li><strong>Artefact Types:</strong> Configure input and target formats used by Nexus Studio and the Bulk Processor:
+                    <ul>
+                        <li><strong>Usage &amp; Type:</strong> Set whether the format is used for <em>Input Only</em>, <em>Target Only</em>, or <em>Both</em>, and classify it as <em>Source Code</em>, <em>Document</em>, or <em>Both</em>.</li>
+                        <li><strong>Default AI Model &amp; Output Language:</strong> Assign a dedicated AI model and/or mandatory output language (from active Language Lookups) to the format. For documents, the entire document is generated in the chosen language; for code, comments, docstrings, and log/UI messages use the chosen language while keeping code syntax valid.</li>
+                        <li><strong>Default Output Type:</strong> Set the default file extension produced in Bulk Processor (<code>html</code>, <code>pdf</code>, <code>txt</code>, <code>csv</code>, <code>docx</code>, <code>xlsx</code>).</li>
+                        <li><strong>Output Template:</strong> Link an official template file from <code>static/templates/</code> using the searchable <strong>Template Browser</strong>. For <code>.docx</code> templates, OpusNexus AI extracts the full structural outline, styles, headers/footers, and table schemas so previews and exported Word documents strictly conform to the template.</li>
+                        <li><strong>Default References:</strong> Attach one or more server files or folders that will be automatically included as AI reference context whenever this format is generated.</li>
+                        <li><strong>Guardrails (Default Instructions):</strong> Define mandatory format-specific instructions that always take precedence over free-form user instructions or chat refinements.</li>
+                        <li><strong>Default Output Filename:</strong> Configure a filename pattern using placeholders: <code>{TargetOutputFormat}</code>, <code>{SourceFileName}</code>, <code>{ext}</code>, <code>{Date}</code>, and <code>{DateTime}</code>. Specifying a literal extension (e.g., <code>{SourceFileName}.tut</code>) enforces that extension on export.</li>
+                        <li><strong>Enable DLP (Data Loss Prevention):</strong> Automatically scan and redact sensitive PII and custom DLP regex matches before sending input content to the AI provider.</li>
+                    </ul>
+                </li>
+                <li><strong>AI Models:</strong> Add and manage AI models associated with an AI Provider. Configure each model's <strong>Name</strong>, <strong>Description</strong>, <strong>Thinking Level</strong> (<code>Low</code>, <code>Medium</code>, or <code>High</code>—controlling how much reasoning budget the model uses before answering), and <strong>Enabled</strong> status. You can register the same model name multiple times with different Thinking Levels so users and Artefact Types can choose the appropriate reasoning depth.</li>
+                <li><strong>AI Providers:</strong> Configure AI provider connections (<strong>Gemini</strong>, <strong>ChatGPT</strong>, <strong>Claude</strong>, or <strong>Copilot</strong>), including API Key, Organization ID, and custom Base URL, and designate the <strong>Active Provider</strong> used by the system.</li>
+                <li><strong>DLP Patterns:</strong> Define custom regular expression patterns and custom <strong>Replacement Text</strong> (e.g., <code>[REDACTED]</code> or <code>***</code>) to scrub organization-specific sensitive identifiers when DLP is enabled on an Artefact Type.</li>
+                <li><strong>Audit Logs:</strong> Search and sort system-wide activity logs—including logins, Nexus Studio and Bulk Processor runs, DOCX exports, and administrative changes. Administrators can export the logs to CSV (<strong>Export CSV</strong>) or clear the log history.</li>
             </ul>
         </section>
 
         <section id="settings">
-            <h2>System Settings</h2>
-            <p>The Settings tab (found within the System Administration module) allows admins to configure global parameters:</p>
+            <h2>Languages &amp; Policies &amp; Quotas</h2>
+            <p>Inside <strong>System Administration</strong>, the <strong>Languages</strong> and <strong>Policies &amp; Quotas</strong> tabs provide system-wide configuration:</p>
             <ul>
-                <li><strong>Storage & Security:</strong> Define password expiration policies, disk quotas, and the Maximum Failed Login Attempts before a user account is locked.</li>
-                <li><strong>AI Connections:</strong> Configure the active AI Provider (Google Gemini, OpenAI ChatGPT, Anthropic Claude, or Copilot) and securely enter the respective API keys. The system will route all AI requests to the active provider.</li>
+                <li><strong>Languages:</strong> Manage the system-wide <strong>Language Lookups</strong> available when configuring Artefact Types. For each language, you can set the <strong>Language Name</strong>, <strong>Language Code (ISO)</strong>, <strong>Description</strong>, <strong>High-Token Script</strong> indicator (for scripts such as CJK, Arabic, Cyrillic, or Indic that require higher token budgets in usage projections), and <strong>Active</strong> status.</li>
+                <li><strong>Policies &amp; Quotas:</strong>
+                    <ul>
+                        <li><strong>File System &amp; Quotas:</strong> Configure the per-user <strong>User Disk Storage Limit (GB)</strong> and <strong>Bulk Processor - Parallel Threads</strong>.</li>
+                        <li><strong>Security Policies:</strong> Configure <strong>Password Expiration (Months)</strong> and <strong>Max Failed Login Attempts</strong> before an account is locked.</li>
+                    </ul>
+                </li>
             </ul>
         </section>
         

@@ -21,6 +21,9 @@ from itsdangerous import URLSafeTimedSerializer
 from itsdangerous.exc import BadSignature, SignatureExpired
 
 import base64
+import threading
+
+from docx_template import extract_docx_template_outline, build_docx_from_template, normalize_ai_html
 
 IMAGE_EXTENSIONS = {
     '.png': 'image/png',
@@ -319,6 +322,7 @@ class Feature(db.Model):
 class Role(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(50), unique=True, nullable=False)
+    description = db.Column(db.String(255), nullable=True, default='')
     features = db.relationship('Feature', secondary='role_features', backref=db.backref('roles', lazy='dynamic'))
 
 class RoleFeatures(db.Model):
@@ -326,6 +330,7 @@ class RoleFeatures(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     role_id = db.Column(db.Integer, db.ForeignKey('role.id', ondelete='CASCADE'))
     feature_id = db.Column(db.Integer, db.ForeignKey('feature.id', ondelete='CASCADE'))
+    access_level = db.Column(db.String(20), nullable=False, default='write')  # 'read' or 'write'
 
 class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -333,7 +338,10 @@ class User(db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     email = db.Column(db.String(255), nullable=False, default='')
     fullname = db.Column(db.String(255), nullable=False, default='')
+    is_enabled = db.Column(db.Boolean, nullable=False, default=True)
     control_panel_position = db.Column(db.String(10), nullable=False, default='right')
+    preferred_currency = db.Column(db.String(10), nullable=False, default='USD')
+    meter_reset_at = db.Column(db.DateTime, nullable=True)
     default_model = db.Column(db.String(100), nullable=True)
     default_persona = db.Column(db.String(100), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -369,6 +377,10 @@ class AiProvider(db.Model):
     org_id = db.Column(db.String(255), nullable=True)
     base_url = db.Column(db.String(255), nullable=True)
     is_active = db.Column(db.Boolean, default=False)
+    # Optional administrator-defined usage limits (tokens). When NULL, the
+    # provider's published/default limits (PROVIDER_DEFAULT_LIMITS) apply.
+    hourly_token_limit = db.Column(db.BigInteger, nullable=True)
+    weekly_token_limit = db.Column(db.BigInteger, nullable=True)
 
 class AuditLog(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -380,16 +392,12 @@ class AuditLog(db.Model):
 class ModelConfig(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
+    description = db.Column(db.String(500), nullable=True)
+    thinking_level = db.Column(db.String(10), nullable=True, default='Medium')  # 'Low', 'Medium', 'High'
     enabled = db.Column(db.Boolean, default=True)
     is_default = db.Column(db.Boolean, default=False)
     provider_id = db.Column(db.Integer, db.ForeignKey('ai_provider.id', ondelete='SET NULL'), nullable=True)
     provider = db.relationship('AiProvider', backref=db.backref('models', lazy='dynamic'))
-
-class PersonaConfig(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(100), nullable=False)
-    enabled = db.Column(db.Boolean, default=True)
-    system_prompt = db.Column(db.Text, nullable=True)
 
 class FormatConfig(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -405,6 +413,9 @@ class FormatConfig(db.Model):
     default_ai_model = db.Column(db.String(100), nullable=True)
     guardrails = db.Column(db.Text, nullable=True)
     default_output_filename = db.Column(db.String(255), nullable=True)
+    default_references = db.Column(db.JSON, nullable=True)
+    target_language = db.Column(db.String(50), nullable=True, default='')
+    default_output_type = db.Column(db.String(20), nullable=True, default='html')
 
 class DlpPatternConfig(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -413,6 +424,14 @@ class DlpPatternConfig(db.Model):
     description = db.Column(db.String(255), nullable=True)
     enabled = db.Column(db.Boolean, default=True)
     replacement_string = db.Column(db.String(100), nullable=True)
+
+class LanguageConfig(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), unique=True, nullable=False)
+    code = db.Column(db.String(20), nullable=True, default='')
+    is_high_token = db.Column(db.Boolean, default=False)
+    enabled = db.Column(db.Boolean, default=True)
+    description = db.Column(db.String(255), nullable=True, default='')
 
 class UserPrompt(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -430,12 +449,661 @@ class SavedChat(db.Model):
     username = db.Column(db.String(100), nullable=True)
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
 
+class AiUsageLog(db.Model):
+    __tablename__ = 'ai_usage_log'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=True)
+    username = db.Column(db.String(100), nullable=False, index=True)
+    timestamp = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    module = db.Column(db.String(50), default='Nexus Studio')
+    conversion_type = db.Column(db.String(20), default='code')  # 'document' or 'code'
+    target_format = db.Column(db.String(100), nullable=True)
+    model_name = db.Column(db.String(100), nullable=False)
+    thinking_level = db.Column(db.String(10), nullable=True)
+    provider_type = db.Column(db.String(50), nullable=True)
+    input_tokens = db.Column(db.Integer, default=0)
+    output_tokens = db.Column(db.Integer, default=0)
+    total_tokens = db.Column(db.Integer, default=0)
+    cost_usd = db.Column(db.Float, default=0.0)
+    projected_tokens = db.Column(db.Integer, nullable=True)
+    projected_cost_usd = db.Column(db.Float, nullable=True)
+    details = db.Column(db.String(255), nullable=True)
 
+# Currency exchange rates relative to USD
+CURRENCY_RATES = {
+    'USD': {'symbol': '$', 'rate': 1.0, 'name': 'US Dollar'},
+    'EUR': {'symbol': '€', 'rate': 0.92, 'name': 'Euro'},
+    'GBP': {'symbol': '£', 'rate': 0.79, 'name': 'British Pound'},
+    'JPY': {'symbol': '¥', 'rate': 152.0, 'name': 'Japanese Yen'},
+    'SGD': {'symbol': 'S$', 'rate': 1.34, 'name': 'Singapore Dollar'},
+    'PHP': {'symbol': '₱', 'rate': 58.0, 'name': 'Philippine Peso'},
+    'AUD': {'symbol': 'A$', 'rate': 1.52, 'name': 'Australian Dollar'},
+    'CAD': {'symbol': 'C$', 'rate': 1.38, 'name': 'Canadian Dollar'},
+    'INR': {'symbol': '₹', 'rate': 84.0, 'name': 'Indian Rupee'},
+    'CNY': {'symbol': '¥', 'rate': 7.25, 'name': 'Chinese Yuan'},
+    'CHF': {'symbol': 'CHF', 'rate': 0.88, 'name': 'Swiss Franc'}
+}
 
+def get_model_token_rates(model_name):
+    m = (model_name or '').lower()
+    if 'flash' in m:
+        return 0.075, 0.30
+    elif 'pro' in m or 'opus' in m:
+        return 1.25, 5.00
+    elif 'gpt-4o-mini' in m:
+        return 0.15, 0.60
+    elif 'gpt-4o' in m or 'chatgpt-4' in m:
+        return 2.50, 10.00
+    elif 'claude-3-5-sonnet' in m or 'sonnet' in m:
+        return 3.00, 15.00
+    elif 'haiku' in m:
+        return 0.25, 1.25
+    else:
+        return 0.10, 0.40
+
+def calc_cost_usd(model_name, input_tokens, output_tokens):
+    in_rate, out_rate = get_model_token_rates(model_name)
+    cost = (input_tokens * in_rate / 1_000_000.0) + (output_tokens * out_rate / 1_000_000.0)
+    return round(cost, 6)
+
+def format_currency_cost(cost_usd, currency_code='USD'):
+    cur = (currency_code or 'USD').upper()
+    c_info = CURRENCY_RATES.get(cur, CURRENCY_RATES['USD'])
+    val = cost_usd * c_info['rate']
+    return {
+        'currency': cur,
+        'symbol': c_info['symbol'],
+        'amount': round(val, 6),
+        'formatted': f"{c_info['symbol']}{val:.4f} {cur}" if val < 1 else f"{c_info['symbol']}{val:.2f} {cur}"
+    }
+
+# ---------------------------------------------------------------------------
+# Output languages (single source of truth for all language dropdowns)
+# ---------------------------------------------------------------------------
+OUTPUT_LANGUAGES = [
+    'English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Dutch',
+    'Swedish', 'Norwegian', 'Danish', 'Finnish', 'Polish', 'Czech', 'Hungarian',
+    'Romanian', 'Greek', 'Turkish', 'Russian', 'Ukrainian', 'Arabic', 'Hebrew',
+    'Hindi', 'Bengali', 'Tamil', 'Urdu', 'Japanese', 'Korean',
+    'Chinese (Simplified)', 'Chinese (Traditional)', 'Thai', 'Vietnamese',
+    'Indonesian', 'Malay', 'Filipino (Tagalog)'
+]
+# Scripts that typically need noticeably more tokens per word than Latin text
+HIGH_TOKEN_LANGUAGES = {
+    'Japanese', 'Korean', 'Chinese (Simplified)', 'Chinese (Traditional)', 'Thai',
+    'Arabic', 'Hebrew', 'Hindi', 'Bengali', 'Tamil', 'Urdu', 'Greek', 'Russian', 'Ukrainian'
+}
+
+DEFAULT_LANGUAGE_CODES = {
+    'English': 'en', 'Spanish': 'es', 'French': 'fr', 'German': 'de', 'Italian': 'it',
+    'Portuguese': 'pt', 'Dutch': 'nl', 'Swedish': 'sv', 'Norwegian': 'no', 'Danish': 'da',
+    'Finnish': 'fi', 'Polish': 'pl', 'Czech': 'cs', 'Hungarian': 'hu', 'Romanian': 'ro',
+    'Greek': 'el', 'Turkish': 'tr', 'Russian': 'ru', 'Ukrainian': 'uk', 'Arabic': 'ar',
+    'Hebrew': 'he', 'Hindi': 'hi', 'Bengali': 'bn', 'Tamil': 'ta', 'Urdu': 'ur',
+    'Japanese': 'ja', 'Korean': 'ko', 'Chinese (Simplified)': 'zh-Hans',
+    'Chinese (Traditional)': 'zh-Hant', 'Thai': 'th', 'Vietnamese': 'vi',
+    'Indonesian': 'id', 'Malay': 'ms', 'Filipino (Tagalog)': 'fil'
+}
+
+def is_high_token_language(lang_name):
+    if not lang_name:
+        return False
+    try:
+        lang_obj = LanguageConfig.query.filter_by(name=lang_name).first()
+        if lang_obj:
+            return bool(lang_obj.is_high_token)
+    except Exception:
+        pass
+    return lang_name in HIGH_TOKEN_LANGUAGES
+
+# ---------------------------------------------------------------------------
+# AI model thinking levels
+# ---------------------------------------------------------------------------
+THINKING_LEVELS = ['Low', 'Medium', 'High']
+# Extra (billed-as-output) reasoning tokens, as a fraction of the visible output
+THINKING_OUTPUT_MULTIPLIER = {'Low': 0.2, 'Medium': 0.6, 'High': 1.5}
+GEMINI_25_THINKING_BUDGET = {'Low': 1024, 'Medium': 8192, 'High': 24576}
+CLAUDE_THINKING_BUDGET = {'Low': 2048, 'Medium': 6000, 'High': 16000}
+
+def normalize_thinking_level(level):
+    lvl = (level or '').strip().capitalize()
+    return lvl if lvl in THINKING_LEVELS else 'Medium'
+
+def model_display_label(name, thinking_level):
+    return f"{name} ({normalize_thinking_level(thinking_level)})"
+
+def resolve_model_selection(model_choice, model_id=None, fmt=None):
+    """Return (model_name, thinking_level, model_config_or_None) for a request."""
+    m = None
+    if model_id not in (None, '', 'Auto', 'auto'):
+        try:
+            m = db.session.get(ModelConfig, int(model_id))
+        except (TypeError, ValueError):
+            m = None
+    if m:
+        return m.name, normalize_thinking_level(m.thinking_level), m
+    name = (model_choice or '').strip()
+    if not name or name.lower() == 'auto':
+        name = (fmt.default_ai_model.strip() if (fmt and fmt.default_ai_model and fmt.default_ai_model.strip()) else DEFAULT_AI_MODEL)
+    m = ModelConfig.query.filter_by(name=name).first()
+    return name, normalize_thinking_level(m.thinking_level if m else None), m
+
+# ---------------------------------------------------------------------------
+# Artefact-aware token / cost projection
+# ---------------------------------------------------------------------------
+PROMPT_OVERHEAD_TOKENS = 1200   # guardrails, authorship rules, output-format instructions
+IMAGE_TOKENS = 258
+ARTEFACT_PROFILES = {
+    'spec_document': {'label': 'Specification document (template-driven)', 'base': 4000, 'ratio': 0.6, 'min': 3000, 'max': 16000},
+    'document':      {'label': 'General document',                         'base': 1500, 'ratio': 0.4, 'min': 1200, 'max': 12000},
+    'review':        {'label': 'Review / analysis',                        'base': 800,  'ratio': 0.25, 'min': 800, 'max': 6000},
+    'code':          {'label': 'Code conversion',                          'base': 300,  'ratio': 1.1, 'min': 600,  'max': 16000},
+    'unit_test':     {'label': 'Unit test generation',                     'base': 500,  'ratio': 1.5, 'min': 1000, 'max': 16000},
+    'script':        {'label': 'Shell script',                             'base': 200,  'ratio': 0.9, 'min': 400,  'max': 8000},
+}
+
+def classify_artefact(fmt, action):
+    a = (action or '').lower()
+    ftype = (fmt.type if fmt else '') or ''
+    if a == 'review only' or a.startswith('review'):
+        return 'review'
+    if 'unit test' in a or '(tut)' in a or ' tut' in a or 'test framework' in a:
+        return 'unit_test'
+    if ftype == 'doc' or any(k in a for k in ['brd', 'fsd', 'tsd', 'specification', 'document', 'summary', 'report']):
+        if (fmt and fmt.template_path) or any(k in a for k in ['brd', 'fsd', 'tsd', 'specification']):
+            return 'spec_document'
+        return 'document'
+    if 'shell' in a or a.endswith('script') and 'python' not in a and 'java' not in a:
+        return 'script'
+    return 'code'
+
+def is_document_artefact(fmt, action):
+    return classify_artefact(fmt, action) in ('spec_document', 'document', 'review')
+
+# --- DEFAULT OUTPUT FILENAME ---
+# Supported placeholders in an Artefact Type's "Default Output Filename":
+#   {TargetOutputFormat}, {SourceFileName}, {ext}, {Date} (YYYY-MM-DD), {DateTime} (YYYYMMDD_HHMMSS)
+_EXT_PLACEHOLDER_RE = re.compile(r'\.?\{ext\}', re.IGNORECASE)
+_LITERAL_EXT_RE = re.compile(r'\.([A-Za-z0-9]{1,10})$')
+_UNSAFE_FILENAME_CHARS_RE = re.compile(r'[\\/:*?"<>|\r\n\t]+')
+
+def _source_stem(source_name):
+    """Return the bare file name (no folder, no extension) of a source reference."""
+    s = (source_name or '').strip()
+    m = re.match(r'^---\s*Source:\s*(.+?)\s*---', s)
+    if m:
+        s = m.group(1)
+    s = s.replace('[Server path:', '').replace('[SERVER_FILE:', '').rstrip(']').strip()
+    s = s.replace('\\', '/').rstrip('/').split('/')[-1]
+    return re.sub(r'\.[^.]+$', '', s).strip()
+
+def _source_ref_label(ref):
+    """Short label for a source reference (inline sources carry their full content)."""
+    s = str(ref or '').strip()
+    first = s.split('\n', 1)[0].strip()
+    m = re.match(r'^---\s*Source:\s*(.+?)\s*---', first)
+    return m.group(1) if m else first[:200]
+
+def output_filename_pattern(fmt, action, has_source=True):
+    """The Default Output Filename configured for the Artefact Type, or the system default."""
+    pattern = (fmt.default_output_filename or '').strip() if fmt else ''
+    if pattern:
+        return pattern
+    return '{TargetOutputFormat} - {SourceFileName}' if has_source else '{TargetOutputFormat}'
+
+def output_filename_fixed_ext(pattern):
+    """Literal extension mandated by the pattern (e.g. 'tut' for '{SourceFileName}.tut'), else None."""
+    if not pattern or _EXT_PLACEHOLDER_RE.search(pattern):
+        return None
+    m = _LITERAL_EXT_RE.search(pattern.strip())
+    return m.group(1) if m else None
+
+def build_output_filename(fmt, action, source_name='', ext=None):
+    """Resolve the Artefact Type's Default Output Filename.
+
+    - ext=None returns the name without the dynamic extension (a literal extension
+      mandated by the pattern is kept).
+    - A literal extension in the pattern always wins over the requested ext.
+    Returns (filename, fixed_ext).
+    """
+    stem = _source_stem(source_name)
+    pattern = output_filename_pattern(fmt, action, has_source=bool(stem))
+    fixed_ext = output_filename_fixed_ext(pattern)
+    now = datetime.now()
+    name = pattern
+    if fixed_ext:
+        name = name[: -(len(fixed_ext) + 1)]
+    else:
+        name = _EXT_PLACEHOLDER_RE.sub('', name)
+    name = re.sub(r'\{TargetOutputFormat\}', lambda _: action or '', name, flags=re.IGNORECASE)
+    name = re.sub(r'\{SourceFileName\}', lambda _: stem, name, flags=re.IGNORECASE)
+    name = re.sub(r'\{DateTime\}', lambda _: now.strftime('%Y%m%d_%H%M%S'), name, flags=re.IGNORECASE)
+    name = re.sub(r'\{Date\}', lambda _: now.strftime('%Y-%m-%d'), name, flags=re.IGNORECASE)
+    name = _UNSAFE_FILENAME_CHARS_RE.sub('_', name)
+    name = re.sub(r'\s+-\s*$|^\s*-\s+', '', name).strip(' ._') or (action or 'output')
+    final_ext = fixed_ext or (ext.lstrip('.') if ext else None)
+    return (f"{name}.{final_ext}" if final_ext else name), fixed_ext
+
+_template_text_cache = {}
+
+def resolve_template_file(template_path):
+    if not template_path:
+        return None
+    for opt in [
+        os.path.join(app.root_path, 'static', 'templates', template_path),
+        os.path.join(app.root_path, 'static', 'templates', template_path.lstrip('/')),
+        os.path.join(app.root_path, template_path.lstrip('/')),
+        template_path,
+    ]:
+        if os.path.isfile(opt):
+            return opt
+    return None
+
+def read_template_for_prompt(path):
+    """Template content as given to the AI. For .docx templates a structure-preserving
+    outline (heading levels + numbering, tables with their columns, lists, placeholders)
+    is used, because plain text extraction loses the layout the output must follow."""
+    if path and path.lower().endswith('.docx'):
+        try:
+            outline = extract_docx_template_outline(path)
+            if outline:
+                return outline
+        except Exception as e:
+            print(f"Template outline extraction failed for {path}: {e}; falling back to plain text.")
+    return read_any_file(path)
+
+def get_template_token_count(fmt):
+    path = resolve_template_file(fmt.template_path) if fmt else None
+    if not path:
+        return 0
+    try:
+        key = (path, os.path.getmtime(path))
+        if key not in _template_text_cache:
+            _template_text_cache[key] = len(read_template_for_prompt(path) or '') // 4
+        return _template_text_cache[key]
+    except Exception:
+        return 0
+
+def estimate_artefact_usage(model_name, thinking_level, fmt, action, source_chars, images_count=0, language=''):
+    """General, artefact-type-aware projection. Actual usage is recorded after generation."""
+    category = classify_artefact(fmt, action)
+    prof = ARTEFACT_PROFILES[category]
+    source_tokens = max(0, int(source_chars) // 4)
+    template_tokens = get_template_token_count(fmt)
+    input_tokens = source_tokens + template_tokens + PROMPT_OVERHEAD_TOKENS + int(images_count) * IMAGE_TOKENS
+
+    output_tokens = int(prof['base'] + prof['ratio'] * source_tokens)
+    output_tokens = max(prof['min'], min(prof['max'], output_tokens))
+    lang = (language or (fmt.target_language if fmt else '') or '').strip()
+    if is_high_token_language(lang):
+        output_tokens = int(output_tokens * (1.4 if category in ('spec_document', 'document', 'review') else 1.05))
+
+    level = normalize_thinking_level(thinking_level)
+    thinking_tokens = int(output_tokens * THINKING_OUTPUT_MULTIPLIER[level])
+    billed_output = output_tokens + thinking_tokens
+    total = input_tokens + billed_output
+    cost_usd = calc_cost_usd(model_name, input_tokens, billed_output)
+    return {
+        'category': category,
+        'category_label': prof['label'],
+        'model': model_name,
+        'thinking_level': level,
+        'input_tokens': input_tokens,
+        'template_tokens': template_tokens,
+        'output_tokens': output_tokens,
+        'thinking_tokens': thinking_tokens,
+        'total_tokens': total,
+        'total_tokens_low': int(total * 0.6),
+        'total_tokens_high': int(total * 1.6),
+        'cost_usd': cost_usd,
+        'cost_usd_low': round(cost_usd * 0.6, 6),
+        'cost_usd_high': round(cost_usd * 1.6, 6),
+    }
+
+# ---------------------------------------------------------------------------
+# Template-driven preview styling (Nexus Studio Output Preview)
+# ---------------------------------------------------------------------------
+_template_style_cache = {}
+
+def _docx_rpr_props(xml_fragment):
+    props = {}
+    if not xml_fragment:
+        return props
+    m = re.search(r'<w:rFonts[^>]*w:ascii="([^"]+)"', xml_fragment)
+    if m: props['font'] = m.group(1)
+    m = re.search(r'<w:sz w:val="(\d+)"', xml_fragment)
+    if m: props['size_pt'] = int(m.group(1)) / 2.0
+    m = re.search(r'<w:color w:val="([0-9A-Fa-f]{6})"', xml_fragment)
+    if m: props['color'] = '#' + m.group(1)
+    if re.search(r'<w:b/>|<w:b w:val="(?:1|true)"', xml_fragment): props['bold'] = True
+    if re.search(r'<w:i/>|<w:i w:val="(?:1|true)"', xml_fragment): props['italic'] = True
+    return props
+
+def _docx_style(styles_xml, style_id):
+    m = re.search(r'<w:style [^>]*w:styleId="%s".*?</w:style>' % re.escape(style_id), styles_xml, re.S)
+    return m.group(0) if m else ''
+
+def _docx_part_text(xml):
+    tokens = [t.strip() for t in re.findall(r'<w:t[^>]*>([^<]*)</w:t>', xml or '')]
+    # Drop empty runs and bare page-number field results (e.g. "13")
+    text = ' '.join(t for t in tokens if t and not t.isdigit())
+    return re.sub(r'\s+', ' ', text).strip()
+
+def _css_block(selector, props, extra=''):
+    rules = []
+    if props.get('font'): rules.append(f"font-family: '{props['font']}', 'Segoe UI', Arial, sans-serif")
+    if props.get('size_pt'): rules.append(f"font-size: {props['size_pt']}pt")
+    if props.get('color'): rules.append(f"color: {props['color']}")
+    if props.get('bold'): rules.append('font-weight: 700')
+    if props.get('italic'): rules.append('font-style: italic')
+    return f"{selector} {{ {'; '.join(rules)}{'; ' if rules and extra else ''}{extra} }}\n"
+
+def extract_docx_preview_style(path):
+    import base64
+    z = zipfile.ZipFile(path)
+    names = z.namelist()
+    styles = z.read('word/styles.xml').decode('utf-8', errors='ignore') if 'word/styles.xml' in names else ''
+    document = z.read('word/document.xml').decode('utf-8', errors='ignore') if 'word/document.xml' in names else ''
+    theme = z.read('word/theme/theme1.xml').decode('utf-8', errors='ignore') if 'word/theme/theme1.xml' in names else ''
+
+    theme_font = None
+    m = re.search(r'<a:minorFont>\s*<a:latin typeface="([^"]+)"', theme)
+    if m: theme_font = m.group(1)
+    defaults = _docx_rpr_props((re.search(r'<w:docDefaults>.*?</w:docDefaults>', styles, re.S) or [''])[0] if styles else '')
+    normal = _docx_rpr_props(_docx_style(styles, 'Normal'))
+    body = {'font': normal.get('font') or defaults.get('font') or theme_font or 'Calibri',
+            'size_pt': normal.get('size_pt') or defaults.get('size_pt') or 10,
+            'color': normal.get('color') or defaults.get('color') or '#1a1a1a'}
+
+    css = ''
+    for tag, sid, fallback_size in [('h1', 'Heading1', 16), ('h2', 'Heading2', 14), ('h3', 'Heading3', 12), ('h4', 'Heading4', 11)]:
+        p = _docx_rpr_props(_docx_style(styles, sid))
+        p.setdefault('font', body['font']); p.setdefault('size_pt', fallback_size); p.setdefault('color', body['color']); p.setdefault('bold', True)
+        css += _css_block(tag, p, 'margin: 1.1em 0 0.35em 0; line-height: 1.25')
+    title = _docx_rpr_props(_docx_style(styles, 'Title'))
+    if title:
+        title.setdefault('font', body['font']); title.setdefault('color', body['color'])
+        css += _css_block('.doc-title, h1.title', title, 'margin: 0 0 0.6em 0')
+
+    border = '#c0c0c0'
+    m = re.search(r'<w:insideH [^>]*w:color="([0-9A-Fa-f]{6})"', _docx_style(styles, 'TableGrid'))
+    if m: border = '#' + m.group(1)
+    accent = None
+    m = re.search(r'<a:accent1>\s*<a:srgbClr val="([0-9A-Fa-f]{6})"', theme)
+    if m: accent = '#' + m.group(1)
+
+    # Page geometry: the body's main section is the LAST sectPr in document.xml
+    page_w_mm, margins = 210.0, [25.4, 25.4, 25.4, 25.4]
+    sizes = re.findall(r'<w:pgSz [^>]*w:w="(\d+)"', document)
+    if sizes: page_w_mm = round(int(sizes[-1]) / 56.7, 1)
+    mars = re.findall(r'<w:pgMar ([^>]*)/>', document)
+    if mars:
+        attrs = dict(re.findall(r'w:(\w+)="(\d+)"', mars[-1]))
+        margins = [round(int(attrs.get(k, 1440)) / 56.7, 1) for k in ('top', 'right', 'bottom', 'left')]
+
+    # Header (logo + text) / footer text from the main section's default references
+    header_html = footer_html = ''
+    rels = z.read('word/_rels/document.xml.rels').decode('utf-8', errors='ignore') if 'word/_rels/document.xml.rels' in names else ''
+    rel_map = dict(re.findall(r'Id="([^"]+)"[^>]*Target="([^"]+)"', rels))
+    rel_map.update({k: v for v, k in re.findall(r'Target="([^"]+)"[^>]*Id="([^"]+)"', rels)})
+    sects = re.findall(r'<w:sectPr.*?</w:sectPr>', document, re.S)
+
+    def ref_part(kind):
+        # Sections inherit headers/footers from previous sections, so search from the
+        # last section backwards, preferring 'default', then 'first', then 'even'.
+        refs = []
+        for sect in reversed(sects):
+            for tag in re.findall(r'<w:%sReference [^>]*/>' % kind, sect):
+                t = re.search(r'w:type="([^"]+)"', tag)
+                rid = re.search(r'r:id="([^"]+)"', tag)
+                if rid:
+                    refs.append((t.group(1) if t else 'default', rid.group(1)))
+        for wanted in ('default', 'first', 'even'):
+            for t, rid in refs:
+                target = rel_map.get(rid)
+                if t == wanted and target:
+                    return 'word/' + target.lstrip('/')
+        return None
+
+    hdr_part = ref_part('header')
+    if hdr_part and hdr_part in names:
+        hxml = z.read(hdr_part).decode('utf-8', errors='ignore')
+        logo = ''
+        hrels_name = hdr_part.replace('word/', 'word/_rels/') + '.rels'
+        if hrels_name in names:
+            hrels = z.read(hrels_name).decode('utf-8', errors='ignore')
+            hmap = dict(re.findall(r'Id="([^"]+)"[^>]*Target="([^"]+)"', hrels))
+            hmap.update({k: v for v, k in re.findall(r'Target="([^"]+)"[^>]*Id="([^"]+)"', hrels)})
+            for rid in re.findall(r'r:embed="([^"]+)"', hxml):
+                tgt = hmap.get(rid, '')
+                media = 'word/' + tgt.lstrip('/') if tgt and not tgt.startswith('word/') else tgt
+                ext = media.lower().rsplit('.', 1)[-1] if media else ''
+                if media in names and ext in ('png', 'jpg', 'jpeg', 'gif'):
+                    mime = 'image/png' if ext == 'png' else ('image/gif' if ext == 'gif' else 'image/jpeg')
+                    logo = f'<img src="data:{mime};base64,{base64.b64encode(z.read(media)).decode()}" alt="logo">'
+                    break
+        htext = html_lib_escape(_docx_part_text(hxml))
+        if logo or htext:
+            header_html = f'<div class="tpl-header">{logo}<span>{htext}</span></div>'
+    ftr_part = ref_part('footer')
+    if ftr_part and ftr_part in names:
+        ftext = html_lib_escape(_docx_part_text(z.read(ftr_part).decode('utf-8', errors='ignore')))
+        if ftext:
+            footer_html = f'<div class="tpl-footer">{ftext}</div>'
+
+    page_css = (
+        f".page {{ width: {page_w_mm}mm; padding: {margins[0]}mm {margins[1]}mm {margins[2]}mm {margins[3]}mm; }}\n"
+        + _css_block('.page', body, 'line-height: 1.45')
+        + f"table {{ border-collapse: collapse; width: 100%; margin: 10px 0; }}\n"
+        + f"th, td {{ border: 1px solid {border}; padding: 4px 7px; vertical-align: top; text-align: left; }}\n"
+        + f"th {{ background: {accent or '#f2f2f2'}; color: {'#ffffff' if accent else 'inherit'}; font-weight: 700; }}\n"
+        + (f"a {{ color: {accent}; }}\n" if accent else '')
+    )
+    return {'kind': 'docx', 'css': page_css + css, 'header_html': header_html, 'footer_html': footer_html}
+
+def html_lib_escape(text):
+    import html as _h
+    return _h.escape(text or '')
+
+def get_template_preview_style(fmt):
+    """Return the styling the Output Preview should use for this artefact type."""
+    path = resolve_template_file(fmt.template_path) if fmt else None
+    is_doc = is_document_artefact(fmt, fmt.name if fmt else '')
+    result = {'kind': 'none', 'is_document': is_doc, 'css': '', 'header_html': '', 'footer_html': '',
+              'template_name': os.path.basename(path) if path else ''}
+    if not path:
+        return result
+    try:
+        key = (path, os.path.getmtime(path))
+        if key in _template_style_cache:
+            return {**result, **_template_style_cache[key]}
+        ext = path.lower().rsplit('.', 1)[-1]
+        style = {}
+        if ext == 'docx':
+            style = extract_docx_preview_style(path)
+        elif ext in ('html', 'htm'):
+            with open(path, 'r', encoding='utf-8', errors='ignore') as fh:
+                raw = fh.read()
+            style = {'kind': 'html', 'css': '\n'.join(re.findall(r'<style[^>]*>([\s\S]*?)</style>', raw, re.I))}
+        else:
+            style = {'kind': 'text'}
+        _template_style_cache[key] = style
+        return {**result, **style}
+    except Exception as e:
+        print(f"Failed to extract template preview style from {path}: {e}")
+        return result
+
+# ---------------------------------------------------------------------------
+# AI provider usage limits (hourly / weekly, tokens)
+# ---------------------------------------------------------------------------
+# Defaults used until real plan limits are configured. Override per provider type
+# in config.properties (e.g. LIMIT_GEMINI_HOURLY_TOKENS=2000000) or, in future,
+# per provider record (AiProvider.hourly_token_limit / weekly_token_limit).
+PROVIDER_DEFAULT_LIMITS = {
+    'gemini':  {'hourly': 1_000_000, 'weekly': 50_000_000},
+    'chatgpt': {'hourly': 1_000_000, 'weekly': 50_000_000},
+    'claude':  {'hourly': 1_000_000, 'weekly': 50_000_000},
+}
+USAGE_ALERT_REMAINING_PCT = 10
+
+def get_provider_limits(provider):
+    ptype = (provider.provider_type if provider else 'gemini') or 'gemini'
+    base = dict(PROVIDER_DEFAULT_LIMITS.get(ptype, PROVIDER_DEFAULT_LIMITS['gemini']))
+    source = 'provider'
+    props = globals().get('_config_props') or {}
+    for window in ('hourly', 'weekly'):
+        key = f"LIMIT_{ptype.upper()}_{window.upper()}_TOKENS"
+        val = os.environ.get(key, props.get(key))
+        if val:
+            try: base[window] = int(val)
+            except ValueError: pass
+    if provider is not None:
+        if provider.hourly_token_limit:
+            base['hourly'] = int(provider.hourly_token_limit); source = 'admin'
+        if provider.weekly_token_limit:
+            base['weekly'] = int(provider.weekly_token_limit); source = 'admin'
+    return base, source
+
+def post_json_with_thinking_fallback(url, headers, payload_with_thinking, payload_plain):
+    """POST JSON with thinking parameters; on HTTP 400 (parameter unsupported by the
+    model) retry once without them. Returns (result_json, thinking_applied)."""
+    import urllib.request
+    import urllib.error
+    import json as _json
+
+    def _post(payload):
+        req = urllib.request.Request(url, data=_json.dumps(payload).encode('utf-8'), headers=headers)
+        with urllib.request.urlopen(req) as resp:
+            return _json.loads(resp.read().decode('utf-8'))
+
+    try:
+        return _post(payload_with_thinking), True
+    except urllib.error.HTTPError as e:
+        if e.code != 400:
+            raise
+        print(f"Thinking parameters rejected by provider (HTTP 400); retrying without them.")
+    return _post(payload_plain), False
+
+def html_or_text_to_markdown(content):
+    if not content:
+        return ""
+    text = content.strip()
+    if not (text.startswith('<') and ('</' in text or '/>' in text or '<!doctype' in text.lower())):
+        return text
+    
+    import re
+    import html as html_lib
+    text = re.sub(r'<style[^>]*>[\s\S]*?</style>', '', text, flags=re.I)
+    text = re.sub(r'<script[^>]*>[\s\S]*?</script>', '', text, flags=re.I)
+    text = re.sub(r'<h1[^>]*>(.*?)</h1>', r'\n# \1\n\n', text, flags=re.I | re.S)
+    text = re.sub(r'<h2[^>]*>(.*?)</h2>', r'\n## \1\n\n', text, flags=re.I | re.S)
+    text = re.sub(r'<h3[^>]*>(.*?)</h3>', r'\n### \1\n\n', text, flags=re.I | re.S)
+    text = re.sub(r'<h4[^>]*>(.*?)</h4>', r'\n#### \1\n\n', text, flags=re.I | re.S)
+    text = re.sub(r'<h5[^>]*>(.*?)</h5>', r'\n##### \1\n\n', text, flags=re.I | re.S)
+    text = re.sub(r'<h6[^>]*>(.*?)</h6>', r'\n###### \1\n\n', text, flags=re.I | re.S)
+    text = re.sub(r'<(?:strong|b)[^>]*>(.*?)</(?:strong|b)>', r'**\1**', text, flags=re.I | re.S)
+    text = re.sub(r'<(?:em|i)[^>]*>(.*?)</(?:em|i)>', r'*\1*', text, flags=re.I | re.S)
+    text = re.sub(r'<pre[^>]*><code[^>]*>(.*?)</code></pre>', r'\n```\n\1\n```\n', text, flags=re.I | re.S)
+    text = re.sub(r'<pre[^>]*>(.*?)</pre>', r'\n```\n\1\n```\n', text, flags=re.I | re.S)
+    text = re.sub(r'<code[^>]*>(.*?)</code>', r'`\1`', text, flags=re.I | re.S)
+    text = re.sub(r'<li[^>]*>(.*?)</li>', r'\n- \1', text, flags=re.I | re.S)
+    text = re.sub(r'</?(?:ul|ol)[^>]*>', '\n', text, flags=re.I)
+    text = re.sub(r'<br\s*/?>', '\n', text, flags=re.I)
+    text = re.sub(r'<p[^>]*>(.*?)</p>', r'\n\1\n', text, flags=re.I | re.S)
+    text = re.sub(r'<hr\s*/?>', '\n---\n', text, flags=re.I)
+
+    def replace_table(match):
+        table_html = match.group(0)
+        rows = re.findall(r'<tr[^>]*>([\s\S]*?)</tr>', table_html, re.I)
+        if not rows: return ''
+        md_table_rows = []
+        for r_idx, r in enumerate(rows):
+            cells = re.findall(r'<(?:td|th)[^>]*>([\s\S]*?)</(?:td|th)>', r, re.I)
+            clean_cells = [re.sub(r'<[^>]+>', '', c).strip() for c in cells]
+            if clean_cells:
+                md_table_rows.append('| ' + ' | '.join(clean_cells) + ' |')
+                if r_idx == 0:
+                    md_table_rows.append('| ' + ' | '.join(['---'] * len(clean_cells)) + ' |')
+        return '\n\n' + '\n'.join(md_table_rows) + '\n\n' if md_table_rows else ''
+
+    text = re.sub(r'<table[^>]*>[\s\S]*?</table>', replace_table, text, flags=re.I)
+    text = re.sub(r'<[^>]+>', '', text)
+    text = html_lib.unescape(text)
+    text = re.sub(r'\n{3,}', '\n\n', text)
+    return text.strip()
 
 with app.app_context():
+    try:
+        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN default_output_filename VARCHAR(255)"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        
+    try:
+        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN default_references JSON"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN target_language VARCHAR(50)"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN default_output_type VARCHAR(20) DEFAULT 'html'"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN preferred_currency VARCHAR(10) DEFAULT 'USD'"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN meter_reset_at TIMESTAMP"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    for _ddl in [
+        "ALTER TABLE model_config ADD COLUMN description VARCHAR(500)",
+        "ALTER TABLE model_config ADD COLUMN thinking_level VARCHAR(10) DEFAULT 'Medium'",
+        "ALTER TABLE ai_provider ADD COLUMN hourly_token_limit BIGINT",
+        "ALTER TABLE ai_provider ADD COLUMN weekly_token_limit BIGINT",
+        "ALTER TABLE ai_usage_log ADD COLUMN thinking_level VARCHAR(10)",
+        "ALTER TABLE ai_usage_log ADD COLUMN provider_type VARCHAR(50)",
+        "ALTER TABLE ai_usage_log ADD COLUMN projected_tokens INTEGER",
+        "ALTER TABLE ai_usage_log ADD COLUMN projected_cost_usd FLOAT",
+    ]:
+        try:
+            db.session.execute(db.text(_ddl))
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+
     db.create_all()
     
+    # Seed default system languages if table is empty
+    try:
+        if LanguageConfig.query.count() == 0:
+            for lang_name in OUTPUT_LANGUAGES:
+                is_high = lang_name in HIGH_TOKEN_LANGUAGES
+                code = DEFAULT_LANGUAGE_CODES.get(lang_name, '')
+                db.session.add(LanguageConfig(
+                    name=lang_name,
+                    code=code,
+                    is_high_token=is_high,
+                    enabled=True,
+                    description=f"{'High token script; ' if is_high else ''}Standard system language"
+                ))
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+
     # Clean up removed features
     try:
         db.session.execute(db.text("DROP TABLE IF EXISTS saved_profile"))
@@ -548,16 +1216,28 @@ with app.app_context():
     except Exception:
         db.session.rollback()
 
+    try:
+        db.session.execute(db.text("ALTER TABLE role ADD COLUMN description VARCHAR(255) DEFAULT ''"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE role_features ADD COLUMN access_level VARCHAR(20) DEFAULT 'write'"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN is_enabled BOOLEAN DEFAULT 1"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
     # Populate default models if empty
     if not ModelConfig.query.first():
         db.session.add(ModelConfig(name="gemini-2.5-flash", enabled=True, is_default=True))
         db.session.add(ModelConfig(name="gemini-1.5-pro", enabled=True))
-        db.session.commit()
-
-    # Populate default personas if empty
-    if not PersonaConfig.query.first():
-        db.session.add(PersonaConfig(name="Temenos Technical Engineer", enabled=True))
-        db.session.add(PersonaConfig(name="Temenos Business Engineer", enabled=True))
         db.session.commit()
 
     # Populate default formats if empty
@@ -602,68 +1282,133 @@ with app.app_context():
             db.session.add(AiProvider(name="Default Gemini", provider_type="gemini", is_active=True))
             db.session.commit()
 
-    if not Feature.query.first():
-        f_studio = Feature(name='Nexus Studio', description='Access to Nexus Studio (Document & Code Analysis)')
-        f_bulk = Feature(name='Bulk Upload', description='Access to Bulk Operations')
-        f_explorer = Feature(name='File Explorer', description='Access to File Explorer')
-        f_admin = Feature(name='Admin Panel', description='System Administrator Access')
-        db.session.add_all([f_studio, f_bulk, f_explorer, f_admin])
-        db.session.commit()
-
-    # Dynamic seeding to ensure all refined granular features exist
+    # Dynamic seeding to ensure all Dashboard, File Explorer, and System Administration features exist
     features_to_seed = [
+        # Dashboard & Workspace Features
         ('Nexus Studio', 'Access to Nexus Studio (Document & Code Analysis)'),
-        ('Bulk Upload', 'Access to Bulk Operations'),
-        ('File Explorer', 'Access to File Explorer'),
-        ('Admin Panel', 'System Administrator Access'),
-        ('User Management', 'Access to User Management'),
+        ('Bulk Upload', 'Access to Bulk Processor Operations'),
+        ('File Explorer', 'Access to Server File Explorer'),
+        ('Admin Panel', 'Access to System Administration'),
+        ('AI Usage & Meter', 'Access to AI Token and Cost Usage Meter'),
+        # File Explorer Granular Permissions
+        ('File Explorer: Create Folder', 'Permission to create folders in File Explorer'),
+        ('File Explorer: Rename Folder', 'Permission to rename folders in File Explorer'),
+        ('File Explorer: Delete Folder', 'Permission to delete folders in File Explorer'),
+        ('File Explorer: Upload File', 'Permission to upload files in File Explorer'),
+        ('File Explorer: Rename File', 'Permission to rename files in File Explorer'),
+        ('File Explorer: Delete File', 'Permission to delete files in File Explorer'),
+        # System Administration Options
+        ('My Preferences', 'Access to My Preferences in System Administration'),
+        ('User Management', 'Access to User Access & RBAC'),
         ('Role Management', 'Access to Role Management'),
-        ('Artefact Types', 'Access to Input & Target Formats'),
-        ('Personas', 'Access to Personas'),
+        ('Artefact Types', 'Access to Artefact Types'),
         ('AI Models', 'Access to AI Models'),
+        ('AI Providers', 'Access to AI Providers'),
         ('DLP Patterns', 'Access to DLP Patterns'),
-        ('Settings', 'Access to Global Settings'),
+        ('Languages', 'Access to Languages'),
+        ('Policies & Quotas', 'Access to Policies & Quotas'),
         ('Audit Logs', 'Access to Audit Logs')
     ]
+    newly_seeded_features = set()
     for fname, fdesc in features_to_seed:
         feat = Feature.query.filter_by(name=fname).first()
         if not feat:
             db.session.add(Feature(name=fname, description=fdesc))
+            newly_seeded_features.add(fname)
+        elif not feat.description:
+            feat.description = fdesc
     db.session.commit()
+
+    # Migrate legacy 'Settings' permissions to 'Languages' and 'Policies & Quotas', and remove obsolete features
+    legacy_settings = Feature.query.filter_by(name='Settings').first()
+    if legacy_settings:
+        f_lang = Feature.query.filter_by(name='Languages').first()
+        f_pol = Feature.query.filter_by(name='Policies & Quotas').first()
+        for rf in RoleFeatures.query.filter_by(feature_id=legacy_settings.id).all():
+            for target_f in (f_lang, f_pol):
+                if target_f and not RoleFeatures.query.filter_by(role_id=rf.role_id, feature_id=target_f.id).first():
+                    db.session.add(RoleFeatures(role_id=rf.role_id, feature_id=target_f.id, access_level=rf.access_level or 'write'))
+        RoleFeatures.query.filter_by(feature_id=legacy_settings.id).delete()
+        db.session.delete(legacy_settings)
+        db.session.commit()
+
+    legacy_personas = Feature.query.filter_by(name='Personas').first()
+    if legacy_personas:
+        RoleFeatures.query.filter_by(feature_id=legacy_personas.id).delete()
+        db.session.delete(legacy_personas)
+        db.session.commit()
+
+    # Ensure existing roles have default access_level='write' if NULL
+    for rf in RoleFeatures.query.filter((RoleFeatures.access_level == None) | (RoleFeatures.access_level == '')).all():
+        rf.access_level = 'write'
+    db.session.commit()
+
+    file_explorer_perm_names = (
+        'File Explorer: Create Folder',
+        'File Explorer: Rename Folder',
+        'File Explorer: Delete Folder',
+        'File Explorer: Upload File',
+        'File Explorer: Rename File',
+        'File Explorer: Delete File',
+    )
 
     # Populate default roles and admin user
     if not Role.query.first():
-        developer_role = Role(name='Developer')
-        analyst_role = Role(name='Analyst')
-        admin_role = Role(name='Admin')
+        developer_role = Role(name='Developer', description='Developer workspace access')
+        analyst_role = Role(name='Analyst', description='Business & functional analyst access')
+        admin_role = Role(name='Admin', description='Full system administrator access')
         db.session.add_all([developer_role, analyst_role, admin_role])
         db.session.commit()
         
-        f_studio = Feature.query.filter_by(name='Nexus Studio').first()
-        f_bulk = Feature.query.filter_by(name='Bulk Upload').first()
-        f_explorer = Feature.query.filter_by(name='File Explorer').first()
-
-        developer_role.features = [f_studio, f_explorer]
-        analyst_role.features = [f_studio, f_explorer]
+        for fname in ('Nexus Studio', 'File Explorer', 'My Preferences', 'AI Usage & Meter') + file_explorer_perm_names:
+            feat = Feature.query.filter_by(name=fname).first()
+            if feat:
+                db.session.add(RoleFeatures(role_id=developer_role.id, feature_id=feat.id, access_level='write'))
+                db.session.add(RoleFeatures(role_id=analyst_role.id, feature_id=feat.id, access_level='write'))
         
-        # Admin gets all features
-        all_feats = Feature.query.all()
-        admin_role.features = all_feats
+        # Admin gets all features with Read/Write
+        for feat in Feature.query.all():
+            db.session.add(RoleFeatures(role_id=admin_role.id, feature_id=feat.id, access_level='write'))
         db.session.commit()
 
         # Create default admin user
         from werkzeug.security import generate_password_hash
-        admin_user = User(username='admin', password_hash=generate_password_hash('admin'), email='admin@opusnexus.ai', fullname='System Administrator')
+        admin_user = User(username='admin', password_hash=generate_password_hash('admin'), email='admin@opusnexus.ai', fullname='System Administrator', is_enabled=True)
         admin_user.roles = [developer_role, analyst_role, admin_role]
         db.session.add(admin_user)
         db.session.commit()
     else:
-        # If Admin role already exists, ensure it is assigned all granular features
+        # Ensure Admin role has all newly seeded features without overwriting existing customized access levels
         admin_role = Role.query.filter_by(name='Admin').first()
         if admin_role:
-            all_feats = Feature.query.all()
-            admin_role.features = all_feats
+            for feat in Feature.query.all():
+                existing_rf = RoleFeatures.query.filter_by(role_id=admin_role.id, feature_id=feat.id).first()
+                if not existing_rf:
+                    db.session.add(RoleFeatures(role_id=admin_role.id, feature_id=feat.id, access_level='write'))
             db.session.commit()
+
+        # If 'My Preferences' or 'AI Usage & Meter' was newly seeded, grant it to Developer and Analyst roles by default
+        for rname in ('Developer', 'Analyst'):
+            r_obj = Role.query.filter_by(name=rname).first()
+            if r_obj:
+                for fname in ('My Preferences', 'AI Usage & Meter'):
+                    if fname in newly_seeded_features:
+                        feat = Feature.query.filter_by(name=fname).first()
+                        if feat and not RoleFeatures.query.filter_by(role_id=r_obj.id, feature_id=feat.id).first():
+                            db.session.add(RoleFeatures(role_id=r_obj.id, feature_id=feat.id, access_level='write'))
+
+        # If File Explorer granular permissions were newly seeded, grant them to any existing role that has File Explorer write access
+        fe_feat = Feature.query.filter_by(name='File Explorer').first()
+        if fe_feat:
+            for r_obj in Role.query.all():
+                fe_rf = RoleFeatures.query.filter_by(role_id=r_obj.id, feature_id=fe_feat.id).first()
+                if fe_rf and (fe_rf.access_level or 'write') == 'write':
+                    for fname in file_explorer_perm_names:
+                        if fname in newly_seeded_features:
+                            sub_feat = Feature.query.filter_by(name=fname).first()
+                            if sub_feat and not RoleFeatures.query.filter_by(role_id=r_obj.id, feature_id=sub_feat.id).first():
+                                db.session.add(RoleFeatures(role_id=r_obj.id, feature_id=sub_feat.id, access_level='write'))
+        db.session.commit()
 
         # Ensure the default 'admin' user has fullname and email set
         admin_user = User.query.filter_by(username='admin').first()
@@ -672,7 +1417,16 @@ with app.app_context():
                 admin_user.fullname = 'System Administrator'
             if not admin_user.email:
                 admin_user.email = 'admin@opusnexus.ai'
+            if admin_user.is_enabled is None:
+                admin_user.is_enabled = True
             db.session.commit()
+
+    # Ensure home directories exist for all users in the database
+    base_docs_dir = os.path.abspath("server_documents")
+    os.makedirs(base_docs_dir, exist_ok=True)
+    for u_obj in User.query.all():
+        if u_obj.username:
+            os.makedirs(os.path.join(base_docs_dir, u_obj.username), exist_ok=True)
 
 def load_config_properties(filepath="config.properties"):
     props = {}
@@ -716,36 +1470,89 @@ BASE_USER_DIR = os.path.abspath("server_documents")
 MAX_DISK_SPACE_BYTES = 5 * 1024 * 1024 * 1024  
 
 def get_user_dir(username):
-    user_dir = os.path.join(BASE_USER_DIR, username)
+    clean_user = (username or 'default_user').strip('/') or 'default_user'
+    user_dir = os.path.join(BASE_USER_DIR, clean_user)
     if not os.path.exists(user_dir):
-        os.makedirs(user_dir)
+        os.makedirs(user_dir, exist_ok=True)
     return user_dir
 
-def get_secure_path(username, rel_path):
+def is_current_user_admin():
+    if 'Admin' in session.get('roles', []):
+        return True
+    if session.get('username') == 'admin':
+        return True
+    if 'username' in session:
+        u = User.query.filter_by(username=session['username']).first()
+        if u and any(r.name == 'Admin' for r in u.roles):
+            return True
+    return False
+
+def get_all_usernames():
+    names = {u.username for u in User.query.all() if u.username}
+    if os.path.exists(BASE_USER_DIR):
+        try:
+            for entry in os.scandir(BASE_USER_DIR):
+                if entry.is_dir() and not entry.name.startswith('.') and entry.name != 'static':
+                    names.add(entry.name)
+        except Exception:
+            pass
+    return names
+
+def ensure_all_user_home_dirs():
+    os.makedirs(BASE_USER_DIR, exist_ok=True)
+    for u in User.query.all():
+        if u.username:
+            get_user_dir(u.username)
+
+def get_secure_path(username, rel_path, allow_base_root=False):
     if 'username' not in session and username != 'default_user':
         raise PermissionError("Not authenticated.")
     
-    # If the user is an admin, they can access any username directory.
-    # Otherwise, they can only access their own.
-    is_admin = 'Admin' in session.get('roles', [])
-    if not is_admin and session.get('username') != username and username != 'default_user':
-        raise PermissionError("Access denied to another user's folder.")
-        
-    rel_path = rel_path.lstrip('/') 
-    
-    if rel_path.startswith('static/templates'):
-        base_dir = os.path.abspath('static/templates')
-        sub_path = rel_path[len('static/templates'):].lstrip('/')
-        secure_path = safe_join(base_dir, sub_path)
-        if secure_path is None or not secure_path.startswith(base_dir):
-            raise PermissionError("Directory traversal attempt detected.")
-        return secure_path
+    auth_user = session.get('username') or username or 'default_user'
+    is_admin = is_current_user_admin()
 
-    user_dir = get_user_dir(username)
-    secure_path = safe_join(user_dir, rel_path)
-    if secure_path is None or not secure_path.startswith(user_dir):
+    # Non-admin users cannot access another user's folder
+    if not is_admin and username and username not in (auth_user, 'default_user', 'undefined', 'null', 'None'):
+        raise PermissionError("Access denied: You cannot access another user's folder.")
+        
+    clean_rel = (rel_path or '').strip('/')
+    
+    if clean_rel == 'static/templates' or clean_rel.startswith('static/templates/'):
+        base_dir = os.path.abspath('static/templates')
+        sub_path = clean_rel[len('static/templates'):].lstrip('/')
+        secure_path = safe_join(base_dir, sub_path)
+        if secure_path is None or not os.path.abspath(secure_path).startswith(base_dir):
+            raise PermissionError("Directory traversal attempt detected.")
+        return os.path.abspath(secure_path)
+
+    if clean_rel == '':
+        if allow_base_root and is_admin:
+            os.makedirs(BASE_USER_DIR, exist_ok=True)
+            return BASE_USER_DIR
+        return get_user_dir(auth_user)
+
+    parts = clean_rel.split('/')
+    first_seg = parts[0]
+    rest_rel = '/'.join(parts[1:])
+    all_users = get_all_usernames()
+
+    if first_seg == auth_user:
+        target_user = auth_user
+        sub_rel = rest_rel
+    elif first_seg in all_users:
+        if not is_admin:
+            raise PermissionError("Access denied: You cannot access another user's folder.")
+        target_user = first_seg
+        sub_rel = rest_rel
+    else:
+        target_user = username if (is_admin and username and username not in ('default_user', 'undefined', 'null', 'None')) else auth_user
+        sub_rel = clean_rel
+
+    user_dir = os.path.abspath(get_user_dir(target_user))
+    secure_path = safe_join(user_dir, sub_rel) if sub_rel else user_dir
+    if secure_path is None or not os.path.abspath(secure_path).startswith(user_dir):
         raise PermissionError("Directory traversal attempt detected.")
-    return secure_path
+    return os.path.abspath(secure_path)
 
 def get_dir_size(start_path):
     total_size = 0
@@ -776,7 +1583,7 @@ def scrub_pii(text):
     
     # Simple manual regex replace for custom patterns with replacement_strings
     audit_logs = []
-    dlp_patterns = DlpPatternConfig.query.filter_by(enabled=True).all()
+    dlp_patterns = DlpPatternConfig.query.all()
     if dlp_patterns:
         import re
         for pattern in dlp_patterns:
@@ -838,6 +1645,81 @@ def log_user_access():
     action = f"Accessed {request.path}"
     log_audit(username, action, f"Method: {request.method}")
 
+DASHBOARD_FEATURE_NAMES = [
+    'Nexus Studio',
+    'Bulk Upload',
+    'File Explorer',
+    'Admin Panel',
+    'AI Usage & Meter'
+]
+
+FILE_EXPLORER_PERMISSION_NAMES = [
+    'File Explorer: Create Folder',
+    'File Explorer: Rename Folder',
+    'File Explorer: Delete Folder',
+    'File Explorer: Upload File',
+    'File Explorer: Rename File',
+    'File Explorer: Delete File'
+]
+
+ADMIN_OPTION_FEATURE_NAMES = [
+    'My Preferences',
+    'User Management',
+    'Role Management',
+    'Artefact Types',
+    'AI Models',
+    'AI Providers',
+    'DLP Patterns',
+    'Languages',
+    'Policies & Quotas',
+    'Audit Logs'
+]
+
+ALL_ORDERED_FEATURE_NAMES = DASHBOARD_FEATURE_NAMES + FILE_EXPLORER_PERMISSION_NAMES + ADMIN_OPTION_FEATURE_NAMES
+
+def get_user_feature_permissions(user):
+    """Return (feature_permissions_dict, features_list) for a User object."""
+    if not user:
+        return {}, []
+    perms = {}
+    role_ids = [r.id for r in user.roles]
+    if role_ids:
+        rf_rows = RoleFeatures.query.filter(RoleFeatures.role_id.in_(role_ids)).all()
+        feat_map = {f.id: f.name for f in Feature.query.all()}
+        for rf in rf_rows:
+            fname = feat_map.get(rf.feature_id)
+            if not fname:
+                continue
+            lvl = (rf.access_level or 'write').lower()
+            if lvl not in ('read', 'write'):
+                continue
+            if perms.get(fname) != 'write':
+                perms[fname] = lvl
+    features_list = [fname for fname, lvl in perms.items() if lvl in ('read', 'write')]
+    return perms, features_list
+
+def has_feature_access(feature_names, require_write=False):
+    """Check if the current logged-in user has read (or write) permission for any of feature_names."""
+    if isinstance(feature_names, str):
+        feature_names = [feature_names]
+    perms = {}
+    if 'username' in session:
+        user = User.query.filter_by(username=session['username']).first()
+        if user:
+            perms, features_list = get_user_feature_permissions(user)
+            session['features'] = features_list
+            session['feature_permissions'] = perms
+        else:
+            perms = session.get('feature_permissions', {})
+    else:
+        perms = session.get('feature_permissions', {})
+
+    allowed_levels = ('write',) if require_write else ('read', 'write')
+    for fname in feature_names:
+        if perms.get(fname) in allowed_levels:
+            return True
+    return False
+
 @app.route('/api/login', methods=['POST'])
 def login():
     data = request.json
@@ -845,6 +1727,10 @@ def login():
     password = data.get('password')
     user = User.query.filter_by(username=username).first()
     if user:
+        if user.is_enabled is False:
+            log_audit(username, "Login Blocked", "Account is disabled")
+            return jsonify({"error": "Account is disabled. Please contact an administrator."}), 403
+
         settings = GlobalSettings.query.first()
         max_attempts = settings.max_failed_login_attempts if settings and settings.max_failed_login_attempts else 5
         
@@ -868,17 +1754,17 @@ def login():
             session['fullname'] = user.fullname or ''
             session['control_panel_position'] = user.control_panel_position or 'right'
             session['roles'] = [role.name for role in user.roles]
-            features = set()
-            for role in user.roles:
-                for feature in role.features:
-                    features.add(feature.name)
-            session['features'] = list(features)
+            perms, features_list = get_user_feature_permissions(user)
+            session['features'] = features_list
+            session['feature_permissions'] = perms
+            get_user_dir(username)
 
             log_audit(username, "Login Successful")
             return jsonify({
                 "status": "success", 
                 "roles": session['roles'], 
                 "features": session['features'],
+                "feature_permissions": session['feature_permissions'],
                 "fullname": session['fullname'],
                 "control_panel_position": session['control_panel_position']
             })
@@ -900,21 +1786,38 @@ def logout():
 def check_auth():
     if 'username' in session:
         user = User.query.filter_by(username=session['username']).first()
+        if user and user.is_enabled is False:
+            session.clear()
+            return jsonify({"authenticated": False, "error": "Account disabled"}), 401
+
         fullname = user.fullname if user else session.get('fullname', '')
         control_panel_position = user.control_panel_position if user else session.get('control_panel_position', 'right')
         email = user.email if user else ''
         
+        if user:
+            session['roles'] = [role.name for role in user.roles]
+            perms, features_list = get_user_feature_permissions(user)
+            session['features'] = features_list
+            session['feature_permissions'] = perms
+        else:
+            perms = session.get('feature_permissions', {})
+            features_list = session.get('features', [])
+        
         settings = GlobalSettings.query.first()
         inactivity_timeout_minutes = settings.inactivity_timeout_minutes if settings else 30
         
+        preferred_currency = user.preferred_currency if (user and user.preferred_currency) else 'USD'
         return jsonify({
             "authenticated": True, 
             "username": session['username'], 
             "fullname": fullname,
             "email": email,
             "control_panel_position": control_panel_position,
+            "preferred_currency": preferred_currency,
+            "default_model": (user.default_model or '') if user else '',
             "roles": session.get('roles', []), 
-            "features": session.get('features', []),
+            "features": features_list,
+            "feature_permissions": perms,
             "inactivity_timeout_minutes": inactivity_timeout_minutes
         })
     return jsonify({"authenticated": False}), 401
@@ -928,27 +1831,30 @@ def check_password_complexity(password):
 
 @app.route('/api/users', methods=['GET', 'POST', 'PUT', 'DELETE'])
 def manage_users():
-    is_admin = 'User Management' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
-    if not is_admin: return jsonify({"error": "Unauthorized"}), 403
+    require_write = request.method in ('POST', 'PUT', 'DELETE')
+    if not has_feature_access('User Management', require_write=require_write):
+        return jsonify({"error": "Forbidden: Insufficient permissions for User Management"}), 403
 
     if request.method == 'GET':
         users = User.query.all()
         return jsonify([{
             "id": u.id, "username": u.username, 
             "email": u.email or '', "fullname": u.fullname or '',
+            "is_enabled": True if u.is_enabled is None else bool(u.is_enabled),
             "created_at": u.created_at.isoformat() if u.created_at else None,
             "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
             "password_changed_at": u.password_changed_at.isoformat() if u.password_changed_at else None,
-            "failed_login_attempts": u.failed_login_attempts,
+            "failed_login_attempts": u.failed_login_attempts or 0,
             "roles": [r.id for r in u.roles]
         } for u in users])
 
     if request.method == 'POST':
-        data = request.json
-        username = data.get('username')
+        data = request.json or {}
+        username = (data.get('username') or '').strip()
         password = data.get('password')
-        email = data.get('email', '').strip()
-        fullname = data.get('fullname', '').strip()
+        email = (data.get('email') or '').strip()
+        fullname = (data.get('fullname') or '').strip()
+        is_enabled = bool(data.get('is_enabled', True))
         role_ids = data.get('roles', [])
 
         if not username or not password:
@@ -960,7 +1866,7 @@ def manage_users():
         if not is_valid: return jsonify({"error": msg}), 400
 
         from werkzeug.security import generate_password_hash
-        user = User(username=username, password_hash=generate_password_hash(password), email=email, fullname=fullname)
+        user = User(username=username, password_hash=generate_password_hash(password), email=email, fullname=fullname, is_enabled=is_enabled)
         for rid in role_ids:
             role = Role.query.get(rid)
             if role: user.roles.append(role)
@@ -968,6 +1874,7 @@ def manage_users():
         db.session.add(user)
         try:
             db.session.commit()
+            get_user_dir(username)
             log_audit(session.get('username'), "Create User", f"Created user {username} ({fullname})")
             return jsonify({"status": "success", "id": user.id})
         except Exception as e:
@@ -975,7 +1882,7 @@ def manage_users():
             return jsonify({"error": str(e)}), 500
 
     if request.method == 'PUT':
-        data = request.json
+        data = request.json or {}
         user_id = data.get('id')
         user = User.query.get(user_id)
         if not user: return jsonify({"error": "User not found"}), 404
@@ -986,7 +1893,7 @@ def manage_users():
         fullname = data.get('fullname')
         role_ids = data.get('roles')
 
-        if username: user.username = username
+        if username: user.username = username.strip()
         if email is not None:
             email = email.strip()
             if not email:
@@ -997,6 +1904,10 @@ def manage_users():
             if not fullname:
                 return jsonify({"error": "Full Name is mandatory"}), 400
             user.fullname = fullname
+        if 'is_enabled' in data:
+            if user.username == 'admin' and not bool(data.get('is_enabled')):
+                return jsonify({"error": "Cannot disable the primary admin user"}), 400
+            user.is_enabled = bool(data.get('is_enabled'))
 
         if password:
             is_valid, msg = check_password_complexity(password)
@@ -1036,12 +1947,13 @@ def manage_users():
             return jsonify({"error": str(e)}), 500
 
 @app.route('/api/users/reset-failed-logins', methods=['POST'])
-def reset_failed_logins():
-    is_admin = 'User Management' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
-    if not is_admin: return jsonify({"error": "Unauthorized"}), 403
+@app.route('/api/users/<int:path_user_id>/reset_Attempts', methods=['POST'])
+def reset_failed_logins(path_user_id=None):
+    if not has_feature_access('User Management', require_write=True):
+        return jsonify({"error": "Forbidden: Insufficient permissions for User Management"}), 403
     
-    data = request.json
-    user_id = data.get('id')
+    data = request.get_json(silent=True) or {}
+    user_id = path_user_id or data.get('id')
     if not user_id: return jsonify({"error": "User ID is required"}), 400
     
     user = User.query.get(user_id)
@@ -1158,29 +2070,36 @@ def user_preferences():
         return jsonify({"error": "User not found"}), 404
 
     if request.method == 'GET':
+        if not has_feature_access('My Preferences', require_write=False):
+            return jsonify({"error": "Forbidden: Insufficient permissions for My Preferences"}), 403
         return jsonify({
             "fullname": user.fullname or '',
             "email": user.email or '',
             "control_panel_position": user.control_panel_position or 'right',
-            "default_model": user.default_model or '',
-            "default_persona": user.default_persona or ''
+            "preferred_currency": user.preferred_currency or 'USD',
+            "default_model": user.default_model or ''
         })
     
     if request.method == 'POST':
+        if not has_feature_access('My Preferences', require_write=True):
+            return jsonify({"error": "Forbidden: Read-only access to My Preferences"}), 403
         data = request.json or {}
         fullname = data.get('fullname', '').strip()
         email = data.get('email', '').strip()
         position = data.get('control_panel_position', 'right')
-        
-        user.default_model = data.get('default_model')
-        user.default_persona = data.get('default_persona')
-        
-        current_password = data.get('current_password')
-        new_password = data.get('new_password')
+        default_model = (data.get('default_model') or '').strip()
         
         # Validate mandatory fields
         if not fullname or not email:
             return jsonify({"error": "Full Name and Email Address are mandatory."}), 400
+        if not default_model:
+            return jsonify({"error": "Preferred AI Model is mandatory."}), 400
+            
+        user.default_model = default_model
+        if data.get('preferred_currency'):
+            pref_curr = data.get('preferred_currency').upper().strip()
+            if pref_curr in CURRENCY_RATES:
+                user.preferred_currency = pref_curr
         
         # Save regular fields
         user.fullname = fullname
@@ -1188,6 +2107,9 @@ def user_preferences():
         if position in ['left', 'right']:
             user.control_panel_position = position
         
+        current_password = data.get('current_password')
+        new_password = data.get('new_password')
+
         # Save password if requested
         if new_password:
             if not current_password:
@@ -1218,15 +2140,35 @@ def manage_roles():
     if request.method == 'GET':
         roles = Role.query.all()
         roles.sort(key=lambda r: (0 if r.name == 'Nexus Studio' else (1 if r.name == 'Admin' else (2 if r.name == 'Developer' else 3)), r.name))
-        return jsonify([{
-            "id": r.id, "name": r.name, "features": [f.id for f in r.features]
-        } for r in roles])
+        result = []
+        for r in roles:
+            rf_rows = RoleFeatures.query.filter_by(role_id=r.id).all()
+            f_perms = {}
+            f_ids = []
+            for rf in rf_rows:
+                lvl = (rf.access_level or 'write').lower()
+                if lvl in ('read', 'write'):
+                    f_perms[str(rf.feature_id)] = lvl
+                    f_ids.append(rf.feature_id)
+            result.append({
+                "id": r.id,
+                "name": r.name,
+                "description": r.description or '',
+                "features": f_ids,
+                "feature_permissions": f_perms
+            })
+        return jsonify(result)
     
+    if not has_feature_access('Role Management', require_write=True):
+        return jsonify({"error": "Forbidden: Insufficient permissions for Role Management"}), 403
+
     if request.method == 'POST':
-        data = request.json
+        data = request.json or {}
         role_id = data.get('id')
-        name = data.get('name')
+        name = (data.get('name') or '').strip()
+        description = (data.get('description') or '').strip()
         feature_ids = data.get('features', [])
+        feature_permissions = data.get('feature_permissions')
 
         if not name: return jsonify({"error": "Name is required"}), 400
 
@@ -1234,14 +2176,34 @@ def manage_roles():
             role = Role.query.get(role_id)
             if not role: return jsonify({"error": "Role not found"}), 404
         else:
-            role = Role(name=name)
+            role = Role(name=name, description=description)
             db.session.add(role)
 
         role.name = name
-        role.features = []
-        for fid in feature_ids:
-            feature = Feature.query.get(fid)
-            if feature: role.features.append(feature)
+        role.description = description
+        db.session.flush()
+
+        RoleFeatures.query.filter_by(role_id=role.id).delete()
+        if isinstance(feature_permissions, dict):
+            for fid_str, lvl in feature_permissions.items():
+                lvl_norm = (lvl or 'none').lower()
+                if lvl_norm in ('read', 'write'):
+                    try:
+                        fid_int = int(fid_str)
+                    except (TypeError, ValueError):
+                        continue
+                    feature = Feature.query.get(fid_int)
+                    if feature:
+                        db.session.add(RoleFeatures(role_id=role.id, feature_id=feature.id, access_level=lvl_norm))
+        else:
+            for fid in feature_ids:
+                try:
+                    fid_int = int(fid)
+                except (TypeError, ValueError):
+                    continue
+                feature = Feature.query.get(fid_int)
+                if feature:
+                    db.session.add(RoleFeatures(role_id=role.id, feature_id=feature.id, access_level='write'))
 
         try:
             db.session.commit()
@@ -1258,6 +2220,7 @@ def manage_roles():
         if role.name in ['Admin', 'Developer', 'Analyst', 'Nexus Studio']: return jsonify({"error": "Cannot delete default roles"}), 400
         
         rolename = role.name
+        RoleFeatures.query.filter_by(role_id=role.id).delete()
         db.session.delete(role)
         try:
             db.session.commit()
@@ -1270,13 +2233,23 @@ def manage_roles():
 @app.route('/api/features', methods=['GET'])
 def list_features():
     features = Feature.query.all()
-    features.sort(key=lambda f: (0 if f.name == 'Nexus Studio' else 1, f.id))
-    return jsonify([{"id": f.id, "name": f.name, "description": f.description} for f in features])
+    order_index = {name: idx for idx, name in enumerate(ALL_ORDERED_FEATURE_NAMES)}
+    features.sort(key=lambda f: (order_index.get(f.name, 999), f.id))
+    return jsonify([{
+        "id": f.id,
+        "name": f.name,
+        "description": f.description,
+        "category": (
+            "dashboard" if f.name in DASHBOARD_FEATURE_NAMES
+            else ("file_explorer" if f.name in FILE_EXPLORER_PERMISSION_NAMES else "admin")
+        )
+    } for f in features])
 
 @app.route('/api/settings', methods=['GET', 'POST'])
 def manage_settings():
-    is_auth = 'Settings' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
-    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+    require_write = (request.method == 'POST')
+    if not has_feature_access('Policies & Quotas', require_write=require_write):
+        return jsonify({"error": "Forbidden: Insufficient permissions for Policies & Quotas"}), 403
 
     settings = GlobalSettings.query.first()
     if not settings:
@@ -1310,8 +2283,9 @@ def manage_settings():
 
 @app.route('/api/audit', methods=['GET', 'DELETE'])
 def get_audit_logs():
-    is_auth = 'Audit Logs' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
-    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+    require_write = (request.method == 'DELETE')
+    if not has_feature_access('Audit Logs', require_write=require_write):
+        return jsonify({"error": "Forbidden: Insufficient permissions for Audit Logs"}), 403
 
     if request.method == 'DELETE':
         try:
@@ -1342,7 +2316,6 @@ def get_config():
     try:
         formats = FormatConfig.query.all()
         models = ModelConfig.query.all()
-        personas = PersonaConfig.query.all()
         
         active_provider = AiProvider.query.filter_by(is_active=True).first()
         active_provider_id = active_provider.id if active_provider else None
@@ -1352,7 +2325,6 @@ def get_config():
                 {
                     "id": f.id,
                     "name": f.name,
-                    "enabled": f.enabled,
                     "usage": f.usage,
                     "type": f.type,
                     "filename_regex": f.filename_regex or '',
@@ -1361,17 +2333,26 @@ def get_config():
                     "template_path": f.template_path or '',
                     "enable_dlp": bool(f.enable_dlp),
                     "default_ai_model": f.default_ai_model or '',
-                    "guardrails": f.guardrails or ''
+                    "guardrails": f.guardrails or '',
+                    "default_output_filename": f.default_output_filename or '',
+                    "target_language": f.target_language or '',
+                    "default_output_type": f.default_output_type or 'html'
                 } for f in formats
             ],
             "models": [
-                {"id": m.id, "name": m.name, "enabled": m.enabled} 
+                {
+                    "id": m.id,
+                    "name": m.name,
+                    "description": m.description or '',
+                    "thinking_level": normalize_thinking_level(m.thinking_level),
+                    "label": model_display_label(m.name, m.thinking_level)
+                }
                 for m in models 
                 if active_provider_id is None or m.provider_id == active_provider_id
             ],
-            "personas": [
-                {"id": p.id, "name": p.name, "enabled": p.enabled} for p in personas
-            ]
+            "personas": [],
+            "languages": [l.name for l in LanguageConfig.query.order_by(LanguageConfig.name).all()] or OUTPUT_LANGUAGES,
+            "thinking_levels": THINKING_LEVELS
         })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -1381,8 +2362,9 @@ def get_config():
 # --- FORMATS CRUD ENDPOINTS ---
 @app.route('/api/formats', methods=['GET', 'POST', 'DELETE'])
 def manage_formats():
-    is_auth = 'Artefact Types' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
-    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+    require_write = request.method in ('POST', 'DELETE')
+    if not has_feature_access('Artefact Types', require_write=require_write):
+        return jsonify({"error": "Forbidden: Insufficient permissions for Artefact Types"}), 403
 
     if request.method == 'GET':
         formats = FormatConfig.query.all()
@@ -1390,7 +2372,6 @@ def manage_formats():
             {
                 "id": f.id,
                 "name": f.name,
-                "enabled": f.enabled,
                 "usage": f.usage,
                 "type": f.type,
                 "filename_regex": f.filename_regex or '',
@@ -1400,7 +2381,9 @@ def manage_formats():
                 "enable_dlp": bool(f.enable_dlp),
                 "default_ai_model": f.default_ai_model or '',
                 "guardrails": f.guardrails or '',
-                "default_output_filename": f.default_output_filename or ''
+                "default_output_filename": f.default_output_filename or '',
+                "target_language": f.target_language or '',
+                "default_output_type": f.default_output_type or 'html'
             } for f in formats
         ])
     
@@ -1417,7 +2400,6 @@ def manage_formats():
             db.session.add(fmt)
             
         fmt.name = data.get('name', fmt.name if format_id else '')
-        fmt.enabled = data.get('enabled', fmt.enabled if format_id else True)
         fmt.usage = data.get('usage', fmt.usage if format_id else 'both')
         fmt.type = data.get('type', fmt.type if format_id else 'code')
         fmt.filename_regex = data.get('filename_regex', fmt.filename_regex if format_id else '')
@@ -1428,6 +2410,11 @@ def manage_formats():
         fmt.default_ai_model = data.get('default_ai_model', fmt.default_ai_model if format_id else '')
         fmt.guardrails = data.get('guardrails', fmt.guardrails if format_id else '')
         fmt.default_output_filename = data.get('default_output_filename', fmt.default_output_filename if format_id else '')
+        fmt.target_language = data.get('target_language', fmt.target_language if format_id else '').strip()
+        out_type = (data.get('default_output_type') or (fmt.default_output_type if format_id else 'html')).strip().lower()
+        if out_type not in ['html', 'pdf', 'txt', 'csv', 'docx', 'xlsx']:
+            out_type = 'html'
+        fmt.default_output_type = out_type
         
         if not fmt.name:
             return jsonify({"error": "Name is required"}), 400
@@ -1461,8 +2448,7 @@ def manage_formats():
 # --- TEMPLATES LIST ENDPOINT ---
 @app.route('/api/templates/list', methods=['GET'])
 def list_templates():
-    is_auth = 'Admin' in session.get('roles', []) or 'Admin Panel' in session.get('features', []) or 'Artefact Types' in session.get('features', [])
-    if not is_auth:
+    if not has_feature_access('Artefact Types', require_write=False):
         return jsonify({"error": "Unauthorized"}), 403
     
     templates_dir = os.path.join(app.root_path, 'static', 'templates')
@@ -1484,13 +2470,80 @@ def list_templates():
     template_files.sort(key=lambda x: x['rel_path'].lower())
     return jsonify({"files": template_files})
 
+# --- TEMPLATE PREVIEW STYLE ENDPOINT ---
+@app.route('/api/templates/preview_style', methods=['GET'])
+def template_preview_style():
+    """Styling for Nexus Studio's Output Preview so it follows the artefact type's template."""
+    if 'username' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    fmt = FormatConfig.query.filter_by(name=request.args.get('format', '')).first()
+    if not fmt:
+        return jsonify({"kind": "none", "is_document": False, "css": "", "header_html": "", "footer_html": "", "template_name": ""})
+    return jsonify(get_template_preview_style(fmt))
+
+def docx_template_for(template_file):
+    """Only .docx Output Templates can serve as the base document for DOCX output."""
+    return template_file if template_file and template_file.lower().endswith('.docx') else None
+
+# --- DOCX EXPORT ENDPOINT ---
+@app.route('/api/export/docx', methods=['POST'])
+def export_docx():
+    """Render generated output (HTML/Markdown) into the Artefact Type's .docx Output Template.
+
+    Body: {content, format, filename, save_path?}. Without save_path the .docx is returned
+    as a download; with save_path it is written to the user's server workspace.
+    """
+    if 'username' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    data = request.get_json(silent=True) or {}
+    content = data.get('content') or ''
+    if not content.strip():
+        return jsonify({"error": "No content to export."}), 400
+    fmt = FormatConfig.query.filter_by(name=data.get('format', '')).first()
+    template_file = docx_template_for(resolve_template_file(fmt.template_path) if fmt else None)
+    username = session.get('username')
+    user_obj = User.query.filter_by(username=username).first()
+    author = user_obj.fullname if (user_obj and user_obj.fullname) else (session.get('fullname') or username)
+
+    filename = os.path.basename((data.get('filename') or '').replace('\\', '/')) or 'output.docx'
+    filename = _UNSAFE_FILENAME_CHARS_RE.sub('_', filename)
+    if not filename.lower().endswith('.docx'):
+        filename = re.sub(r'\.[A-Za-z0-9]{1,10}$', '', filename) + '.docx'
+    try:
+        docx_bytes = build_docx_from_template(content, template_file,
+                                              title=os.path.splitext(filename)[0], author=author)
+    except Exception as e:
+        print(f"DOCX export failed: {e}")
+        return jsonify({"error": f"Failed to build DOCX: {str(e)}"}), 500
+
+    save_path = (data.get('save_path') or '').strip().strip('/')
+    if save_path:
+        if save_path == 'static' or save_path.startswith('static/'):
+            return jsonify({"error": "Cannot save into the static directory."}), 403
+        if not save_path.lower().endswith('.docx'):
+            save_path = re.sub(r'\.[A-Za-z0-9]{1,10}$', '', save_path) + '.docx'
+        if (get_dir_size(get_user_dir(username)) + len(docx_bytes)) > MAX_DISK_SPACE_BYTES:
+            return jsonify({"error": "Quota Exceeded. Cannot save file."}), 403
+        try:
+            target = get_secure_path(username, save_path)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, 'wb') as f:
+                f.write(docx_bytes)
+        except Exception as e:
+            return jsonify({"error": f"Failed to save DOCX: {str(e)}"}), 400
+        log_audit(username=username, action="Export DOCX", details=f"Saved {save_path} (template: {os.path.basename(template_file) if template_file else 'none'})")
+        return jsonify({"status": "success", "saved_file_path": save_path,
+                        "template_used": os.path.basename(template_file) if template_file else ''})
+
+    log_audit(username=username, action="Export DOCX", details=f"Downloaded {filename} (template: {os.path.basename(template_file) if template_file else 'none'})")
+    return send_file(io.BytesIO(docx_bytes), as_attachment=True, download_name=filename,
+                     mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
 # --- AI PROVIDERS CRUD ENDPOINTS ---
 @app.route('/api/ai_providers', methods=['GET', 'POST', 'DELETE'])
 def manage_ai_providers():
-    is_auth = 'Settings' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
-    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
-
     if request.method == 'GET':
+        if not has_feature_access(['AI Providers', 'AI Models'], require_write=False):
+            return jsonify({"error": "Forbidden: Insufficient permissions for AI Providers"}), 403
         providers = AiProvider.query.all()
         return jsonify([{
             "id": p.id,
@@ -1501,6 +2554,9 @@ def manage_ai_providers():
             "base_url": p.base_url or "",
             "is_active": p.is_active
         } for p in providers])
+
+    if not has_feature_access('AI Providers', require_write=True):
+        return jsonify({"error": "Forbidden: Insufficient permissions for AI Providers"}), 403
 
     if request.method == 'POST':
         data = request.json or {}
@@ -1561,20 +2617,24 @@ def manage_ai_providers():
 # --- MODELS CRUD ENDPOINTS ---
 @app.route('/api/models', methods=['GET', 'POST', 'DELETE'])
 def manage_models():
-    is_auth = 'AI Models' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
-    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
-
     if request.method == 'GET':
+        if not has_feature_access(['AI Models', 'Artefact Types'], require_write=False):
+            return jsonify({"error": "Forbidden: Insufficient permissions for AI Models"}), 403
         models = ModelConfig.query.all()
         return jsonify([
             {
                 "id": m.id, 
                 "name": m.name, 
-                "enabled": m.enabled,
+                "description": m.description or '',
+                "thinking_level": normalize_thinking_level(m.thinking_level),
+                "label": model_display_label(m.name, m.thinking_level),
                 "provider_id": m.provider_id,
                 "provider_name": m.provider.name if m.provider else None
             } for m in models
         ])
+
+    if not has_feature_access('AI Models', require_write=True):
+        return jsonify({"error": "Forbidden: Insufficient permissions for AI Models"}), 403
         
     if request.method == 'POST':
         data = request.json or {}
@@ -1589,7 +2649,8 @@ def manage_models():
             db.session.add(model)
             
         model.name = data.get('name', model.name if model_id else '')
-        model.enabled = data.get('enabled', model.enabled if model_id else True)
+        model.description = (data.get('description', model.description if model_id else '') or '').strip()[:500]
+        model.thinking_level = normalize_thinking_level(data.get('thinking_level', model.thinking_level if model_id else 'Medium'))
         
         provider_id_val = data.get('provider_id')
         if provider_id_val:
@@ -1626,68 +2687,12 @@ def manage_models():
             db.session.rollback()
             return jsonify({"error": str(e)}), 500
 
-# --- PERSONAS CRUD ENDPOINTS ---
-@app.route('/api/personas', methods=['GET', 'POST', 'DELETE'])
-def manage_personas():
-    is_auth = 'Personas' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
-    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
-
-    if request.method == 'GET':
-        personas = PersonaConfig.query.all()
-        return jsonify([
-            {"id": p.id, "name": p.name, "enabled": p.enabled, "system_prompt": p.system_prompt or ''} for p in personas
-        ])
-        
-    if request.method == 'POST':
-        data = request.json or {}
-        persona_id = data.get('id')
-        is_create = persona_id is None
-        if persona_id:
-            persona = PersonaConfig.query.get(persona_id)
-            if not persona:
-                return jsonify({"error": "Persona not found"}), 404
-        else:
-            persona = PersonaConfig()
-            db.session.add(persona)
-            
-        persona.name = data.get('name', persona.name if persona_id else '')
-        persona.enabled = data.get('enabled', persona.enabled if persona_id else True)
-        persona.system_prompt = data.get('system_prompt', persona.system_prompt if persona_id else '')
-        
-        if not persona.name:
-            return jsonify({"error": "Name is required"}), 400
-            
-        try:
-            db.session.commit()
-            action_str = "Create Persona" if is_create else "Update Persona"
-            log_audit(session.get('username'), action_str, f"{action_str}ted persona '{persona.name}'")
-            return jsonify({"status": "success", "id": persona.id})
-        except Exception as e:
-            db.session.rollback()
-            return jsonify({"error": str(e)}), 500
-            
-    if request.method == 'DELETE':
-        persona_id = request.args.get('id')
-        if not persona_id:
-            return jsonify({"error": "ID is required"}), 400
-        persona = PersonaConfig.query.get(persona_id)
-        if not persona:
-            return jsonify({"error": "Persona not found"}), 404
-        persona_name = persona.name
-        try:
-            db.session.delete(persona)
-            db.session.commit()
-            log_audit(session.get('username'), "Delete Persona", f"Deleted persona '{persona_name}'")
-            return jsonify({"status": "success"})
-        except Exception as e:
-            db.session.rollback()
-            return jsonify({"error": str(e)}), 500
-
 # --- DLP PATTERNS CRUD ENDPOINTS ---
 @app.route('/api/dlp_patterns', methods=['GET', 'POST', 'DELETE'])
 def manage_dlp_patterns():
-    is_auth = 'DLP Patterns' in session.get('features', []) or 'Admin Panel' in session.get('features', []) or 'Admin' in session.get('roles', [])
-    if not is_auth: return jsonify({"error": "Unauthorized"}), 403
+    require_write = request.method in ('POST', 'DELETE')
+    if not has_feature_access('DLP Patterns', require_write=require_write):
+        return jsonify({"error": "Forbidden: Insufficient permissions for DLP Patterns"}), 403
 
     if request.method == 'GET':
         patterns = DlpPatternConfig.query.all()
@@ -1697,7 +2702,6 @@ def manage_dlp_patterns():
                 "name": p.name,
                 "regex_pattern": p.regex_pattern,
                 "description": p.description or '',
-                "enabled": p.enabled,
                 "replacement_string": p.replacement_string or ''
             } for p in patterns
         ])
@@ -1717,7 +2721,6 @@ def manage_dlp_patterns():
         pattern.name = data.get('name', pattern.name if pattern_id else '')
         pattern.regex_pattern = data.get('regex_pattern', pattern.regex_pattern if pattern_id else '')
         pattern.description = data.get('description', pattern.description if pattern_id else '')
-        pattern.enabled = data.get('enabled', pattern.enabled if pattern_id else True)
         pattern.replacement_string = data.get('replacement_string', pattern.replacement_string if pattern_id else '')
         
         if not pattern.name or not pattern.regex_pattern:
@@ -1749,17 +2752,107 @@ def manage_dlp_patterns():
             db.session.rollback()
             return jsonify({"error": str(e)}), 500
 
+# --- LANGUAGES CRUD ENDPOINTS (System Preferences) ---
+@app.route('/api/languages', methods=['GET', 'POST', 'DELETE'])
+def manage_languages():
+    if request.method == 'GET':
+        langs = LanguageConfig.query.order_by(LanguageConfig.name).all()
+        return jsonify([
+            {
+                "id": l.id,
+                "name": l.name,
+                "code": l.code or '',
+                "is_high_token": bool(l.is_high_token),
+                "description": l.description or ''
+            } for l in langs
+        ])
+
+    if not has_feature_access('Languages', require_write=True):
+        return jsonify({"error": "Forbidden: Insufficient permissions for Languages"}), 403
+
+    if request.method == 'POST':
+        data = request.json or {}
+        lang_id = data.get('id')
+        name = (data.get('name') or '').strip()
+        code = (data.get('code') or '').strip()
+        description = (data.get('description') or '').strip()
+        is_high_token = bool(data.get('is_high_token', False))
+
+        if not name:
+            return jsonify({"error": "Language name is required"}), 400
+
+        is_create = lang_id is None
+        if lang_id:
+            lang = LanguageConfig.query.get(lang_id)
+            if not lang:
+                return jsonify({"error": "Language not found"}), 404
+            dup = LanguageConfig.query.filter(db.func.lower(LanguageConfig.name) == name.lower(), LanguageConfig.id != lang_id).first()
+            if dup:
+                return jsonify({"error": f"Language '{name}' already exists."}), 400
+            old_name = lang.name
+            lang.name = name
+            lang.code = code
+            lang.is_high_token = is_high_token
+            lang.description = description
+            
+            if old_name != name:
+                FormatConfig.query.filter_by(target_language=old_name).update({"target_language": name})
+        else:
+            dup = LanguageConfig.query.filter(db.func.lower(LanguageConfig.name) == name.lower()).first()
+            if dup:
+                return jsonify({"error": f"Language '{name}' already exists."}), 400
+            lang = LanguageConfig(
+                name=name,
+                code=code,
+                is_high_token=is_high_token,
+                description=description
+            )
+            db.session.add(lang)
+
+        try:
+            db.session.commit()
+            action_str = "Create Language" if is_create else "Update Language"
+            log_audit(session.get('username'), action_str, f"{action_str} '{lang.name}' (code: '{lang.code}')")
+            return jsonify({"status": "success", "id": lang.id, "name": lang.name})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
+    if request.method == 'DELETE':
+        lang_id = request.args.get('id') or (request.json.get('id') if request.is_json else None)
+        if not lang_id:
+            return jsonify({"error": "Language ID is required"}), 400
+        lang = LanguageConfig.query.get(lang_id)
+        if not lang:
+            return jsonify({"error": "Language not found"}), 404
+
+        in_use = FormatConfig.query.filter_by(target_language=lang.name).first()
+        if in_use:
+            return jsonify({
+                "error": f"Cannot delete '{lang.name}' because it is currently assigned to Artefact Type '{in_use.name}'. Please reassign or clear the language on the Artefact Type first."
+            }), 400
+
+        lang_name = lang.name
+        try:
+            db.session.delete(lang)
+            db.session.commit()
+            log_audit(session.get('username'), "Delete Language", f"Deleted Language '{lang_name}'")
+            return jsonify({"status": "success"})
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"error": str(e)}), 500
+
 @app.route('/api/explorer_tree', methods=['GET'])
 def explorer_tree():
-    """Returns a recursive folder tree for the current user."""
-    username = request.args.get('username', 'default_user')
+    """Returns a recursive folder tree for the current user (home folder for standard users, all user home folders for admins)."""
+    session_user = session.get('username')
+    username = request.args.get('username')
     if not username or username in ['undefined', 'null', 'None', '']:
-        username = 'default_user'
+        username = session_user or 'default_user'
+    auth_user = session_user if session_user else username
     try:
-        user_dir = get_user_dir(username)
-        # Check auth
-        is_admin = 'Admin' in session.get('roles', [])
-        if not is_admin and session.get('username') != username and username != 'default_user':
+        is_admin = is_current_user_admin()
+        if not is_admin and session_user and username != session_user and username != 'default_user':
             return jsonify({"error": "Access denied"}), 403
 
         def build_tree(dir_path, rel=''):
@@ -1767,7 +2860,7 @@ def explorer_tree():
             try:
                 entries = sorted(os.scandir(dir_path), key=lambda e: e.name.lower())
                 for entry in entries:
-                    if entry.is_dir():
+                    if entry.is_dir() and not entry.name.startswith('.'):
                         child_rel = rel + '/' + entry.name if rel else entry.name
                         tree.append({
                             "name": entry.name,
@@ -1778,92 +2871,163 @@ def explorer_tree():
                 pass
             return tree
 
-        children = build_tree(user_dir)
-        static_node = next((c for c in children if c['name'] == 'static'), None)
-        static_templates_tree = build_tree(os.path.abspath('static/templates'), 'static/templates')
-        
-        if static_node:
-            templates_node = next((c for c in static_node['children'] if c['name'] == 'templates'), None)
-            if not templates_node:
-                static_node['children'].append({
-                    "name": "templates",
-                    "path": "/static/templates/",
-                    "children": static_templates_tree
+        children = []
+        if is_admin:
+            ensure_all_user_home_dirs()
+            user_names = set(get_all_usernames())
+            user_names.add(auth_user)
+            try:
+                for entry in os.scandir(BASE_USER_DIR):
+                    if entry.is_dir() and not entry.name.startswith('.') and entry.name != 'static':
+                        user_names.add(entry.name)
+            except (PermissionError, FileNotFoundError):
+                pass
+            for uname in sorted(user_names, key=lambda s: s.lower()):
+                udir = get_user_dir(uname)
+                children.append({
+                    "name": uname,
+                    "path": f"/{uname}/",
+                    "is_home": (uname == auth_user),
+                    "children": build_tree(udir, uname)
                 })
         else:
+            udir = get_user_dir(auth_user)
             children.append({
-                "name": "static",
-                "path": "/static/",
-                "children": [{
-                    "name": "templates",
-                    "path": "/static/templates/",
-                    "children": static_templates_tree
-                }]
+                "name": auth_user,
+                "path": f"/{auth_user}/",
+                "is_home": True,
+                "children": build_tree(udir, auth_user)
             })
-            children.sort(key=lambda x: x['name'].lower())
+
+        static_templates_tree = build_tree(os.path.abspath('static/templates'), 'static/templates')
+        children.append({
+            "name": "static",
+            "path": "/static/",
+            "children": [{
+                "name": "templates",
+                "path": "/static/templates/",
+                "children": static_templates_tree
+            }]
+        })
 
         tree = [{"name": "(root)", "path": "/", "children": children}]
-        return jsonify({"tree": tree})
+        return jsonify({
+            "tree": tree,
+            "home_path": f"/{auth_user}/",
+            "is_admin": is_admin
+        })
+    except PermissionError as pe:
+        return jsonify({"error": str(pe)}), 403
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 
 @app.route('/api/explorer', methods=['GET', 'POST'])
 def file_explorer():
-    username = request.json.get('username', 'default_user') if request.is_json else request.args.get('username', 'default_user')
+    session_user = session.get('username')
+    username = request.json.get('username') if request.is_json else request.args.get('username')
     if not username or username in ['undefined', 'null', 'None', '']:
-        username = 'default_user'
-    
+        username = session_user or 'default_user'
+    auth_user = session_user if session_user else username
+    is_admin = is_current_user_admin()
+
     if request.method == 'GET':
         rel_path = request.args.get('path', '').strip('/')
-        
+
         if rel_path == 'static':
             return jsonify({
-                "path": request.args.get('path', ''), 
+                "path": request.args.get('path', ''),
                 "items": [{"name": "templates", "is_dir": True, "size": 0}]
             })
-            
+
+        if rel_path == '':
+            items = []
+            if is_admin:
+                ensure_all_user_home_dirs()
+                user_names = set(get_all_usernames())
+                user_names.add(auth_user)
+                for item in os.listdir(BASE_USER_DIR):
+                    if item.startswith('.') or item == 'static':
+                        continue
+                    item_path = os.path.join(BASE_USER_DIR, item)
+                    if os.path.isdir(item_path):
+                        user_names.add(item)
+                for uname in sorted(user_names, key=lambda s: s.lower()):
+                    get_user_dir(uname)
+                    items.append({"name": uname, "is_dir": True, "size": 0})
+            else:
+                get_user_dir(auth_user)
+                items.append({"name": auth_user, "is_dir": True, "size": 0})
+            items.append({"name": "static", "is_dir": True, "size": 0})
+            return jsonify({"path": "/", "items": items})
+
         try:
-            target_dir = get_secure_path(username, rel_path)
+            target_dir = get_secure_path(auth_user, rel_path)
             if not os.path.exists(target_dir):
                 os.makedirs(target_dir, exist_ok=True)
-            
+
             items = []
             for item in os.listdir(target_dir):
+                if item.startswith('.'):
+                    continue
                 item_path = os.path.join(target_dir, item)
-                items.append({"name": item, "is_dir": os.path.isdir(item_path), "size": os.path.getsize(item_path) if not os.path.isdir(item_path) else 0})
-                
-            if rel_path == '':
-                if not any(i['name'] == 'static' for i in items):
-                    items.append({"name": "static", "is_dir": True, "size": 0})
-                    
+                items.append({
+                    "name": item,
+                    "is_dir": os.path.isdir(item_path),
+                    "size": os.path.getsize(item_path) if not os.path.isdir(item_path) else 0
+                })
+
             return jsonify({"path": request.args.get('path', ''), "items": items})
+        except PermissionError as pe:
+            return jsonify({"error": str(pe)}), 403
         except Exception as e:
             return jsonify({"error": str(e)}), 400
 
     if request.method == 'POST':
         action = request.json.get('action')
         rel_path = request.json.get('path', '').strip('/')
-        
+
+        if rel_path == '' and action in ('delete', 'rename', 'move', 'create_folder'):
+            return jsonify({"error": "Cannot modify the root directory directly. Please work inside a user home folder."}), 403
+
         if rel_path == 'static' or (rel_path.startswith('static/') and not rel_path.startswith('static/templates')):
             return jsonify({"error": "Cannot modify static directory directly. Only static/templates is allowed."}), 403
-            
+
         if action in ['rename', 'move']:
-            new_rel = request.json.get('new_path', '').strip('/')
+            new_rel = (request.json.get('new_path') or '').strip('/')
             if new_rel == 'static' or (new_rel.startswith('static/') and not new_rel.startswith('static/templates')):
                 return jsonify({"error": "Cannot move to static directory directly. Only static/templates is allowed."}), 403
 
         try:
-            target_path = get_secure_path(username, rel_path)
+            target_path = get_secure_path(auth_user, rel_path)
+            # Prevent deleting or renaming a user's top-level home directory itself
+            rel_parts = [p for p in rel_path.split('/') if p]
+            if len(rel_parts) == 1 and rel_parts[0] != 'static' and action in ('delete', 'rename', 'move'):
+                return jsonify({"error": "Cannot delete or rename a user's root home folder."}), 403
+
             if action == 'create_folder':
+                if 'username' in session and not is_admin and not has_feature_access('File Explorer: Create Folder', require_write=True):
+                    return jsonify({"error": "Forbidden: You do not have permission to create folders."}), 403
                 os.makedirs(target_path, exist_ok=True)
             elif action == 'delete':
-                if os.path.isdir(target_path): shutil.rmtree(target_path)
-                else: os.remove(target_path)
+                is_dir_target = os.path.isdir(target_path)
+                req_perm = 'File Explorer: Delete Folder' if is_dir_target else 'File Explorer: Delete File'
+                if 'username' in session and not is_admin and not has_feature_access(req_perm, require_write=True):
+                    return jsonify({"error": f"Forbidden: You do not have permission to {'delete folders' if is_dir_target else 'delete files'}."}), 403
+                if is_dir_target:
+                    shutil.rmtree(target_path)
+                else:
+                    os.remove(target_path)
             elif action == 'rename' or action == 'move':
+                is_dir_target = os.path.isdir(target_path)
+                req_perm = 'File Explorer: Rename Folder' if is_dir_target else 'File Explorer: Rename File'
+                if 'username' in session and not is_admin and not has_feature_access(req_perm, require_write=True):
+                    return jsonify({"error": f"Forbidden: You do not have permission to {'rename folders' if is_dir_target else 'rename files'}."}), 403
                 new_rel_path = request.json.get('new_path')
-                new_target_path = get_secure_path(username, new_rel_path)
+                new_target_path = get_secure_path(auth_user, new_rel_path)
                 shutil.move(target_path, new_target_path)
             elif action == 'write':
+                if 'username' in session and not is_admin and not has_feature_access(['File Explorer: Upload File', 'File Explorer', 'Nexus Studio', 'Bulk Upload'], require_write=True):
+                    return jsonify({"error": "Forbidden: Insufficient permission to write files"}), 403
                 content = request.json.get('content', '')
                 is_b64 = request.json.get('is_b64', False)
                 os.makedirs(os.path.dirname(target_path), exist_ok=True)
@@ -1876,49 +3040,69 @@ def file_explorer():
             else:
                 return jsonify({"error": "Invalid action"}), 400
             return jsonify({"status": "success"})
+        except PermissionError as pe:
+            return jsonify({"error": str(pe)}), 403
         except Exception as e:
             return jsonify({"error": str(e)}), 400
 
 @app.route('/api/explorer_upload', methods=['POST'])
 def explorer_upload():
-    username = request.form.get('username', 'default_user')
+    is_admin = is_current_user_admin()
+    if 'username' in session and not is_admin and not has_feature_access('File Explorer: Upload File', require_write=True):
+        return jsonify({"error": "Forbidden: You do not have permission to upload files."}), 403
+    session_user = session.get('username')
+    username = request.form.get('username')
+    if not username or username in ['undefined', 'null', 'None', '']:
+        username = session_user or 'default_user'
+    auth_user = session_user if session_user else username
     rel_path = request.form.get('path', '').strip('/')
-    
+
+    if rel_path == '':
+        rel_path = auth_user
+
     if rel_path == 'static' or (rel_path.startswith('static/') and not rel_path.startswith('static/templates')):
         return jsonify({"error": "Cannot upload to static directory directly. Only static/templates is allowed."}), 403
-        
+
     if 'file' not in request.files: return jsonify({"error": "No file part"}), 400
     file = request.files['file']
     if file.filename == '': return jsonify({"error": "No selected file"}), 400
-    
+
     try:
-        target_dir = get_secure_path(username, rel_path)
+        target_dir = get_secure_path(auth_user, rel_path)
         os.makedirs(target_dir, exist_ok=True)
         file_path = os.path.join(target_dir, file.filename)
         file_data = file.read()
-        
-        if (get_dir_size(get_user_dir(username)) + len(file_data)) > MAX_DISK_SPACE_BYTES:
+
+        if (get_dir_size(get_user_dir(auth_user)) + len(file_data)) > MAX_DISK_SPACE_BYTES:
             return jsonify({"error": "Quota Exceeded. Cannot save file."}), 403
-            
+
         with open(file_path, 'wb') as f:
             f.write(file_data)
         return jsonify({"status": "success"})
+    except PermissionError as pe:
+        return jsonify({"error": str(pe)}), 403
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 
 @app.route('/api/explorer_download', methods=['GET'])
 def explorer_download():
-    username = request.args.get('username', 'default_user')
+    session_user = session.get('username')
+    username = request.args.get('username')
+    if not username or username in ['undefined', 'null', 'None', '']:
+        username = session_user or 'default_user'
+    auth_user = session_user if session_user else username
     rel_path = request.args.get('path', '')
     if not rel_path:
         return jsonify({"error": "Path parameter is required"}), 400
     try:
-        secure_path = get_secure_path(username, rel_path)
+        secure_path = get_secure_path(auth_user, rel_path)
         if not os.path.exists(secure_path):
             return jsonify({"error": "File does not exist"}), 404
         if os.path.isdir(secure_path):
             return jsonify({"error": "Cannot download directories"}), 400
         return send_file(secure_path, as_attachment=True)
+    except PermissionError as pe:
+        return jsonify({"error": str(pe)}), 403
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 
@@ -1938,6 +3122,8 @@ def parse_document():
 
 @app.route('/api/convert', methods=['POST'])
 def convert_code():
+    if 'username' in session and not has_feature_access(['Nexus Studio', 'Bulk Upload'], require_write=True):
+        return jsonify({"error": "Forbidden: Read-only access to Nexus Studio / Bulk Processor"}), 403
     data = request.json
     username = data.get('username', 'default_user')
     input_file_path = data.get('input_file_path', '')
@@ -1945,7 +3131,6 @@ def convert_code():
     
     legacy_code = data.get('code', '')
     action = data.get('action', 'L3 Java')
-    persona = data.get('persona', 'Temenos Technical Engineer')
     model_choice = data.get('model', 'Auto')
     instructions = data.get('instructions', '')
     template_content = data.get('template_content', '')
@@ -1961,29 +3146,29 @@ def convert_code():
     remarks = data.get('remarks', '')
     
     # Audit log entry for Nexus Studio / Bulk Processor usage
-    audit_details = f"Module: {module_source} | Target Format: {action} | Model: {model_choice} | Persona: {persona}"
+    audit_details = f"Module: {module_source} | Target Format: {action} | Model: {model_choice}"
     if source_references:
         audit_details += f" | Sources: {', '.join(str(s) for s in source_references[:3])}"
     if remarks:
         audit_details += f" | Remarks: {remarks}"
     log_audit(username=username, action=f"Generate ({module_source})", details=audit_details)
 
-    # Auto model resolution
-    if not model_choice or model_choice.strip().lower() in ['auto', '']:
-        if fmt and fmt.default_ai_model and fmt.default_ai_model.strip():
-            model_choice = fmt.default_ai_model.strip()
-        else:
-            model_choice = DEFAULT_AI_MODEL
+    # Model + thinking level resolution (model_id identifies a specific model/thinking-level record)
+    model_choice, thinking_level, _model_cfg = resolve_model_selection(model_choice, data.get('model_id'), fmt)
 
-    # Apply default format guardrails if instructions are empty or append if custom instructions exist
-    if fmt and fmt.guardrails and fmt.guardrails.strip():
-        fmt_guardrails = fmt.guardrails.strip()
-        if not instructions or instructions.strip() == '':
-            instructions = fmt_guardrails
-        elif fmt_guardrails not in instructions:
-            instructions = f"Default Guardrails:\n{fmt_guardrails}\n\nUser Instructions:\n{instructions}"
+    # Artefact Type Guardrails (Default Instructions) are ALWAYS enforced as a separate,
+    # mandatory prompt section that takes precedence over free-form user instructions.
+    fmt_guardrails = (fmt.guardrails or '').strip() if fmt else ''
+    if fmt_guardrails and instructions and instructions.strip() == fmt_guardrails:
+        instructions = ''  # client pre-filled the guardrails; avoid duplicating them
+    if fmt_guardrails:
+        is_valid, err_msg = validate_user_instructions(fmt_guardrails)
+        if not is_valid: return jsonify({"error": err_msg}), 403
 
-    if not template_content and fmt and fmt.template_path:
+    # Artefact Type Output Template: when configured it takes precedence over any
+    # client-supplied template so the produced artefact always conforms to it.
+    fmt_template_file = None
+    if fmt and fmt.template_path:
         # Resolve template path relative to static/templates first, then try as is
         path_options = [
             os.path.join(app.root_path, "static", "templates", fmt.template_path),
@@ -1993,14 +3178,30 @@ def convert_code():
             fmt.template_path,
             os.path.join(app.root_path, fmt.template_path.lstrip("/"))
         ]
+        fmt_template_content = ''
+        fmt_template_file = None
         for opt in path_options:
             if os.path.exists(opt) and os.path.isfile(opt):
                 try:
-                    template_content = read_any_file(opt)
-                    if template_content:
+                    fmt_template_content = read_template_for_prompt(opt)
+                    if fmt_template_content:
+                        fmt_template_file = opt
                         break
                 except Exception as e:
                     print(f"Failed to read template file {opt}: {e}")
+        if fmt_template_content:
+            template_content = fmt_template_content
+        else:
+            print(f"Warning: Output Template '{fmt.template_path}' for '{action}' could not be read.")
+
+    # Primary source name drives {SourceFileName} in the Default Output Filename
+    source_name = (data.get('source_name') or '').strip()
+    if not source_name and input_file_path:
+        source_name = input_file_path
+    if not source_name and source_references:
+        source_name = str(source_references[0] or '')
+    if not source_name and isinstance(legacy_code, str) and legacy_code.startswith('[SERVER_FILE:'):
+        source_name = legacy_code[13:-1].strip()
 
     extracted_images = []
     if input_file_path:
@@ -2054,7 +3255,9 @@ def convert_code():
         for ref in source_references:
             if not ref: continue
             if ref.startswith('--- Source:') or '\n' in ref:
-                server_contents.append(ref)
+                # Inline sources are usually already part of the 'code' payload - avoid duplicates
+                if not (isinstance(legacy_code, str) and ref.strip() and ref.strip() in legacy_code):
+                    server_contents.append(ref)
                 continue
             clean_ref = ref.replace('[Server path: ', '').rstrip(']').strip()
             target_path = None
@@ -2140,6 +3343,30 @@ def convert_code():
     author_name = user_obj.fullname if (user_obj and user_obj.fullname) else (session.get('fullname') or username)
     current_dt = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+    target_lang = ''
+    if fmt and fmt.target_language and fmt.target_language.strip():
+        target_lang = fmt.target_language.strip()
+    if data.get('language') and str(data.get('language')).strip():
+        target_lang = str(data.get('language')).strip()
+
+    language_rule = ""
+    if target_lang:
+        fmt_type = fmt.type if fmt else 'both'
+        if fmt_type == 'doc' or any(k in action.lower() for k in ['doc', 'brd', 'fsd', 'tsd', 'specification', 'review']):
+            language_rule = f"""
+    8. MANDATORY OUTPUT LANGUAGE: The generated document content MUST be produced completely in {target_lang}.
+       All titles, headings, body text, tables, specifications, and descriptions MUST be written in {target_lang}.
+    """
+        elif fmt_type == 'code':
+            language_rule = f"""
+    8. MANDATORY OUTPUT LANGUAGE: For all comments (inline, block, docstrings) and all printed, displayed, UI, or logged text (such as print statements, log messages, user messages, exception/error strings), you MUST use {target_lang}.
+       Programming code syntax, language keywords, standard library APIs, and identifiers of {action} MUST remain valid and executable.
+    """
+        else:
+            language_rule = f"""
+    8. MANDATORY OUTPUT LANGUAGE: All document text, documentation, explanations, code comments, and printed/displayed/logged text MUST be written in {target_lang}.
+    """
+
     authorship_and_doc_rules = f"""
     MANDATORY AUTHORSHIP & DOCUMENT RULES:
     1. AUTHOR NAME: When generating code, document, header, metadata, or comments where the author, creator, developer, or owner name needs to be provided, indicate the currently logged-in user: "{author_name}" (username: {username}).
@@ -2148,14 +3375,29 @@ def convert_code():
     4. EMBEDDED IMAGES: When source documents contain embedded images (PNG, JPEG, JPG, BMP, GIF, WEBP, SVG diagrams/charts/mockups), analyze and consider their visual information when generating the output.
     5. STRIKETHROUGH TEXT: If any text in the source documents is struck through (deleted/strikeout), completely REMOVE and DISREGARD it from consideration when generating the output.
     6. DOCUMENT COMMENTS: Where there is additional information in document comments or annotations, consider and incorporate them into the output.
-    7. TARGET OUTPUT FORMAT TEMPLATE: When producing the output for Target Output Format '{action}', you MUST strictly use and conform to the official output template provided for '{action}'.
+    7. TARGET OUTPUT FORMAT TEMPLATE: When producing the output for Target Output Format '{action}', you MUST strictly use and conform to the official output template provided for '{action}'{'' if template_content else ' (if one is provided)'}.
+    {language_rule}
+    """
+
+    # Artefact Type Guardrails (Default Instructions) - mandatory, override user instructions on conflict
+    guardrails_block = ""
+    if fmt_guardrails:
+        guardrails_block = f"""
+    ========================================================================
+    MANDATORY ARTEFACT TYPE GUARDRAILS (DEFAULT INSTRUCTIONS) FOR '{action}':
+    The following guardrails are configured on the '{action}' Artefact Type. You MUST comply with ALL of them.
+    They take precedence over any user instructions, chat history or approved plan that conflict with them.
+
+    {fmt_guardrails}
+    ========================================================================
     """
 
     if get_plan:
         prompt = f"""
         SYSTEM GUARDRAIL: {system_instructions}
         {authorship_and_doc_rules}
-        Act as a {persona}.
+        {guardrails_block}
+        Act as an expert technical analyst and software engineer.
         You are in Advisor Mode. The user wants to perform this action: {action}.
         Instructions/Request: {instructions}
         
@@ -2196,7 +3438,7 @@ def convert_code():
         if source_references:
             prompt += f"\nSOURCE REFERENCES:\nThe user has provided these reference files/sources for context:\n"
             for ref in source_references:
-                prompt += f"- {ref}\n"
+                prompt += f"- {_source_ref_label(ref)}\n"
 
         prompt += f"""
         CRITICAL OUTPUT FORMAT:
@@ -2208,7 +3450,8 @@ def convert_code():
         prompt = f"""
         SYSTEM GUARDRAIL: {system_instructions}
         {authorship_and_doc_rules}
-        Act as a {persona}. {'Review the following code/document.' if action == 'Review only' else f'Convert the following input to {action}.'}
+        {guardrails_block}
+        Act as an expert technical analyst and software engineer. {'Review the following code/document.' if action == 'Review only' else f'Convert the following input to {action}.'}
         """
         
         if approved_plan:
@@ -2220,7 +3463,8 @@ def convert_code():
             {user_comments}
             """
 
-        prompt += f"\nApply these extra instructions: {instructions}\n"
+        if instructions and instructions.strip():
+            prompt += f"\nApply these extra instructions: {instructions}\n"
 
         chat_history = data.get('chat_history', [])
         if chat_history and isinstance(chat_history, list):
@@ -2232,21 +3476,10 @@ def convert_code():
                     prompt += f"{role}: {content}\n"
             prompt += "\nPlease respect the context and instructions from the chat history above.\n"
 
-        if template_content:
-            prompt += f"""
-            ========================================================================
-            MANDATORY TARGET OUTPUT TEMPLATE ({action}):
-            The Target Output Format '{action}' record specifies the official output template below.
-            You MUST generate, format, and structure your output strictly adhering to this template's design, style, section headings, layout, and structure:
-
-            {template_content}
-            ========================================================================
-            """
-
         if source_references:
-            prompt += f"\nSOURCE REFERENCES:\nThe user has provided these reference files/sources for context:\n"
+            prompt += f"\nSOURCE REFERENCES:\nThe user has provided these reference files/sources for context (their content is included in the Input below):\n"
             for ref in source_references:
-                prompt += f"- {ref}\n"
+                prompt += f"- {_source_ref_label(ref)}\n"
 
         prompt += f"""
         CRITICAL OUTPUT FORMAT:
@@ -2257,7 +3490,53 @@ def convert_code():
         Input:
         {scrubbed_code}
         """
+
+        # The template and the conformance check are placed AFTER the (often very long) source
+        # input so they are the last, most salient instructions the model reads.
+        if template_content:
+            doc_rules = ""
+            if is_document_artefact(fmt, action):
+                doc_rules = f"""
+            TEMPLATE CONFORMANCE RULES (apply unless the Artefact Type Guardrails say otherwise):
+            1. SECTIONS: Reproduce EVERY heading of the template outline, in the SAME order, with the SAME heading text and the SAME section numbers (e.g. "3.1 Introduction"). Use <h1>..<h6> where the number of '#' in the outline is the heading level. Do not rename, merge, reorder or omit template sections. Put any additional content as sub-sections under the most relevant template section.
+            2. TABLES: Wherever the template has a TABLE, output an HTML <table> with EXACTLY the same columns, header texts and column order (header row as <th>). Fill rows with content derived from the Input; add as many rows as needed.
+            3. PLACEHOLDERS: Text inside << >> and {{ }} is authoring guidance / placeholders. Replace it with real content derived from the Input; do NOT copy the guidance text itself into the output.
+            4. FIXED TEXT: Template text outside << >> / {{ }} (e.g. standard statements, labels such as "Client Reference:") is fixed boilerplate - keep it verbatim.
+            5. MISSING INFORMATION: If the Input has no information for a section, keep the section heading and write "Not applicable" or "To be confirmed" (with what is needed) instead of omitting it.
+            6. MARKUP ONLY: Output semantic HTML body content only (h1-h6, p, ul/ol/li, table/tr/th/td, strong, em, br). Do NOT output <html>, <head>, <style>, inline style attributes, CSS classes, fonts or colours - the template's own styling, cover page, header/footer and numbering are applied automatically when the document is previewed or exported.
+            7. Do not reproduce the Table of Contents, page headers/footers or the cover page - they come from the template.
+            """
+            prompt += f"""
+            ========================================================================
+            MANDATORY TARGET OUTPUT TEMPLATE ({action}):
+            The Target Output Format '{action}' record specifies the official output template below.
+            You MUST generate, format, and structure your output strictly adhering to this template's design, style, section headings, layout, and structure:
+
+            {template_content}
+            ========================================================================
+            {doc_rules}
+            """
+
+        if template_content or fmt_guardrails:
+            conformance_items = []
+            if template_content:
+                conformance_items.append(f"- The output follows the MANDATORY TARGET OUTPUT TEMPLATE for '{action}' (same sections, headings, numbering, order, tables/columns and layout; no template section omitted; no guidance text copied).")
+            if fmt_guardrails:
+                conformance_items.append(f"- The output complies with EVERY item in the MANDATORY ARTEFACT TYPE GUARDRAILS for '{action}' (stated near the top of this prompt).")
+            conformance_list = "\n        ".join(conformance_items)
+            prompt += f"""
+        FINAL CONFORMANCE CHECK (perform before responding):
+        {conformance_list}
+        - The response uses the '===AI_NOTES_SPLIT===' delimiter as instructed.
+        """
     
+    input_tokens = 0
+    output_tokens = 0
+    total_tokens = 0
+    provider_type = None
+    request_language = data.get('language', '')
+    thinking_applied = False
+
     try:
         # Enforce using the active AI Provider for conversion
         active_provider = AiProvider.query.filter_by(is_active=True).first()
@@ -2295,10 +3574,13 @@ def convert_code():
                 "model": model_choice,
                 "messages": msg_list
             }
-            req = urllib.request.Request(url, data=json.dumps(data).encode('utf-8'), headers=headers)
-            with urllib.request.urlopen(req) as response:
-                result = json.loads(response.read().decode('utf-8'))
-                output = result['choices'][0]['message']['content']
+            data_thinking = dict(data, reasoning_effort=thinking_level.lower())
+            result, thinking_applied = post_json_with_thinking_fallback(url, headers, data_thinking, data)
+            output = result['choices'][0]['message']['content']
+            usage = result.get('usage', {})
+            input_tokens = usage.get('prompt_tokens', 0)
+            output_tokens = usage.get('completion_tokens', 0)  # includes reasoning tokens
+            total_tokens = usage.get('total_tokens', input_tokens + output_tokens)
         elif provider_type == 'claude':
             import urllib.request
             import json
@@ -2326,13 +3608,18 @@ def convert_code():
 
             data = {
                 "model": model_choice,
-                "max_tokens": 4096,
+                "max_tokens": 8192,  # 4096 truncated long documents (e.g. full FSDs)
                 "messages": msg_list
             }
-            req = urllib.request.Request(url, data=json.dumps(data).encode('utf-8'), headers=headers)
-            with urllib.request.urlopen(req) as response:
-                result = json.loads(response.read().decode('utf-8'))
-                output = result['content'][0]['text']
+            budget = CLAUDE_THINKING_BUDGET[thinking_level]
+            data_thinking = dict(data, max_tokens=budget + 16000,
+                                 thinking={"type": "enabled", "budget_tokens": budget})
+            result, thinking_applied = post_json_with_thinking_fallback(url, headers, data_thinking, data)
+            output = "".join(b.get('text', '') for b in result.get('content', []) if b.get('type') == 'text')
+            usage = result.get('usage', {})
+            input_tokens = usage.get('input_tokens', 0)
+            output_tokens = usage.get('output_tokens', 0)  # includes thinking tokens
+            total_tokens = input_tokens + output_tokens
         else:
             if api_key:
                 import urllib.request
@@ -2355,14 +3642,23 @@ def convert_code():
                 payload_data = {
                     "contents": [{"parts": parts_list}]
                 }
+                if 'gemini-2.5' in model_choice.lower():
+                    thinking_cfg = {"thinkingBudget": GEMINI_25_THINKING_BUDGET[thinking_level]}
+                else:
+                    thinking_cfg = {"thinkingLevel": thinking_level.lower()}
+                payload_thinking = dict(payload_data, generationConfig={"thinkingConfig": thinking_cfg})
                 try:
-                    req = urllib.request.Request(url, data=json.dumps(payload_data).encode('utf-8'), headers=headers)
-                    with urllib.request.urlopen(req) as response:
-                        result = json.loads(response.read().decode('utf-8'))
-                        if 'candidates' in result and result['candidates']:
-                            output = result['candidates'][0]['content']['parts'][0]['text']
-                        else:
-                            return jsonify({"error": f"Gemini API response contained no candidates: {result}"}), 400
+                    result, thinking_applied = post_json_with_thinking_fallback(url, headers, payload_thinking, payload_data)
+                    if 'candidates' in result and result['candidates']:
+                        parts = result['candidates'][0].get('content', {}).get('parts', [])
+                        output = "".join(p.get('text', '') for p in parts if not p.get('thought'))
+                        usage_meta = result.get('usageMetadata', {})
+                        input_tokens = usage_meta.get('promptTokenCount', 0)
+                        # Thinking tokens are billed as output tokens
+                        output_tokens = usage_meta.get('candidatesTokenCount', 0) + usage_meta.get('thoughtsTokenCount', 0)
+                        total_tokens = usage_meta.get('totalTokenCount', input_tokens + output_tokens)
+                    else:
+                        return jsonify({"error": f"Gemini API response contained no candidates: {result}"}), 400
                 except urllib.error.HTTPError as http_err:
                     err_body = http_err.read().decode('utf-8', errors='ignore')
                     try:
@@ -2378,6 +3674,11 @@ def convert_code():
                     output = response.text
                 except ValueError:
                     output = "".join([part.text for part in response.candidates[0].content.parts])
+                usage_meta = getattr(response, 'usage_metadata', None)
+                if usage_meta:
+                    input_tokens = getattr(usage_meta, 'prompt_token_count', 0)
+                    output_tokens = getattr(usage_meta, 'candidates_token_count', 0)
+                    total_tokens = getattr(usage_meta, 'total_token_count', input_tokens + output_tokens)
     except Exception as e:
         if "credentials" in str(e).lower() or "defaultcredentialserror" in str(e).lower() or "urlopen error" in str(e).lower() or "connection" in str(e).lower():
             output = f"<h2>Functional Specification Document</h2>\n<p>Generated solution description for {action}.</p>\n===AI_NOTES_SPLIT===\nLocal mock run details:\n- Fallback activated."
@@ -2389,6 +3690,54 @@ def convert_code():
         parts = output.split('===AI_NOTES_SPLIT===')
         output = parts[0].strip()
         notes = parts[1].strip()
+    # Models occasionally mix Markdown headings (e.g. "#### 8.10.1.1 ...") into HTML output
+    output = normalize_ai_html(output)
+
+    # Calculate tokens and cost
+    if input_tokens == 0:
+        input_tokens = max(10, len(prompt) // 4)
+    if output_tokens == 0:
+        output_tokens = max(10, len(output) // 4)
+    if total_tokens == 0:
+        total_tokens = input_tokens + output_tokens
+    cost_usd = calc_cost_usd(model_choice, input_tokens, output_tokens)
+
+    # Determine conversion type (document vs code)
+    conversion_type = 'document' if is_document_artefact(fmt, action) else 'code'
+
+    # Projection for this request (same model used by /api/usage/estimate) so the
+    # UI can show projected vs actual side by side.
+    projection = estimate_artefact_usage(model_choice, thinking_level, fmt, action,
+                                         len(scrubbed_code or ''), len(extracted_images),
+                                         request_language)
+
+    # Record AI Usage to database
+    try:
+        user_rec = User.query.filter_by(username=username).first()
+        uid = user_rec.id if user_rec else None
+        usage_log = AiUsageLog(
+            user_id=uid,
+            username=username,
+            timestamp=datetime.utcnow(),
+            module=module_source,
+            conversion_type=conversion_type,
+            target_format=action,
+            model_name=model_choice,
+            thinking_level=thinking_level,
+            provider_type=provider_type,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=total_tokens,
+            cost_usd=cost_usd,
+            projected_tokens=projection['total_tokens'],
+            projected_cost_usd=projection['cost_usd'],
+            details=f"Generated {action} ({conversion_type})"
+        )
+        db.session.add(usage_log)
+        db.session.commit()
+    except Exception as log_err:
+        print(f"Error logging AI usage: {log_err}")
+        db.session.rollback()
 
     if postprocess_script:
         import subprocess
@@ -2411,6 +3760,16 @@ def convert_code():
             return jsonify({"error": f"Failed to execute postprocess script: {str(e)}"}), 500
 
     if output_file_path:
+        # Enforce the Artefact Type's Default Output Filename on the saved file name
+        # (target folder and requested extension are preserved unless the pattern mandates one).
+        if fmt and (fmt.default_output_filename or '').strip():
+            needs_source = '{sourcefilename}' in fmt.default_output_filename.lower()
+            if _source_stem(source_name) or not needs_source:
+                req_dir, req_base = os.path.split(output_file_path.replace('\\', '/'))
+                req_ext = os.path.splitext(req_base)[1].lstrip('.') or None
+                conformed_name, _ = build_output_filename(fmt, action, source_name, req_ext)
+                output_file_path = f"{req_dir}/{conformed_name}" if req_dir else conformed_name
+
         if (get_dir_size(get_user_dir(username)) + len(output.encode('utf-8'))) > MAX_DISK_SPACE_BYTES:
             return jsonify({"error": "Quota Exceeded. Cannot save file."}), 403
         try:
@@ -2433,12 +3792,29 @@ def convert_code():
                 secure_out_path = new_secure_out_path
 
             os.makedirs(os.path.dirname(secure_out_path), exist_ok=True)
-            with open(secure_out_path, 'w', encoding='utf-8') as f:
-                f.write(output)
+            
+            # Format output if saving to markdown (.md)
+            save_content = output
+            if secure_out_path.lower().endswith('.md'):
+                save_content = html_or_text_to_markdown(output)
+
+            if secure_out_path.lower().endswith('.docx'):
+                docx_bytes = build_docx_from_template(
+                    output, docx_template_for(fmt_template_file),
+                    title=os.path.splitext(os.path.basename(secure_out_path))[0], author=author_name)
+                with open(secure_out_path, 'wb') as f:
+                    f.write(docx_bytes)
+            else:
+                with open(secure_out_path, 'w', encoding='utf-8') as f:
+                    f.write(save_content)
             output_file_path = os.path.relpath(secure_out_path, get_user_dir(username)).replace('\\', '/')
         except Exception as e:
             return jsonify({"error": f"Failed to save output document: {str(e)}"}), 500
 
+    pref_currency = (user_obj.preferred_currency if (user_obj and user_obj.preferred_currency) else 'USD')
+    actual_cost = format_currency_cost(cost_usd, pref_currency)
+    projected_cost = format_currency_cost(projection['cost_usd'], pref_currency)
+    recommended_filename, recommended_fixed_ext = build_output_filename(fmt, action, source_name, None)
     return jsonify({
         "status": "success",
         "scrubbed_input": scrubbed_code,
@@ -2446,7 +3822,388 @@ def convert_code():
         "ai_notes": notes,
         "audit_logs": audit_trail,
         "is_plan": get_plan,
-        "saved_file_path": output_file_path
+        "saved_file_path": output_file_path,
+        "recommended_filename": recommended_filename,
+        "recommended_filename_fixed_ext": recommended_fixed_ext or '',
+        "usage": {
+            "model": model_choice,
+            "thinking_level": thinking_level,
+            "thinking_applied": thinking_applied,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "total_tokens": total_tokens,
+            "cost_usd": cost_usd,
+            "cost_preferred": actual_cost['amount'],
+            "currency": actual_cost['currency'],
+            "currency_symbol": actual_cost['symbol'],
+            "projected_tokens": projection['total_tokens'],
+            "projected_cost_usd": projection['cost_usd'],
+            "projected_cost_preferred": projected_cost['amount']
+        }
+    })
+
+# --- TOKEN & COST USAGE ENDPOINTS ---
+# Rough share of a binary file's byte size that ends up as extractable text
+_TEXT_RATIO_BY_EXT = {
+    'docx': 0.35, 'doc': 0.35, 'xlsx': 0.3, 'xls': 0.3, 'pptx': 0.2, 'pdf': 0.25, 'zip': 0.5,
+}
+_IMAGE_EXTS = {'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'}
+
+def _estimated_chars_for_file(name, size_bytes):
+    ext = (name or '').lower().rsplit('.', 1)[-1] if '.' in (name or '') else ''
+    if ext in _IMAGE_EXTS:
+        return 0, 1
+    return int((size_bytes or 0) * _TEXT_RATIO_BY_EXT.get(ext, 1.0)), 0
+
+def _server_path_size(username, path):
+    """Return (estimated_chars, image_count) for a server file or folder."""
+    try:
+        target = get_secure_path(username, path)
+    except Exception:
+        return 0, 0
+    if os.path.isfile(target):
+        return _estimated_chars_for_file(target, os.path.getsize(target))
+    chars = imgs = 0
+    if os.path.isdir(target):
+        for root, _, files in os.walk(target):
+            for fname in files:
+                if fname.startswith('.'):
+                    continue
+                c, i = _estimated_chars_for_file(fname, os.path.getsize(os.path.join(root, fname)))
+                chars += c; imgs += i
+    return chars, imgs
+
+def _with_currency(est, currency):
+    rate = CURRENCY_RATES.get(currency, CURRENCY_RATES['USD'])['rate']
+    return dict(est,
+                cost_preferred=round(est['cost_usd'] * rate, 6),
+                cost_preferred_low=round(est['cost_usd_low'] * rate, 6),
+                cost_preferred_high=round(est['cost_usd_high'] * rate, 6))
+
+@app.route('/api/usage/estimate', methods=['POST'])
+def estimate_usage():
+    """Artefact-type-aware projection of tokens and cost.
+
+    Body: action, model / model_id, language, currency, and either
+      - text / source_chars (+ images_count) for a single generation, or
+      - items: [{name, size, server_path}] for per-file (Bulk Processor) projections.
+    """
+    data = request.json or {}
+    action = data.get('action') or data.get('output_format') or 'Review only'
+    fmt = FormatConfig.query.filter_by(name=action).first()
+    model_name, thinking_level, _m = resolve_model_selection(data.get('model', 'Auto'), data.get('model_id'), fmt)
+    language = data.get('language', '')
+    username = session.get('username', '')
+
+    # Resolve preferred currency (payload override > user profile > default USD)
+    curr = (data.get('currency') or '').upper()
+    if not curr and username:
+        user = User.query.filter_by(username=username).first()
+        if user and user.preferred_currency:
+            curr = user.preferred_currency
+    if curr not in CURRENCY_RATES:
+        curr = 'USD'
+    c_info = CURRENCY_RATES[curr]
+
+    items = data.get('items')
+    if isinstance(items, list):
+        per_item = []
+        for it in items[:500]:
+            name = str(it.get('name', ''))
+            if it.get('server_path'):
+                chars, imgs = _server_path_size(username, it['server_path'])
+            else:
+                chars, imgs = _estimated_chars_for_file(name, int(it.get('size') or 0))
+            est = _with_currency(estimate_artefact_usage(model_name, thinking_level, fmt, action, chars, imgs, language), curr)
+            est['name'] = name
+            per_item.append(est)
+        totals = {k: sum(e[k] for e in per_item) for k in
+                  ('input_tokens', 'output_tokens', 'thinking_tokens', 'total_tokens', 'total_tokens_low', 'total_tokens_high',
+                   'cost_usd', 'cost_preferred', 'cost_preferred_low', 'cost_preferred_high')}
+        return jsonify({
+            "status": "success", "model": model_name, "thinking_level": thinking_level,
+            "category_label": ARTEFACT_PROFILES[classify_artefact(fmt, action)]['label'],
+            "currency": curr, "currency_symbol": c_info['symbol'],
+            "items": per_item, "totals": totals
+        })
+
+    source_chars = int(data.get('source_chars') or len(data.get('text', '') or ''))
+    est = _with_currency(estimate_artefact_usage(model_name, thinking_level, fmt, action, source_chars,
+                                                 int(data.get('images_count', 0) or 0), language), curr)
+    c_fmt = format_currency_cost(est['cost_usd'], curr)
+    return jsonify(dict(est, status="success", currency=curr, currency_symbol=c_info['symbol'],
+                        formatted_cost=c_fmt['formatted']))
+
+@app.route('/api/usage/stats', methods=['GET'])
+def get_usage_stats():
+    if 'username' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+        
+    username = session['username']
+    user = User.query.filter_by(username=username).first()
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+        
+    is_admin = 'Admin' in session.get('roles', [])
+    scope = request.args.get('scope', 'user')
+    
+    # If non-admin, strictly enforce 'user' scope
+    if not is_admin:
+        scope = 'user'
+        
+    currency = user.preferred_currency or 'USD'
+    c_info = CURRENCY_RATES.get(currency, CURRENCY_RATES['USD'])
+    rate = c_info['rate']
+    sym = c_info['symbol']
+    
+    # 1. Active Meter for user (records >= meter_reset_at)
+    reset_time = user.meter_reset_at
+    q_active = AiUsageLog.query.filter_by(username=username)
+    if reset_time:
+        q_active = q_active.filter(AiUsageLog.timestamp >= reset_time)
+        
+    active_records = q_active.all()
+    active_tokens = sum(r.total_tokens for r in active_records)
+    active_in_tokens = sum(r.input_tokens for r in active_records)
+    active_out_tokens = sum(r.output_tokens for r in active_records)
+    active_cost_usd = sum(r.cost_usd for r in active_records)
+    active_cost_pref = round(active_cost_usd * rate, 6)
+    
+    # 2. Total Incurred for this user (All-Time, records never deleted) - admin view only
+    q_all = AiUsageLog.query.filter_by(username=username).all()
+    total_tokens_user = sum(r.total_tokens for r in q_all)
+    total_cost_usd_user = sum(r.cost_usd for r in q_all)
+    total_cost_pref_user = round(total_cost_usd_user * rate, 6)
+
+    # Breakdowns: administrators see all-time; regular users see the active meter period
+    breakdown_source = q_all if is_admin else active_records
+    
+    # 3. Breakdown per AI Model + thinking level (scoped to user)
+    model_stats = {}
+    for r in breakdown_source:
+        m = r.model_name or 'Unknown'
+        if r.thinking_level:
+            m = model_display_label(m, r.thinking_level)
+        if m not in model_stats:
+            model_stats[m] = {"requests": 0, "input_tokens": 0, "output_tokens": 0, "total_tokens": 0, "cost_usd": 0.0}
+        model_stats[m]["requests"] += 1
+        model_stats[m]["input_tokens"] += r.input_tokens
+        model_stats[m]["output_tokens"] += r.output_tokens
+        model_stats[m]["total_tokens"] += r.total_tokens
+        model_stats[m]["cost_usd"] += r.cost_usd
+        
+    breakdown_by_model = [
+        {
+            "model": k,
+            "requests": v["requests"],
+            "input_tokens": v["input_tokens"],
+            "output_tokens": v["output_tokens"],
+            "total_tokens": v["total_tokens"],
+            "cost_usd": round(v["cost_usd"], 6),
+            "cost_preferred": round(v["cost_usd"] * rate, 6)
+        } for k, v in sorted(model_stats.items(), key=lambda x: x[1]["total_tokens"], reverse=True)
+    ]
+    
+    # 4. Breakdown per Conversion (document vs code)
+    conv_stats = {
+        "document": {"requests": 0, "total_tokens": 0, "cost_usd": 0.0},
+        "code": {"requests": 0, "total_tokens": 0, "cost_usd": 0.0}
+    }
+    for r in breakdown_source:
+        ctype = r.conversion_type if r.conversion_type in conv_stats else 'code'
+        conv_stats[ctype]["requests"] += 1
+        conv_stats[ctype]["total_tokens"] += r.total_tokens
+        conv_stats[ctype]["cost_usd"] += r.cost_usd
+        
+    breakdown_by_conversion = [
+        {
+            "type": k,
+            "requests": v["requests"],
+            "total_tokens": v["total_tokens"],
+            "cost_usd": round(v["cost_usd"], 6),
+            "cost_preferred": round(v["cost_usd"] * rate, 6)
+        } for k, v in conv_stats.items()
+    ]
+    
+    # 5. History records by date/time (most recent 200). Records are never deleted by a
+    #    meter reset; rows before the reset are flagged so the UI can show that.
+    history_records = [
+        {
+            "id": r.id,
+            "timestamp": r.timestamp.strftime('%Y-%m-%d %H:%M:%S') if r.timestamp else '',
+            "module": r.module,
+            "conversion_type": r.conversion_type,
+            "target_format": r.target_format,
+            "model_name": r.model_name,
+            "thinking_level": r.thinking_level or '',
+            "input_tokens": r.input_tokens or 0,
+            "output_tokens": r.output_tokens or 0,
+            "total_tokens": r.total_tokens or 0,
+            "cost_usd": round(r.cost_usd or 0, 6),
+            "cost_preferred": round((r.cost_usd or 0) * rate, 6),
+            "projected_tokens": r.projected_tokens,
+            "projected_cost_preferred": round(r.projected_cost_usd * rate, 6) if r.projected_cost_usd is not None else None,
+            "in_active_meter": (reset_time is None) or (r.timestamp is not None and r.timestamp >= reset_time),
+            "username": r.username
+        } for r in sorted(q_all, key=lambda x: x.timestamp or datetime.min, reverse=True)[:200]
+    ]
+    
+    # 6. Admin System-wide total across all users (if is_admin)
+    admin_data = None
+    if is_admin:
+        all_logs = AiUsageLog.query.all()
+        admin_total_tokens = sum(r.total_tokens for r in all_logs)
+        admin_total_cost_usd = sum(r.cost_usd for r in all_logs)
+        admin_total_cost_pref = round(admin_total_cost_usd * rate, 6)
+        
+        users_agg = {}
+        for r in all_logs:
+            u = r.username or 'Unknown'
+            if u not in users_agg:
+                users_agg[u] = {"requests": 0, "total_tokens": 0, "cost_usd": 0.0}
+            users_agg[u]["requests"] += 1
+            users_agg[u]["total_tokens"] += r.total_tokens
+            users_agg[u]["cost_usd"] += r.cost_usd
+            
+        admin_data = {
+            "all_users_tokens": admin_total_tokens,
+            "all_users_cost_usd": round(admin_total_cost_usd, 6),
+            "all_users_cost_preferred": admin_total_cost_pref,
+            "all_users_requests": len(all_logs),
+            "users_breakdown": [
+                {
+                    "username": k,
+                    "requests": v["requests"],
+                    "total_tokens": v["total_tokens"],
+                    "cost_usd": round(v["cost_usd"], 6),
+                    "cost_preferred": round(v["cost_usd"] * rate, 6)
+                } for k, v in sorted(users_agg.items(), key=lambda x: x[1]["total_tokens"], reverse=True)
+            ]
+        }
+        
+    res = {
+        "status": "success",
+        "username": username,
+        "is_admin": is_admin,
+        "breakdown_scope": "all_time" if is_admin else "active_meter",
+        "preferred_currency": currency,
+        "currency_symbol": sym,
+        "currency_rate": rate,
+        "available_currencies": [
+            {"code": k, "symbol": v["symbol"], "name": v["name"]}
+            for k, v in CURRENCY_RATES.items()
+        ],
+        "meter_reset_at": reset_time.strftime('%Y-%m-%d %H:%M:%S') if reset_time else None,
+        "active_meter": {
+            "requests": len(active_records),
+            "input_tokens": active_in_tokens,
+            "output_tokens": active_out_tokens,
+            "total_tokens": active_tokens,
+            "cost_usd": round(active_cost_usd, 6),
+            "cost_preferred": active_cost_pref
+        },
+        "breakdown_by_model": breakdown_by_model,
+        "breakdown_by_conversion": breakdown_by_conversion,
+        "history": history_records
+    }
+    if is_admin:
+        # All-time (database-preserved) totals are only shown to administrators
+        res["all_time_total"] = {
+            "requests": len(q_all),
+            "total_tokens": total_tokens_user,
+            "cost_usd": round(total_cost_usd_user, 6),
+            "cost_preferred": total_cost_pref_user
+        }
+        res["admin_data"] = admin_data
+    return jsonify(res)
+
+@app.route('/api/usage/limits', methods=['GET'])
+def get_usage_limits():
+    """Current usage vs the active AI provider's hourly and weekly token limits.
+
+    Provider limits apply to the shared provider account, so usage is measured
+    system-wide (all users) over rolling windows. Users also see their own share.
+    """
+    if 'username' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    username = session['username']
+    provider = AiProvider.query.filter_by(is_active=True).first()
+    limits, source = get_provider_limits(provider)
+    now = datetime.utcnow()
+
+    def window(seconds, limit):
+        since = now - timedelta(seconds=seconds)
+        used = db.session.query(db.func.coalesce(db.func.sum(AiUsageLog.total_tokens), 0)) \
+            .filter(AiUsageLog.timestamp >= since).scalar() or 0
+        mine = db.session.query(db.func.coalesce(db.func.sum(AiUsageLog.total_tokens), 0)) \
+            .filter(AiUsageLog.timestamp >= since, AiUsageLog.username == username).scalar() or 0
+        remaining = max(0, limit - int(used))
+        remaining_pct = round(100.0 * remaining / limit, 1) if limit else 100.0
+        return {"used": int(used), "my_used": int(mine), "limit": int(limit), "remaining": remaining,
+                "remaining_pct": remaining_pct, "used_pct": round(100.0 - remaining_pct, 1)}
+
+    hourly = window(3600, limits['hourly'])
+    weekly = window(7 * 24 * 3600, limits['weekly'])
+    low = [name for name, w in (('hourly', hourly), ('weekly', weekly)) if w['remaining_pct'] <= USAGE_ALERT_REMAINING_PCT]
+    message = ''
+    if low:
+        parts = [f"{name} limit {('hourly' == name and hourly or weekly)['remaining_pct']}% remaining" for name in low]
+        message = "AI usage nearly exhausted: " + "; ".join(parts) + "."
+    return jsonify({
+        "status": "success",
+        "provider_name": provider.name if provider else None,
+        "provider_type": provider.provider_type if provider else None,
+        "limit_source": source,
+        "alert_threshold_pct": USAGE_ALERT_REMAINING_PCT,
+        "hourly": hourly,
+        "weekly": weekly,
+        "alert": bool(low),
+        "alert_windows": low,
+        "alert_message": message
+    })
+
+@app.route('/api/usage/reset_meter', methods=['POST'])
+def reset_usage_meter():
+    if 'username' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    if not has_feature_access('AI Usage & Meter', require_write=True):
+        return jsonify({"error": "Forbidden: Read-only access to AI Usage & Meter"}), 403
+    user = User.query.filter_by(username=session['username']).first()
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    
+    user.meter_reset_at = datetime.utcnow()
+    db.session.commit()
+    
+    log_audit(user.username, "Reset Meter", f"Reset active token and cost meter as of {user.meter_reset_at.strftime('%Y-%m-%d %H:%M:%S')} UTC")
+    
+    return jsonify({
+        "status": "success",
+        "meter_reset_at": user.meter_reset_at.strftime('%Y-%m-%d %H:%M:%S'),
+        "message": "Meter successfully reset as of today/now. Historical transaction records remain safely preserved in the database."
+    })
+
+@app.route('/api/usage/currency', methods=['POST'])
+def set_preferred_currency():
+    if 'username' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    user = User.query.filter_by(username=session['username']).first()
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+        
+    data = request.json or {}
+    currency = data.get('currency', 'USD').upper().strip()
+    if currency not in CURRENCY_RATES:
+        return jsonify({"error": f"Invalid currency: {currency}"}), 400
+        
+    user.preferred_currency = currency
+    db.session.commit()
+    log_audit(user.username, "Change Preferred Currency", f"Preferred currency changed to {currency}")
+    
+    return jsonify({
+        "status": "success",
+        "currency": currency,
+        "symbol": CURRENCY_RATES[currency]["symbol"]
     })
 
 
@@ -2641,6 +4398,495 @@ def manage_saved_chats():
             SavedChat.query.delete()
             db.session.commit()
             return jsonify({"success": True})
+
+
+# --- BULK PROCESSOR BACKGROUND QUEUE & WORKER ---
+BULK_QUEUES = {}
+BULK_LOCK = threading.Lock()
+
+def _get_user_bulk_state(username):
+    uname = username or 'default_user'
+    with BULK_LOCK:
+        if uname not in BULK_QUEUES:
+            BULK_QUEUES[uname] = {
+                "queue": [],
+                "is_running": False,
+                "is_paused": False,
+                "stop_requested": False,
+                "settings": {},
+                "session_data": {},
+                "worker_thread": None
+            }
+        return BULK_QUEUES[uname]
+
+def _serialize_bulk_task(task):
+    """Return task dictionary for frontend state polling (omits large input codeContent)."""
+    out = {k: v for k, v in task.items() if k != 'codeContent'}
+    if not out.get('pendingDownload'):
+        out.pop('outputText', None)
+    return out
+
+def _merge_bulk_queue(state, incoming_queue, replace_all=False):
+    """Merge client queue changes with live server queue state."""
+    existing_map = {str(t.get('id')): t for t in state['queue']}
+    if replace_all and not state['is_running']:
+        merged = []
+        for item in incoming_queue:
+            tid = str(item.get('id'))
+            old = existing_map.get(tid, {})
+            new_task = dict(old)
+            new_task.update(item)
+            if 'codeContent' not in item and 'codeContent' in old:
+                new_task['codeContent'] = old['codeContent']
+            merged.append(new_task)
+        state['queue'] = merged
+        return
+
+    merged = []
+    seen_ids = set()
+    for item in incoming_queue:
+        tid = str(item.get('id'))
+        seen_ids.add(tid)
+        old = existing_map.get(tid)
+        if not old:
+            merged.append(dict(item))
+        else:
+            # Preserve server-side runtime status & metrics if server is actively running
+            new_task = dict(old)
+            editable_fields = [
+                'name', 'type', 'aiModel', 'targetFormat', 'outputType',
+                'delivery', 'serverFolder', 'chatHistory', 'remarks',
+                'projTokens', 'projCost', 'projCurrency', 'projSymbol',
+                'uploadTime', 'uploadTimeISO', 'submittedBy'
+            ]
+            for f in editable_fields:
+                if f in item and item[f] is not None:
+                    new_task[f] = item[f]
+            if item.get('codeContent'):
+                new_task['codeContent'] = item['codeContent']
+            if not state['is_running'] and 'status' in item:
+                new_task['status'] = item['status']
+            merged.append(new_task)
+    state['queue'] = merged
+
+def _compute_bulk_output_name(task_name, target_fmt_name, fmt_default_filename):
+    import re
+    from datetime import datetime
+    src_base = (task_name or '').split('/')[-1]
+    src_base = re.sub(r'\.[^/.]+$', '', src_base)
+    descriptive_base = f"{target_fmt_name} - {src_base}"
+    descriptive_fixed_ext = ''
+    if fmt_default_filename and fmt_default_filename.strip():
+        pattern = fmt_default_filename.strip()
+        if re.search(r'\{ext\}', pattern, re.IGNORECASE):
+            pattern = re.sub(r'\.?\{ext\}', '', pattern, flags=re.IGNORECASE)
+        else:
+            m = re.search(r'\.([A-Za-z0-9]{1,10})$', pattern)
+            if m:
+                descriptive_fixed_ext = m.group(1)
+                pattern = pattern[:-len(m.group(0))]
+        now = datetime.now()
+        d_date = now.strftime('%Y-%m-%d')
+        d_time = now.strftime('%Y%m%d_%H%M%S')
+        pattern = re.sub(r'\{TargetOutputFormat\}', target_fmt_name or '', pattern, flags=re.IGNORECASE)
+        pattern = re.sub(r'\{SourceFileName\}', src_base, pattern, flags=re.IGNORECASE)
+        pattern = re.sub(r'\{DateTime\}', d_time, pattern, flags=re.IGNORECASE)
+        pattern = re.sub(r'\{Date\}', d_date, pattern, flags=re.IGNORECASE)
+        pattern = re.sub(r'[\\/:*?"<>|\r\n\t]+', '_', pattern).strip(' ._')
+        descriptive_base = pattern or target_fmt_name
+    return descriptive_base, descriptive_fixed_ext
+
+def _run_bulk_worker(username):
+    import time
+    state = _get_user_bulk_state(username)
+    try:
+        while True:
+            with BULK_LOCK:
+                if not state['is_running'] or state['stop_requested']:
+                    break
+                is_paused = state['is_paused']
+
+            if is_paused:
+                time.sleep(0.3)
+                continue
+
+            # Find next Ready or Queued task
+            target_task = None
+            with BULK_LOCK:
+                for t in state['queue']:
+                    if t.get('status') in ('Ready', 'Queued'):
+                        target_task = t
+                        break
+                if not target_task:
+                    state['is_running'] = False
+                    state['is_paused'] = False
+                    state['stop_requested'] = False
+                    break
+
+                target_task['status'] = 'Processing'
+                target_task['startTimeStr'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
+                target_task['actualTokens'] = 0
+                target_task['actualCost'] = 0
+                target_task['actualCurrency'] = None
+                target_task['actualSymbol'] = None
+                target_task['errorMsg'] = ''
+                settings = dict(state.get('settings') or {})
+                sess_data = dict(state.get('session_data') or {})
+
+            start_ts = time.time()
+            try:
+                task_target_fmt = target_task.get('targetFormat') or ''
+                delivery_type = target_task.get('delivery') or 'local'
+                server_folder = target_task.get('serverFolder') or ''
+                output_type = target_task.get('outputType') or 'html'
+                ai_model_val = target_task.get('aiModel') or settings.get('globalModel') or 'Auto'
+                persona = settings.get('persona') or 'act as an expert software engineer'
+                enable_dlp = bool(settings.get('enableDlp', False))
+                preprocess_script = settings.get('preprocessScript') or ''
+                postprocess_script = settings.get('postprocessScript') or ''
+
+                # Resolve model and format details inside app_context
+                model_name = ai_model_val
+                model_id = None
+                fmt_default_filename = ''
+                profile_chat_messages = []
+
+                with app.app_context():
+                    m_cfg = None
+                    if str(ai_model_val).isdigit():
+                        m_cfg = ModelConfig.query.get(int(ai_model_val))
+                    if not m_cfg and ai_model_val:
+                        m_cfg = ModelConfig.query.filter_by(name=str(ai_model_val)).first()
+                    if m_cfg:
+                        model_name = m_cfg.name
+                        model_id = m_cfg.id
+
+                    fmt_cfg = FormatConfig.query.filter_by(name=task_target_fmt).first()
+                    if fmt_cfg and fmt_cfg.default_output_filename:
+                        fmt_default_filename = fmt_cfg.default_output_filename
+
+                    chat_hist_id = target_task.get('chatHistory')
+                    if chat_hist_id:
+                        sc = SavedChat.query.filter_by(chat_id=str(chat_hist_id)).first()
+                        if sc and sc.messages:
+                            try:
+                                profile_chat_messages = json.loads(sc.messages)
+                            except Exception:
+                                profile_chat_messages = []
+
+                # Determine source code payload
+                if target_task.get('codeContent'):
+                    code = target_task['codeContent']
+                elif target_task.get('type') == 'Server':
+                    code = f"[SERVER_FILE:{target_task.get('name', '')}]"
+                else:
+                    code = target_task.get('name', '')
+
+                descriptive_base, descriptive_fixed_ext = _compute_bulk_output_name(
+                    target_task.get('name', 'output'),
+                    task_target_fmt,
+                    fmt_default_filename
+                )
+
+                output_path = ''
+                if delivery_type == 'server' and server_folder:
+                    clean_folder = server_folder.rstrip('/')
+                    target_ext = '.' + (descriptive_fixed_ext or output_type or 'txt')
+                    output_path = (f"{clean_folder}/" if clean_folder else '') + descriptive_base + target_ext
+
+                instructions = (
+                    f"You are acting as an expert analyst/developer. Generate or convert a complete {task_target_fmt} "
+                    f"output from the provided source content. Format the output appropriately (as structured rich HTML "
+                    f"for document targets, or clean code for code targets). Do NOT include any preamble, explanation, "
+                    f"or markdown code fences — output the final result only."
+                )
+
+                with app.test_client() as client:
+                    with client.session_transaction() as sess:
+                        for k, v in sess_data.items():
+                            sess[k] = v
+                        if 'username' not in sess:
+                            sess['username'] = username
+
+                    # Analyze instructions if chatHistory is configured
+                    instructions_list = []
+                    if profile_chat_messages:
+                        try:
+                            an_res = client.post('/api/analyze_instructions', json={"messages": profile_chat_messages})
+                            if an_res.status_code == 200:
+                                an_data = an_res.get_json() or {}
+                                instructions_list = an_data.get('instructions') or []
+                            else:
+                                instructions_list = [m.get('content', '') for m in profile_chat_messages if m.get('role') == 'user']
+                        except Exception:
+                            instructions_list = [m.get('content', '') for m in profile_chat_messages if m.get('role') == 'user']
+
+                    # Check if stopped or paused before initial conversion
+                    with BULK_LOCK:
+                        if state['stop_requested'] or not state['is_running']:
+                            target_task['status'] = 'Ready'
+                            break
+                        if target_task.get('status') == 'Paused':
+                            continue
+
+                    payload = {
+                        "username": username,
+                        "module": "Bulk Processor",
+                        "remarks": target_task.get('remarks') or '',
+                        "code": code,
+                        "input_file_path": target_task.get('name', '') if target_task.get('type') == 'Server' else '',
+                        "source_name": target_task.get('name', ''),
+                        "action": task_target_fmt,
+                        "instructions": instructions,
+                        "chat_history": [],
+                        "model": model_name,
+                        "model_id": model_id,
+                        "persona": persona,
+                        "enableDlp": enable_dlp,
+                        "output_file_path": output_path,
+                        "template_content": "",
+                        "source_references": [],
+                        "preprocess_script": preprocess_script,
+                        "postprocess_script": postprocess_script
+                    }
+
+                    res = client.post('/api/convert', json=payload)
+                    result = res.get_json(silent=True) or {}
+                    if res.status_code != 200 or result.get('error'):
+                        raise RuntimeError(result.get('error') or f"API error on initial conversion (HTTP {res.status_code})")
+
+                    def _add_actual(r):
+                        u = (r or {}).get('usage')
+                        if not u:
+                            return
+                        with BULK_LOCK:
+                            target_task['actualTokens'] = (target_task.get('actualTokens') or 0) + (u.get('total_tokens') or 0)
+                            target_task['actualCost'] = (target_task.get('actualCost') or 0) + (u.get('cost_preferred') or 0)
+                            target_task['actualCurrency'] = u.get('currency') or target_task.get('actualCurrency')
+                            target_task['actualSymbol'] = u.get('currency_symbol') or target_task.get('actualSymbol')
+
+                    _add_actual(result)
+
+                    if result.get('saved_file_path'):
+                        output_path = result['saved_file_path']
+
+                    current_output = result.get('output_text') or ''
+
+                    # Replay chat history steps sequentially
+                    temp_history = []
+                    aborted_task = False
+                    for user_msg in instructions_list:
+                        with BULK_LOCK:
+                            if state['stop_requested'] or not state['is_running']:
+                                target_task['status'] = 'Ready'
+                                aborted_task = True
+                                break
+                            if target_task.get('status') == 'Paused':
+                                aborted_task = True
+                                break
+                        while True:
+                            with BULK_LOCK:
+                                if not state['is_paused'] or state['stop_requested'] or not state['is_running']:
+                                    break
+                            time.sleep(0.3)
+
+                        temp_history.append({"role": "user", "content": user_msg})
+                        refinement_payload = {
+                            "username": username,
+                            "module": "Bulk Processor",
+                            "remarks": target_task.get('remarks') or '',
+                            "code": current_output,
+                            "source_name": target_task.get('name', ''),
+                            "action": task_target_fmt,
+                            "instructions": f"The user previously generated output. Refine it based on this request: {user_msg}. Return the full updated output.",
+                            "chat_history": list(temp_history),
+                            "model": model_name,
+                            "model_id": model_id,
+                            "persona": persona,
+                            "enableDlp": enable_dlp,
+                            "output_file_path": output_path,
+                            "template_content": "",
+                            "source_references": []
+                        }
+                        res = client.post('/api/convert', json=refinement_payload)
+                        result = res.get_json(silent=True) or {}
+                        if res.status_code != 200 or result.get('error'):
+                            raise RuntimeError(result.get('error') or f"API error during refinement step: \"{user_msg}\"")
+                        _add_actual(result)
+                        current_output = result.get('output_text') or ''
+                        temp_history.append({"role": "assistant", "content": "Output updated as requested."})
+
+                    if aborted_task:
+                        continue
+
+                with BULK_LOCK:
+                    if state['stop_requested'] or not state['is_running']:
+                        target_task['status'] = 'Ready'
+                        break
+                    if target_task.get('status') == 'Paused':
+                        continue
+                    target_task['compTime'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
+                    target_task['elapsed'] = f"{time.time() - start_ts:.1f}s"
+                    target_task['status'] = 'Done'
+                    if delivery_type == 'local' and current_output:
+                        target_task['outputText'] = current_output
+                        target_task['descriptiveBaseName'] = descriptive_base
+                        target_task['descriptiveFixedExt'] = descriptive_fixed_ext
+                        target_task['pendingDownload'] = True
+
+            except Exception as e:
+                with BULK_LOCK:
+                    if state['stop_requested']:
+                        target_task['status'] = 'Ready'
+                        break
+                    target_task['status'] = 'Error'
+                    target_task['compTime'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
+                    target_task['elapsed'] = f"{time.time() - start_ts:.1f}s"
+                    target_task['errorMsg'] = str(e)
+    finally:
+        with BULK_LOCK:
+            state['is_running'] = False
+            state['is_paused'] = False
+            state['stop_requested'] = False
+            state['worker_thread'] = None
+
+
+@app.route('/api/bulk/state', methods=['GET'])
+def get_bulk_state():
+    username = session.get('username') or request.args.get('username') or 'default_user'
+    state = _get_user_bulk_state(username)
+    with BULK_LOCK:
+        return jsonify({
+            "queue": [_serialize_bulk_task(t) for t in state['queue']],
+            "is_running": state['is_running'],
+            "is_paused": state['is_paused']
+        })
+
+
+@app.route('/api/bulk/sync', methods=['POST'])
+def sync_bulk_queue():
+    data = request.json or {}
+    username = session.get('username') or data.get('username') or 'default_user'
+    state = _get_user_bulk_state(username)
+    incoming_queue = data.get('queue')
+    replace_all = bool(data.get('replace_all', False))
+    with BULK_LOCK:
+        if isinstance(incoming_queue, list):
+            _merge_bulk_queue(state, incoming_queue, replace_all=replace_all)
+        return jsonify({
+            "queue": [_serialize_bulk_task(t) for t in state['queue']],
+            "is_running": state['is_running'],
+            "is_paused": state['is_paused']
+        })
+
+
+@app.route('/api/bulk/start', methods=['POST'])
+def start_bulk_queue():
+    data = request.json or {}
+    username = session.get('username') or data.get('username') or 'default_user'
+    state = _get_user_bulk_state(username)
+    incoming_queue = data.get('queue')
+    with BULK_LOCK:
+        if isinstance(incoming_queue, list):
+            _merge_bulk_queue(state, incoming_queue, replace_all=not state['is_running'])
+        state['settings'] = {
+            "globalModel": data.get('globalModel') or 'Auto',
+            "persona": data.get('persona') or 'act as an expert software engineer',
+            "enableDlp": bool(data.get('enableDlp', False)),
+            "preprocessScript": data.get('preprocessScript') or '',
+            "postprocessScript": data.get('postprocessScript') or ''
+        }
+        state['session_data'] = {
+            "username": username,
+            "roles": list(session.get('roles', [])),
+            "features": list(session.get('features', []))
+        }
+        state['stop_requested'] = False
+        state['is_paused'] = False
+        if not state['is_running'] or state['worker_thread'] is None or not state['worker_thread'].is_alive():
+            state['is_running'] = True
+            t = threading.Thread(target=_run_bulk_worker, args=(username,), daemon=True)
+            state['worker_thread'] = t
+            t.start()
+        return jsonify({
+            "queue": [_serialize_bulk_task(t) for t in state['queue']],
+            "is_running": state['is_running'],
+            "is_paused": state['is_paused']
+        })
+
+
+@app.route('/api/bulk/pause', methods=['POST'])
+def pause_bulk_queue():
+    data = request.json or {}
+    username = session.get('username') or data.get('username') or 'default_user'
+    state = _get_user_bulk_state(username)
+    with BULK_LOCK:
+        if 'paused' in data:
+            state['is_paused'] = bool(data['paused'])
+        else:
+            state['is_paused'] = not state['is_paused']
+        return jsonify({
+            "queue": [_serialize_bulk_task(t) for t in state['queue']],
+            "is_running": state['is_running'],
+            "is_paused": state['is_paused']
+        })
+
+
+@app.route('/api/bulk/stop', methods=['POST'])
+def stop_bulk_queue():
+    data = request.json or {}
+    username = session.get('username') or data.get('username') or 'default_user'
+    state = _get_user_bulk_state(username)
+    with BULK_LOCK:
+        state['stop_requested'] = True
+        state['is_running'] = False
+        state['is_paused'] = False
+        for t in state['queue']:
+            if t.get('status') == 'Processing':
+                t['status'] = 'Ready'
+        return jsonify({
+            "queue": [_serialize_bulk_task(t) for t in state['queue']],
+            "is_running": state['is_running'],
+            "is_paused": state['is_paused']
+        })
+
+
+@app.route('/api/bulk/task_action', methods=['POST'])
+def bulk_task_action():
+    import time
+    data = request.json or {}
+    username = session.get('username') or data.get('username') or 'default_user'
+    action = data.get('action')
+    task_id = str(data.get('id', ''))
+    state = _get_user_bulk_state(username)
+    with BULK_LOCK:
+        if action == 'delete':
+            state['queue'] = [t for t in state['queue'] if str(t.get('id')) != task_id]
+        elif action == 'clear_done':
+            state['queue'] = [t for t in state['queue'] if t.get('status') in ('Ready', 'Queued', 'Processing', 'Paused')]
+        elif action == 'pause_all':
+            for t in state['queue']:
+                if t.get('status') in ('Processing', 'Ready', 'Queued'):
+                    t['status'] = 'Paused'
+        else:
+            for t in state['queue']:
+                if str(t.get('id')) == task_id:
+                    if action == 'pause' and t.get('status') in ('Ready', 'Queued', 'Processing'):
+                        t['status'] = 'Paused'
+                    elif action == 'resume' and t.get('status') == 'Paused':
+                        t['status'] = 'Ready'
+                    elif action == 'cancel' and t.get('status') in ('Ready', 'Queued', 'Processing', 'Paused'):
+                        t['status'] = 'Error'
+                        t['compTime'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
+                    elif action == 'ack_download':
+                        t['pendingDownload'] = False
+                        t.pop('outputText', None)
+                    break
+        return jsonify({
+            "queue": [_serialize_bulk_task(t) for t in state['queue']],
+            "is_running": state['is_running'],
+            "is_paused": state['is_paused']
+        })
 
 
 @app.route('/')
