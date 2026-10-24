@@ -142,7 +142,6 @@
             <h3>Control Panel (Left Pane)</h3>
             <p>The Control Panel can be collapsed/expanded using the menu icon in the top bar or resized by dragging its right border.</p>
             <ul>
-                <li><strong>Advisor Mode:</strong> Check <strong>Advisor Mode</strong> before clicking <em>Generate / Convert</em> (or before sending a refinement chat) to have the AI produce a structured <strong>Proposed Plan &amp; Clarifications Needed</strong> first. In the <strong>Advisor Plan Review</strong> modal (which can be maximized to full screen), you can review the plan, add <strong>Optional Comments or Guidance</strong>, and click <strong>Approve &amp; Proceed</strong> (or <strong>Discard</strong>).</li>
                 <li><strong>Target Output Format:</strong> Select the desired target artefact from <strong>Code Formats</strong> or <strong>Document Formats</strong>.
                     <ul>
                         <li>The <strong>AI Model</strong> (including its configured <strong>Thinking Level</strong>) and <strong>Output Language</strong> are automatically resolved from the selected Artefact Type's configuration (or your <strong>Preferred AI Model</strong> in <em>My Preferences</em>) and displayed as a hint next to the format label.</li>
@@ -162,7 +161,7 @@
                         <li>Immediately after generation or chat refinement, an <strong>Actual (last run)</strong> row appears showing exact input/output tokens, billed cost, and percentage variance against the projection.</li>
                     </ul>
                 </li>
-                <li><strong>Generate / Convert:</strong> Runs the AI transformation. Authorship metadata (your logged-in Full Name and current system date/time) is automatically supplied to the model, and each execution is recorded in both the <strong>AI Usage &amp; Meter</strong> log and the system <strong>Audit Logs</strong>.</li>
+                <li><strong>Generate / Convert:</strong> Runs the AI transformation (if <strong>Advisor Mode</strong> is enabled in <em>My Preferences</em>, the AI produces a structured <strong>Proposed Plan &amp; Clarifications Needed</strong> in the <strong>Advisor Plan Review</strong> modal first for your review and approval). Authorship metadata (your logged-in Full Name and current system date/time) is automatically supplied to the model, and each execution is recorded in both the <strong>AI Usage &amp; Meter</strong> log and the system <strong>Audit Logs</strong>.</li>
                 <li><strong>Saved Chats:</strong>
                     <ul>
                         <li>Click <strong>Save Current</strong> to store the refinement instructions from your current chat session for future reuse.</li>
@@ -254,6 +253,7 @@
                         <li><strong>Control Panel Side:</strong> Choose whether workspace control panels appear on the <strong>Right Side</strong> (default) or <strong>Left Side</strong>.</li>
                         <li><strong>Preferred AI Model:</strong> Select your default AI model (and thinking level), which is used whenever a Target Output Format does not specify its own Default AI Model.</li>
                         <li><strong>Preferred Currency (AI Meter &amp; Costs):</strong> Choose your display currency (<code>USD</code>, <code>EUR</code>, <code>GBP</code>, <code>JPY</code>, <code>SGD</code>, <code>PHP</code>, <code>AUD</code>, <code>CAD</code>, <code>INR</code>, <code>CNY</code>, <code>CHF</code>) for all cost projections, meters, and usage tables across the app.</li>
+                        <li><strong>Advisor Mode (Nexus Studio):</strong> Enable <strong>Advisor Mode</strong> to have Nexus Studio generate a structured <strong>Proposed Plan &amp; Clarifications Needed</strong> in the <strong>Advisor Plan Review</strong> modal before executing conversions or chat refinements.</li>
                     </ul>
                 </li>
                 <li><strong>Security &amp; Password Change:</strong> Update your account password by providing your Current Password and confirming your New Password.</li>

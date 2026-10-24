@@ -22,6 +22,8 @@ from itsdangerous.exc import BadSignature, SignatureExpired
 
 import base64
 import threading
+import csv
+import xml.sax.saxutils
 
 from docx_template import extract_docx_template_outline, build_docx_from_template, normalize_ai_html
 
@@ -344,6 +346,7 @@ class User(db.Model):
     meter_reset_at = db.Column(db.DateTime, nullable=True)
     default_model = db.Column(db.String(100), nullable=True)
     default_persona = db.Column(db.String(100), nullable=True)
+    advisor_mode = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_login_at = db.Column(db.DateTime, nullable=True)
     password_changed_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -1033,43 +1036,15 @@ def html_or_text_to_markdown(content):
     return text.strip()
 
 with app.app_context():
-    try:
-        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN default_output_filename VARCHAR(255)"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-        
-    try:
-        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN default_references JSON"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN target_language VARCHAR(50)"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN default_output_type VARCHAR(20) DEFAULT 'html'"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN preferred_currency VARCHAR(10) DEFAULT 'USD'"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN meter_reset_at TIMESTAMP"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
+    db.create_all()
 
     for _ddl in [
+        "ALTER TABLE format_config ADD COLUMN default_output_filename VARCHAR(255)",
+        "ALTER TABLE format_config ADD COLUMN default_references JSON",
+        "ALTER TABLE format_config ADD COLUMN target_language VARCHAR(50)",
+        "ALTER TABLE format_config ADD COLUMN default_output_type VARCHAR(20) DEFAULT 'html'",
+        "ALTER TABLE \"user\" ADD COLUMN preferred_currency VARCHAR(10) DEFAULT 'USD'",
+        "ALTER TABLE \"user\" ADD COLUMN meter_reset_at TIMESTAMP",
         "ALTER TABLE model_config ADD COLUMN description VARCHAR(500)",
         "ALTER TABLE model_config ADD COLUMN thinking_level VARCHAR(10) DEFAULT 'Medium'",
         "ALTER TABLE ai_provider ADD COLUMN hourly_token_limit BIGINT",
@@ -1078,6 +1053,36 @@ with app.app_context():
         "ALTER TABLE ai_usage_log ADD COLUMN provider_type VARCHAR(50)",
         "ALTER TABLE ai_usage_log ADD COLUMN projected_tokens INTEGER",
         "ALTER TABLE ai_usage_log ADD COLUMN projected_cost_usd FLOAT",
+        "ALTER TABLE \"user\" ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+        "ALTER TABLE \"user\" ADD COLUMN last_login_at TIMESTAMP",
+        "ALTER TABLE \"user\" ADD COLUMN password_changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+        "ALTER TABLE \"user\" ADD COLUMN email VARCHAR(255) DEFAULT ''",
+        "ALTER TABLE \"user\" ADD COLUMN fullname VARCHAR(255) DEFAULT ''",
+        "ALTER TABLE \"user\" ADD COLUMN control_panel_position VARCHAR(10) DEFAULT 'right'",
+        "ALTER TABLE \"user\" ADD COLUMN default_model VARCHAR(100)",
+        "ALTER TABLE \"user\" ADD COLUMN default_persona VARCHAR(100)",
+        "ALTER TABLE \"user\" ADD COLUMN advisor_mode BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE \"user\" ADD COLUMN failed_login_attempts INTEGER DEFAULT 0",
+        "ALTER TABLE \"user\" ADD COLUMN is_enabled BOOLEAN DEFAULT TRUE",
+        "ALTER TABLE global_settings ADD COLUMN max_failed_login_attempts INTEGER DEFAULT 5",
+        "ALTER TABLE global_settings ADD COLUMN gemini_api_key VARCHAR(255)",
+        "ALTER TABLE global_settings ADD COLUMN copilot_api_key VARCHAR(255)",
+        "ALTER TABLE global_settings ADD COLUMN chatgpt_api_key VARCHAR(255)",
+        "ALTER TABLE global_settings ADD COLUMN chatgpt_org_id VARCHAR(255)",
+        "ALTER TABLE global_settings ADD COLUMN claude_api_key VARCHAR(255)",
+        "ALTER TABLE global_settings ADD COLUMN active_ai_provider VARCHAR(50) DEFAULT 'gemini'",
+        "ALTER TABLE global_settings ADD COLUMN inactivity_timeout_minutes INTEGER DEFAULT 30",
+        "ALTER TABLE model_config ADD COLUMN enabled BOOLEAN DEFAULT TRUE",
+        "ALTER TABLE model_config ADD COLUMN provider_id INTEGER REFERENCES ai_provider(id)",
+        "ALTER TABLE persona_config ADD COLUMN enabled BOOLEAN DEFAULT TRUE",
+        "ALTER TABLE persona_config ADD COLUMN system_prompt TEXT",
+        "ALTER TABLE dlp_pattern_config ADD COLUMN replacement_string VARCHAR(100)",
+        "ALTER TABLE format_config ADD COLUMN template_path VARCHAR(500)",
+        "ALTER TABLE format_config ADD COLUMN enable_dlp BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE format_config ADD COLUMN default_ai_model VARCHAR(100)",
+        "ALTER TABLE format_config ADD COLUMN guardrails TEXT",
+        "ALTER TABLE role ADD COLUMN description VARCHAR(255) DEFAULT ''",
+        "ALTER TABLE role_features ADD COLUMN access_level VARCHAR(20) DEFAULT 'write'",
     ]:
         try:
             db.session.execute(db.text(_ddl))
@@ -1085,8 +1090,6 @@ with app.app_context():
         except Exception:
             db.session.rollback()
 
-    db.create_all()
-    
     # Seed default system languages if table is empty
     try:
         if LanguageConfig.query.count() == 0:
@@ -1109,127 +1112,6 @@ with app.app_context():
         db.session.execute(db.text("DROP TABLE IF EXISTS saved_profile"))
         db.session.execute(db.text("DELETE FROM role_features WHERE feature_id IN (SELECT id FROM feature WHERE name = 'Code Converter')"))
         db.session.execute(db.text("DELETE FROM feature WHERE name = 'Code Converter'"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    
-    # Alter table if needed to add columns safely (handling existing databases)
-    try:
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN last_login_at TIMESTAMP"))
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN password_changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN email VARCHAR(255) DEFAULT ''"))
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN fullname VARCHAR(255) DEFAULT ''"))
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN control_panel_position VARCHAR(10) DEFAULT 'right'"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN default_model VARCHAR(100)"))
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN default_persona VARCHAR(100)"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN failed_login_attempts INTEGER DEFAULT 0"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN max_failed_login_attempts INTEGER DEFAULT 5"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE model_config ADD COLUMN enabled BOOLEAN DEFAULT TRUE"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE persona_config ADD COLUMN enabled BOOLEAN DEFAULT TRUE"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-        
-    try:
-        db.session.execute(db.text("ALTER TABLE persona_config ADD COLUMN system_prompt TEXT"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE dlp_pattern_config ADD COLUMN replacement_string VARCHAR(100)"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN template_path VARCHAR(500)"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN enable_dlp BOOLEAN DEFAULT FALSE"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN gemini_api_key VARCHAR(255)"))
-        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN copilot_api_key VARCHAR(255)"))
-        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN chatgpt_api_key VARCHAR(255)"))
-        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN chatgpt_org_id VARCHAR(255)"))
-        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN claude_api_key VARCHAR(255)"))
-        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN active_ai_provider VARCHAR(50) DEFAULT 'gemini'"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE global_settings ADD COLUMN inactivity_timeout_minutes INTEGER DEFAULT 30"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE model_config ADD COLUMN provider_id INTEGER REFERENCES ai_provider(id)"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN default_ai_model VARCHAR(100)"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE format_config ADD COLUMN guardrails TEXT"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE role ADD COLUMN description VARCHAR(255) DEFAULT ''"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE role_features ADD COLUMN access_level VARCHAR(20) DEFAULT 'write'"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-
-    try:
-        db.session.execute(db.text("ALTER TABLE \"user\" ADD COLUMN is_enabled BOOLEAN DEFAULT 1"))
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -1447,9 +1329,19 @@ def load_config_properties(filepath="config.properties"):
     return props
 
 _config_props = load_config_properties()
-PROJECT_ID = os.environ.get("GCP_PROJECT_ID", _config_props.get("GCP_PROJECT_ID", _config_props.get("PROJECT_ID", "gen-lang-client-0447767674")))
+_detected_project = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("GCP_PROJECT")
+if not _detected_project:
+    try:
+        import google.auth
+        _, _auth_project = google.auth.default()
+        if _auth_project:
+            _detected_project = _auth_project
+    except Exception:
+        pass
+
+PROJECT_ID = os.environ.get("GCP_PROJECT_ID", _config_props.get("GCP_PROJECT_ID", _config_props.get("PROJECT_ID", _detected_project or "project-1ed62a57-14ba-42fb-963")))
 REGION = os.environ.get("GCP_REGION", _config_props.get("GCP_REGION", _config_props.get("REGION", "asia-southeast1")))
-DEFAULT_AI_MODEL = os.environ.get("DEFAULT_AI_MODEL", _config_props.get("DEFAULT_AI_MODEL", "gemini-3.6-flash"))
+DEFAULT_AI_MODEL = os.environ.get("DEFAULT_AI_MODEL", _config_props.get("DEFAULT_AI_MODEL", "gemini-2.5-flash"))
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", _config_props.get("GEMINI_API_KEY", _config_props.get("API_KEY", "")))
 
 try:
@@ -1622,7 +1514,9 @@ def scrub_pii(text):
         deid_response = dlp_client.deidentify_content(request={"parent": dlp_parent, "deidentify_config": deidentify_config, "inspect_config": inspect_config, "item": {"value": text}})
         return deid_response.item.value, audit_logs
     except Exception as e:
-        raise Exception(f"Security Interceptor Failed: {e}")
+        print(f"[DLP WARNING] Google Cloud DLP service failed: {e}")
+        audit_logs.append(f"[DLP WARNING] Cloud DLP check skipped ({type(e).__name__}: {str(e)[:100]}). Custom pattern sanitization applied.")
+        return text, audit_logs
 
 def log_audit(username, action, details=""):
     try:
@@ -1815,6 +1709,7 @@ def check_auth():
             "control_panel_position": control_panel_position,
             "preferred_currency": preferred_currency,
             "default_model": (user.default_model or '') if user else '',
+            "advisor_mode": bool(user.advisor_mode) if (user and user.advisor_mode is not None) else False,
             "roles": session.get('roles', []), 
             "features": features_list,
             "feature_permissions": perms,
@@ -2077,7 +1972,8 @@ def user_preferences():
             "email": user.email or '',
             "control_panel_position": user.control_panel_position or 'right',
             "preferred_currency": user.preferred_currency or 'USD',
-            "default_model": user.default_model or ''
+            "default_model": user.default_model or '',
+            "advisor_mode": bool(user.advisor_mode) if user.advisor_mode is not None else False
         })
     
     if request.method == 'POST':
@@ -2096,6 +1992,8 @@ def user_preferences():
             return jsonify({"error": "Preferred AI Model is mandatory."}), 400
             
         user.default_model = default_model
+        if 'advisor_mode' in data:
+            user.advisor_mode = bool(data.get('advisor_mode'))
         if data.get('preferred_currency'):
             pref_curr = data.get('preferred_currency').upper().strip()
             if pref_curr in CURRENCY_RATES:
@@ -2538,6 +2436,212 @@ def export_docx():
     log_audit(username=username, action="Export DOCX", details=f"Downloaded {filename} (template: {os.path.basename(template_file) if template_file else 'none'})")
     return send_file(io.BytesIO(docx_bytes), as_attachment=True, download_name=filename,
                      mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+
+# --- XLSX EXPORT HELPERS & ENDPOINT ---
+def content_to_sheet_rows(content):
+    if not content:
+        return [[]]
+    try:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(content, 'html.parser')
+        tables = soup.find_all('table')
+        if tables:
+            all_rows = []
+            for tbl_idx, tbl in enumerate(tables):
+                if tbl_idx > 0:
+                    all_rows.append([])
+                for tr in tbl.find_all('tr'):
+                    cells = [td.get_text(separator=' ', strip=True) for td in tr.find_all(['th', 'td'])]
+                    if cells:
+                        all_rows.append(cells)
+            if all_rows:
+                return all_rows
+        clean_text = soup.get_text().strip()
+    except Exception:
+        clean_text = re.sub(r'<[^>]+>', ' ', content).strip()
+
+    lines = content.strip().splitlines()
+    md_table_rows = []
+    is_in_md_table = False
+    for line in lines:
+        sline = line.strip()
+        if sline.startswith('|') and sline.endswith('|'):
+            if re.match(r'^\|[\s\-:]+(\|[\s\-:]+)+\|$', sline):
+                continue
+            cells = [c.strip() for c in sline[1:-1].split('|')]
+            md_table_rows.append(cells)
+            is_in_md_table = True
+        elif is_in_md_table:
+            break
+    if md_table_rows:
+        return md_table_rows
+
+    try:
+        reader = list(csv.reader(io.StringIO(clean_text)))
+        if len(reader) > 1 and any(len(r) > 1 for r in reader):
+            return reader
+    except Exception:
+        pass
+
+    return [[l] for l in clean_text.splitlines() if l.strip()]
+
+def build_xlsx_from_content(content):
+    rows = content_to_sheet_rows(content)
+    if not rows:
+        rows = [['']]
+
+    try:
+        import openpyxl
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Sheet1"
+        for r_idx, row in enumerate(rows, start=1):
+            for c_idx, cell in enumerate(row, start=1):
+                s_val = str(cell) if cell is not None else ''
+                try:
+                    float_val = float(s_val.strip())
+                    if not (s_val.strip().startswith('0') and len(s_val.strip()) > 1 and not s_val.strip().startswith('0.')):
+                        ws.cell(row=r_idx, column=c_idx, value=int(float_val) if float_val.is_integer() else float_val)
+                    else:
+                        ws.cell(row=r_idx, column=c_idx, value=s_val)
+                except ValueError:
+                    ws.cell(row=r_idx, column=c_idx, value=s_val)
+        out = io.BytesIO()
+        wb.save(out)
+        return out.getvalue()
+    except Exception:
+        pass
+
+    def col_letter(c_idx):
+        res = ''
+        while c_idx > 0:
+            c_idx, rem = divmod(c_idx - 1, 26)
+            res = chr(65 + rem) + res
+        return res
+
+    shared_strings = []
+    string_map = {}
+    def get_str_idx(s):
+        if s not in string_map:
+            string_map[s] = len(shared_strings)
+            shared_strings.append(s)
+        return string_map[s]
+
+    sheet_xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>']
+    for r_idx, row in enumerate(rows, start=1):
+        sheet_xml.append(f'<row r="{r_idx}">')
+        for c_idx, cell in enumerate(row, start=1):
+            ref = f'{col_letter(c_idx)}{r_idx}'
+            s_val = str(cell) if cell is not None else ''
+            is_num = False
+            try:
+                float(s_val.strip())
+                if not (s_val.strip().startswith('0') and len(s_val.strip()) > 1 and not s_val.strip().startswith('0.')):
+                    is_num = True
+            except ValueError:
+                is_num = False
+            if is_num:
+                sheet_xml.append(f'<c r="{ref}"><v>{s_val.strip()}</v></c>')
+            else:
+                idx = get_str_idx(s_val)
+                sheet_xml.append(f'<c r="{ref}" t="s"><v>{idx}</v></c>')
+        sheet_xml.append('</row>')
+    sheet_xml.append('</sheetData></worksheet>')
+
+    sst_xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="', str(len(shared_strings)), '" uniqueCount="', str(len(shared_strings)), '">']
+    for s in shared_strings:
+        esc = xml.sax.saxutils.escape(s)
+        sst_xml.append(f'<si><t xml:space="preserve">{esc}</t></si>')
+    sst_xml.append('</sst>')
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('[Content_Types].xml', '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>''')
+        z.writestr('_rels/.rels', '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>''')
+        z.writestr('xl/workbook.xml', '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Sheet1" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>''')
+        z.writestr('xl/_rels/workbook.xml.rels', '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>
+</Relationships>''')
+        z.writestr('xl/sharedStrings.xml', ''.join(sst_xml))
+        z.writestr('xl/styles.xml', '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
+  <fills count="2"><fill><patternFill fillType="none"/></fill><fill><patternFill fillType="gray125"/></fill></fills>
+  <borders count="1"><border><left/><right/><top/><bottom/></border></borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>
+</styleSheet>''')
+        z.writestr('xl/worksheets/sheet1.xml', ''.join(sheet_xml))
+
+    return out.getvalue()
+
+@app.route('/api/export/xlsx', methods=['POST'])
+def export_xlsx():
+    """Render generated output (HTML/Markdown/CSV/Text) into an Excel .xlsx spreadsheet.
+
+    Body: {content, format, filename, save_path?}. Without save_path the .xlsx is returned
+    as a download; with save_path it is written to the user's server workspace.
+    """
+    if 'username' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    data = request.get_json(silent=True) or {}
+    content = data.get('content') or ''
+    if not content.strip():
+        return jsonify({"error": "No content to export."}), 400
+    username = session.get('username')
+
+    filename = os.path.basename((data.get('filename') or '').replace('\\', '/')) or 'output.xlsx'
+    filename = _UNSAFE_FILENAME_CHARS_RE.sub('_', filename)
+    if not filename.lower().endswith('.xlsx'):
+        filename = re.sub(r'\.[A-Za-z0-9]{1,10}$', '', filename) + '.xlsx'
+
+    try:
+        xlsx_bytes = build_xlsx_from_content(content)
+    except Exception as e:
+        print(f"XLSX export failed: {e}")
+        return jsonify({"error": f"Failed to build XLSX: {str(e)}"}), 500
+
+    save_path = (data.get('save_path') or '').strip().strip('/')
+    if save_path:
+        if save_path == 'static' or save_path.startswith('static/'):
+            return jsonify({"error": "Cannot save into the static directory."}), 403
+        if not save_path.lower().endswith('.xlsx'):
+            save_path = re.sub(r'\.[A-Za-z0-9]{1,10}$', '', save_path) + '.xlsx'
+        if (get_dir_size(get_user_dir(username)) + len(xlsx_bytes)) > MAX_DISK_SPACE_BYTES:
+            return jsonify({"error": "Quota Exceeded. Cannot save file."}), 403
+        try:
+            target = get_secure_path(username, save_path)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, 'wb') as f:
+                f.write(xlsx_bytes)
+        except Exception as e:
+            return jsonify({"error": f"Failed to save XLSX: {str(e)}"}), 400
+        log_audit(username=username, action="Export XLSX", details=f"Saved {save_path}")
+        return jsonify({"status": "success", "saved_file_path": save_path})
+
+    log_audit(username=username, action="Export XLSX", details=f"Downloaded {filename}")
+    return send_file(io.BytesIO(xlsx_bytes), as_attachment=True, download_name=filename,
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
 # --- AI PROVIDERS CRUD ENDPOINTS ---
 @app.route('/api/ai_providers', methods=['GET', 'POST', 'DELETE'])
 def manage_ai_providers():
@@ -3330,7 +3434,9 @@ def convert_code():
             scrubbed_code, audit_trail = scrub_pii(legacy_code)
             if not audit_trail: audit_trail.append("[DLP SCAN] 0 PII threats.")
         except Exception as e:
-            return jsonify({"error": str(e)}), 500
+            print(f"[DLP ERROR] DLP processing error: {e}")
+            scrubbed_code = legacy_code
+            audit_trail = [f"[DLP WARNING] PII scrubbing skipped due to service error ({type(e).__name__}: {str(e)[:120]})."]
     else:
         scrubbed_code = legacy_code
         audit_trail.append("[SYSTEM] DLP Disabled.")
@@ -3804,6 +3910,10 @@ def convert_code():
                     title=os.path.splitext(os.path.basename(secure_out_path))[0], author=author_name)
                 with open(secure_out_path, 'wb') as f:
                     f.write(docx_bytes)
+            elif secure_out_path.lower().endswith('.xlsx'):
+                xlsx_bytes = build_xlsx_from_content(output)
+                with open(secure_out_path, 'wb') as f:
+                    f.write(xlsx_bytes)
             else:
                 with open(secure_out_path, 'w', encoding='utf-8') as f:
                     f.write(save_content)

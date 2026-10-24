@@ -292,6 +292,255 @@
         .preview-placeholder .material-symbols-outlined { font-size: 56px; color: #c4c6cf; }
         .preview-placeholder p { max-width: 400px; margin: 0; font-size: 13px; }
 
+        /* Output Preview View Toggle & DataTables styling */
+        .preview-view-toggle {
+            display: inline-flex;
+            background: #eef1f6;
+            border-radius: 6px;
+            padding: 2px;
+            gap: 2px;
+        }
+        .preview-view-toggle .btn-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 8px;
+            border: none;
+            background: transparent;
+            font-size: 11.5px;
+            font-weight: 500;
+            color: var(--on-surface-variant);
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .preview-view-toggle .btn-toggle:hover {
+            color: var(--on-surface);
+            background: rgba(0,0,0,0.04);
+        }
+        .preview-view-toggle .btn-toggle.active {
+            background: #fff;
+            color: var(--primary);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+            font-weight: 600;
+        }
+        .table-count-badge {
+            background: #e8f0fe;
+            color: var(--primary);
+            font-size: 10px;
+            padding: 1px 5px;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+
+        .dt-wrapper {
+            background: #ffffff;
+            border: 1px solid #dcdfe4;
+            border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+        .dt-header-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+            background: #fafbfc;
+            border-bottom: 1px solid #e1e4e8;
+            flex-wrap: wrap;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .dt-header-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .dt-header-title {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #24292e;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .dt-table-tabs {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .dt-table-tab {
+            font-size: 11.5px;
+            padding: 3px 8px;
+            border-radius: 4px;
+            border: 1px solid #d0d7de;
+            background: #fff;
+            cursor: pointer;
+            color: #57606a;
+            transition: all 0.15s;
+        }
+        .dt-table-tab.active {
+            background: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+            font-weight: 600;
+        }
+        .dt-header-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .dt-search-box {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .dt-search-box input {
+            font-size: 12px;
+            padding: 4px 10px 4px 28px;
+            border: 1px solid #d0d7de;
+            border-radius: 6px;
+            outline: none;
+            width: 170px;
+            transition: all 0.15s;
+        }
+        .dt-search-box input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(11, 87, 208, 0.15);
+            width: 210px;
+        }
+        .dt-search-box .material-symbols-outlined {
+            position: absolute;
+            left: 7px;
+            font-size: 16px;
+            color: #8c959f;
+            pointer-events: none;
+        }
+        .dt-table-scroll {
+            flex: 1;
+            overflow: auto;
+            position: relative;
+            background: #fff;
+        }
+        .dt-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 12px;
+            color: #24292e;
+        }
+        .dt-table th {
+            position: sticky;
+            top: 0;
+            background: #f6f8fa;
+            border-bottom: 2px solid #d0d7de;
+            border-right: 1px solid #e1e4e8;
+            padding: 8px 10px;
+            text-align: left;
+            font-weight: 600;
+            user-select: none;
+            cursor: pointer;
+            white-space: nowrap;
+            z-index: 2;
+        }
+        .dt-table th:hover {
+            background: #eaeef2;
+        }
+        .dt-table th:last-child {
+            border-right: none;
+        }
+        .dt-table td {
+            padding: 7px 10px;
+            border-bottom: 1px solid #e1e4e8;
+            border-right: 1px solid #f0f2f5;
+            vertical-align: top;
+            line-height: 1.45;
+            word-break: break-word;
+        }
+        .dt-table td:last-child {
+            border-right: none;
+        }
+        .dt-table tr:nth-child(even) td {
+            background: #fafbfc;
+        }
+        .dt-table tr:hover td {
+            background: #f0f6fc;
+        }
+        .dt-sort-indicator {
+            display: inline-block;
+            vertical-align: middle;
+            font-size: 11px;
+            margin-left: 4px;
+            color: #8c959f;
+        }
+        .dt-sort-indicator.active {
+            color: var(--primary);
+            font-weight: bold;
+        }
+        .dt-footer-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 7px 12px;
+            background: #fafbfc;
+            border-top: 1px solid #e1e4e8;
+            font-size: 11.5px;
+            color: #57606a;
+            flex-wrap: wrap;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .dt-pagination {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+        }
+        .dt-page-btn {
+            border: 1px solid #d0d7de;
+            background: #fff;
+            padding: 2px 7px;
+            font-size: 11.5px;
+            border-radius: 4px;
+            cursor: pointer;
+            color: #24292e;
+            min-width: 26px;
+            text-align: center;
+        }
+        .dt-page-btn:hover:not(:disabled) {
+            background: #f3f4f6;
+        }
+        .dt-page-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .dt-page-btn.active {
+            background: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+            font-weight: 600;
+        }
+        .dt-badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 10px;
+            font-size: 10.5px;
+            font-weight: 600;
+            line-height: 1.25;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            white-space: nowrap;
+        }
+        .dt-badge-pass { background: #dafbe1; color: #1a7f37; border: 1px solid #a8e5b6; }
+        .dt-badge-fail { background: #ffebe9; color: #cf222e; border: 1px solid #ffc1ba; }
+        .dt-badge-warn { background: #fff8c5; color: #9a6700; border: 1px solid #fae17d; }
+        .dt-badge-info { background: #ddf4ff; color: #0969da; border: 1px solid #b6e3ff; }
+        .dt-badge-muted { background: #f6f8fa; color: #57606a; border: 1px solid #d0d7de; }
+
         .chat-pane {
             height: 280px; flex-shrink: 0; display: flex; flex-direction: column;
             transition: height 0.2s ease;
@@ -478,14 +727,6 @@
         <div class="left-panel-body" id="leftPanelBody" style="padding-bottom: 0;">
 
             <div style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 16px;">
-            <!-- Advisor Mode -->
-            <div style="display: flex !important; flex-direction: row !important; align-items: center !important; gap: 8px; margin: 2px 0 6px 0; user-select: none; width: 100%; white-space: nowrap;">
-                <input type="checkbox" id="advisorModeCheckbox" style="accent-color: var(--primary); width: 16px; height: 16px; cursor: pointer; margin: 0; flex-shrink: 0;">
-                <label for="advisorModeCheckbox" style="font-size: 13px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--on-surface); white-space: nowrap; line-height: 1;">
-                    <span class="material-symbols-outlined" style="font-size: 18px; color: var(--primary); vertical-align: middle;">explore</span> Advisor Mode
-                </label>
-            </div>
-
             <!-- Target Output Format -->
             <div class="config-group">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
@@ -591,7 +832,27 @@
                         <span style="display:flex; align-items:center; gap:8px; min-width:0;">Output Preview
                             <span class="preview-template-badge" id="previewTemplateBadge" title=""></span>
                         </span>
-                        <div style="display:flex; gap:4px; align-items:center;">
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <!-- View mode toggle: Doc vs Table -->
+                            <div class="preview-view-toggle" id="previewViewToggle" style="display:none;" title="Switch preview display format">
+                                <button type="button" class="btn-toggle active" id="btnViewDoc" onclick="setPreviewMode('doc')" title="Document View">
+                                    <span class="material-symbols-outlined" style="font-size:15px;">article</span>
+                                    <span>Doc</span>
+                                </button>
+                                <button type="button" class="btn-toggle" id="btnViewTable" onclick="setPreviewMode('table')" title="Tabular / DataTables View">
+                                    <span class="material-symbols-outlined" style="font-size:15px;">table_chart</span>
+                                    <span>Table</span>
+                                    <span id="previewTableCountBadge" class="table-count-badge" style="display:none;">0</span>
+                                </button>
+                            </div>
+
+                            <!-- Page width selector dropdown -->
+                            <select class="dropdown" id="previewWidthSelect" onchange="onPreviewWidthChange(this.value)" title="Adjust Preview Page Width" style="font-size:11.5px; padding:3px 8px; height:28px; border-radius:6px;">
+                                <option value="100%">Width: 100% (Full)</option>
+                                <option value="297mm">Width: Landscape (297mm)</option>
+                                <option value="210mm">Width: Portrait (210mm)</option>
+                            </select>
+
                             <button class="btn-icon" id="copyBtn" onclick="copyPreviewToClipboard()" title="Copy to Clipboard">
                                 <span class="material-symbols-outlined">content_copy</span>
                             </button>
@@ -603,7 +864,11 @@
                             </button>
                         </div>
                     </div>
-                    <div class="preview-body" id="previewBody"><div class="preview-placeholder" id="previewPlaceholder"><span class="material-symbols-outlined">auto_awesome</span><p>Upload reference sources or code files, choose your target format, then click <strong>Generate / Convert</strong> to get started.</p></div><div id="previewContent" style="display:none;"></div></div>
+                    <div class="preview-body" id="previewBody">
+                        <div class="preview-placeholder" id="previewPlaceholder"><span class="material-symbols-outlined">auto_awesome</span><p>Upload reference sources or code files, choose your target format, then click <strong>Generate / Convert</strong> to get started.</p></div>
+                        <div id="previewContent" style="display:none;"></div>
+                        <div id="previewDataTableContainer" style="display:none; height:100%; box-sizing:border-box;"></div>
+                    </div>
                     <div class="streaming-indicator" id="streamingIndicator">
                         <div class="spinner"></div>
                         <span>AI is generating / converting output...</span>
@@ -669,6 +934,12 @@
                 <button class="btn-secondary" onclick="downloadAs('docx')" style="justify-content:center; padding:12px;" title="Word document built on the Artefact Type's Output Template">
                     <span class="material-symbols-outlined">article</span> Word (.docx)
                 </button>
+                <button class="btn-secondary" onclick="downloadAs('xlsx')" style="justify-content:center; padding:12px;" title="Excel spreadsheet">
+                    <span class="material-symbols-outlined">table_chart</span> Excel (.xlsx)
+                </button>
+                <button class="btn-secondary" onclick="downloadAs('csv')" style="justify-content:center; padding:12px;" title="Comma-separated values">
+                    <span class="material-symbols-outlined">table_rows</span> CSV (.csv)
+                </button>
                 <button class="btn-secondary" onclick="downloadAs('pdf')" style="justify-content:center; padding:12px;">
                     <span class="material-symbols-outlined">picture_as_pdf</span> PDF (.pdf)
                 </button>
@@ -710,6 +981,9 @@
                     </button>
                     <button class="btn-secondary save-fmt-btn" id="saveFmtDocx" onclick="selectSaveServerFormat('docx')" style="justify-content:center; padding:10px;" title="Word document built on the Artefact Type's Output Template">
                         <span class="material-symbols-outlined">article</span> Word (.docx)
+                    </button>
+                    <button class="btn-secondary save-fmt-btn" id="saveFmtXlsx" onclick="selectSaveServerFormat('xlsx')" style="justify-content:center; padding:10px;" title="Excel spreadsheet">
+                        <span class="material-symbols-outlined">table_chart</span> Excel (.xlsx)
                     </button>
                     <button class="btn-secondary save-fmt-btn" id="saveFmtMd" onclick="selectSaveServerFormat('md')" style="justify-content:center; padding:10px;">
                         <span class="material-symbols-outlined">description</span> Markdown (.md)
@@ -856,6 +1130,15 @@ let currentUser = null;
 let currentUsername = 'default_user';
 let sourcesData = []; // Array of source objects { id, name, type, content }
 let currentPreviewText = '';
+let currentPreviewMode = 'doc'; // 'doc' or 'table'
+let currentPreviewWidth = localStorage.getItem('nexus_preview_width') || '100%';
+let extractedTablesCache = [];
+let dtCurrentTableIndex = 0;
+let dtCurrentPage = 1;
+let dtRowsPerPage = 25;
+let dtSearchQuery = '';
+let dtSortColumn = -1;
+let dtSortAsc = true;
 let currentRecommendedFilename = '';
 let currentRecommendedFixedExt = ''; // literal extension mandated by the Artefact Type's Default Output Filename
 let isGenerating = false;
@@ -929,6 +1212,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
     await loadConfig();
     await initSavedChats();
+    const wSel = document.getElementById('previewWidthSelect');
+    if (wSel) wSel.value = currentPreviewWidth;
 });
 
 let userPreferredCurrency = 'USD';
@@ -1037,6 +1322,11 @@ function onTargetDocChange() {
     }
     if (hint) {
         hint.innerText = parts.length > 0 ? `(${parts.join(' · ')})` : '';
+    }
+    const isXlsxDefault = fmt && (fmt.default_output_type === 'xlsx' || fmt.default_output_type === 'csv' ||
+        (fmt.default_output_filename && (fmt.default_output_filename.endsWith('.xlsx') || fmt.default_output_filename.endsWith('.csv'))));
+    if (isXlsxDefault && extractedTablesCache && extractedTablesCache.length > 0) {
+        currentPreviewMode = 'table';
     }
     loadPreviewStyle(val);
     updateEstimatedTokensAndCost();
@@ -1599,7 +1889,7 @@ function openSaveServerModal() {
 
 function selectSaveServerFormat(fmt) {
     currentSaveServerFormat = fmt;
-    ['saveFmtPdf', 'saveFmtDocx', 'saveFmtMd', 'saveFmtHtml', 'saveFmtCsv', 'saveFmtTxt'].forEach(id => {
+    ['saveFmtPdf', 'saveFmtDocx', 'saveFmtXlsx', 'saveFmtMd', 'saveFmtHtml', 'saveFmtCsv', 'saveFmtTxt'].forEach(id => {
         const btn = document.getElementById(id);
         if (btn) {
             btn.classList.remove('active');
@@ -1834,6 +2124,31 @@ async function execSaveToServer() {
         return;
     }
 
+    if (currentSaveServerFormat === 'xlsx') {
+        try {
+            const res = await fetch('/api/export/xlsx', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    content: currentPreviewText,
+                    format: document.getElementById('targetDocSelect')?.value || '',
+                    filename: path.split('/').pop(),
+                    save_path: path
+                })
+            });
+            const d = await res.json();
+            if (res.ok) {
+                alert('Saved to server successfully at: ' + (d.saved_file_path || path));
+                closeModal('saveServerModal');
+            } else {
+                alert('Failed to save: ' + (d.error || 'Unknown error'));
+            }
+        } catch (e) {
+            alert('Failed to save: ' + e.message);
+        }
+        return;
+    }
+
     let fileContent = currentPreviewText;
     let isB64 = false;
 
@@ -1930,7 +2245,7 @@ async function generateDocument(approvedPlan, userComments) {
     if (!targetDoc) { alert('Please select a Target Output Format.'); return; }
     if (sourcesData.length === 0) { alert('Please upload or add at least one Reference Source/Code.'); return; }
 
-    const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
+    const advisorMode = Boolean(currentUser && currentUser.advisor_mode);
     const getPlan = advisorMode && !approvedPlan;
 
     const { model, model_id } = getSelectedModel();
@@ -2066,13 +2381,13 @@ function markdownToHtml(md) {
         if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
             flushPara();
             const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
-            html += '<table><thead><tr>' + cells(line).map(c => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>';
+            html += '<div class="table-wrap"><table><thead><tr>' + cells(line).map(c => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>';
             i += 2;
             while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
                 html += '<tr>' + cells(lines[i]).map(c => `<td>${inline(c)}</td>`).join('') + '</tr>';
                 i++;
             }
-            html += '</tbody></table>';
+            html += '</tbody></table></div>';
             continue;
         }
         if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
@@ -2101,16 +2416,45 @@ function markdownToHtml(md) {
     return html;
 }
 
+function onPreviewWidthChange(width) {
+    currentPreviewWidth = width || '100%';
+    try {
+        localStorage.setItem('nexus_preview_width', currentPreviewWidth);
+    } catch (e) {}
+
+    const frame = document.getElementById('previewFrame');
+    if (frame && frame.contentDocument) {
+        const page = frame.contentDocument.querySelector('.page');
+        if (page) {
+            page.style.width = currentPreviewWidth;
+            page.style.maxWidth = 'calc(100% - 24px)';
+            page.style.padding = (currentPreviewWidth === '100%') ? '14mm 18mm' : '18mm';
+            return;
+        }
+    }
+    if (currentPreviewText) {
+        showPreview(currentPreviewText);
+    }
+}
+
 function buildTemplatedPreviewDocument(bodyHtml, outputCss) {
+    const widthVal = currentPreviewWidth || '100%';
+    const widthStyle = (widthVal === '100%') ?
+        'width: 100%; max-width: calc(100% - 24px);' :
+        `width: ${widthVal}; max-width: calc(100% - 24px);`;
+    const paddingVal = (widthVal === '100%') ? '14mm 18mm' : '18mm';
+
     const base = `
         html, body { margin: 0; padding: 0; background: #e9ebef; }
-        .page { background: #fff; width: 210mm; max-width: calc(100% - 24px); min-height: 240px; margin: 18px auto;
-                padding: 20mm; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,0.18);
+        .page { background: #fff; ${widthStyle} min-height: 240px; margin: 18px auto;
+                padding: ${paddingVal}; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,0.18);
                 font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-size: 11pt; line-height: 1.5; color: #1a1a1a; overflow-wrap: anywhere; }
         h1, h2, h3, h4 { line-height: 1.25; margin: 1.1em 0 0.4em; }
-        table { border-collapse: collapse; width: 100%; margin: 10px 0; }
-        th, td { border: 1px solid #c8ccd4; padding: 4px 7px; text-align: left; vertical-align: top; }
-        th { background: #f2f3f5; }
+        .table-wrap { width: 100%; overflow-x: auto; margin: 12px 0; }
+        table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 10pt; }
+        th, td { border: 1px solid #c8ccd4; padding: 6px 9px; text-align: left; vertical-align: top; }
+        th { background: #f2f3f5; font-weight: 600; }
+        tr:nth-child(even) td { background: #fafbfc; }
         img { max-width: 100%; }
         pre { background: #f6f8fa; padding: 10px 12px; border-radius: 4px; overflow-x: auto; font-size: 0.9em; }
         code { font-family: Consolas, 'Courier New', monospace; }
@@ -2126,12 +2470,419 @@ function buildTemplatedPreviewDocument(bodyHtml, outputCss) {
         <body><div class="page">${previewStyle.header_html || ''}${bodyHtml}${previewStyle.footer_html || ''}</div></body></html>`;
 }
 
+// ── TABULAR & DATATABLE PARSING ──
+function extractHtmlTables(htmlString) {
+    try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlString, 'text/html');
+        const tableNodes = doc.querySelectorAll('table');
+        if (!tableNodes || tableNodes.length === 0) return [];
+
+        const tables = [];
+        tableNodes.forEach((t, idx) => {
+            let title = '';
+            if (t.caption && t.caption.innerText.trim()) {
+                title = t.caption.innerText.trim();
+            } else {
+                let prev = t.previousElementSibling;
+                while (prev && !/^H[1-6]$/i.test(prev.tagName) && prev.previousElementSibling) {
+                    prev = prev.previousElementSibling;
+                }
+                if (prev && /^H[1-6]$/i.test(prev.tagName)) {
+                    title = prev.innerText.trim();
+                }
+            }
+            if (!title) title = `Table ${idx + 1}`;
+
+            const headers = [];
+            const rows = [];
+
+            const thList = t.querySelectorAll('thead th, thead td');
+            if (thList.length > 0) {
+                thList.forEach(th => headers.push(th.innerText.trim()));
+            } else {
+                const firstTr = t.querySelector('tr');
+                if (firstTr) {
+                    const cells = firstTr.querySelectorAll('th, td');
+                    cells.forEach(c => headers.push(c.innerText.trim()));
+                }
+            }
+
+            const bodyRows = t.querySelectorAll('tbody tr');
+            const candidateRows = bodyRows.length > 0 ? bodyRows : t.querySelectorAll('tr');
+            candidateRows.forEach((tr, rIdx) => {
+                if (thList.length === 0 && rIdx === 0) return;
+                const rowData = [];
+                tr.querySelectorAll('td, th').forEach(cell => {
+                    rowData.push(cell.innerText.trim());
+                });
+                if (rowData.length > 0 && rowData.some(c => c !== '')) {
+                    while (rowData.length < headers.length) rowData.push('');
+                    rows.push(rowData);
+                }
+            });
+
+            if (headers.length > 0 && rows.length > 0) {
+                tables.push({ title, headers, rows });
+            }
+        });
+        return tables;
+    } catch (e) {
+        console.warn('Error extracting HTML tables:', e);
+        return [];
+    }
+}
+
+function extractMarkdownTables(mdText) {
+    if (!mdText) return [];
+    const lines = mdText.split(/\r?\n/);
+    const tables = [];
+    let i = 0;
+    while (i < lines.length) {
+        const line = lines[i].trim();
+        if (line.includes('|') && i + 1 < lines.length) {
+            const nextLine = lines[i + 1].trim();
+            if (/^\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$/.test(nextLine)) {
+                const parseRow = (r) => {
+                    let cleaned = r;
+                    if (cleaned.startsWith('|')) cleaned = cleaned.substring(1);
+                    if (cleaned.endsWith('|')) cleaned = cleaned.substring(0, cleaned.length - 1);
+                    return cleaned.split('|').map(c => c.trim().replace(/<br\s*\/?>/gi, '\n'));
+                };
+                const headers = parseRow(line);
+                const rows = [];
+                let rowIdx = i + 2;
+                while (rowIdx < lines.length) {
+                    const rLine = lines[rowIdx].trim();
+                    if (!rLine || !rLine.includes('|')) break;
+                    const rData = parseRow(rLine);
+                    while (rData.length < headers.length) rData.push('');
+                    rows.push(rData);
+                    rowIdx++;
+                }
+
+                if (headers.length > 0 && rows.length > 0) {
+                    let title = '';
+                    let backIdx = i - 1;
+                    while (backIdx >= 0 && !lines[backIdx].trim()) backIdx--;
+                    if (backIdx >= 0 && lines[backIdx].trim().startsWith('#')) {
+                        title = lines[backIdx].trim().replace(/^#+\s*/, '');
+                    }
+                    if (!title) title = `Table ${tables.length + 1}`;
+                    tables.push({ title, headers, rows });
+                    i = rowIdx;
+                    continue;
+                }
+            }
+        }
+        i++;
+    }
+    return tables;
+}
+
+function extractCsvTables(rawText) {
+    if (!rawText) return [];
+    const lines = rawText.split(/\r?\n/).filter(l => l.trim().length > 0);
+    if (lines.length < 2) return [];
+
+    const parseCsvLine = (line, delim) => {
+        const row = [];
+        let cur = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"') {
+                if (inQuotes && line[i + 1] === '"') {
+                    cur += '"';
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (ch === delim && !inQuotes) {
+                row.push(cur.trim());
+                cur = '';
+            } else {
+                cur += ch;
+            }
+        }
+        row.push(cur.trim());
+        return row;
+    };
+
+    const firstLine = lines[0];
+    const delim = firstLine.includes('\t') ? '\t' : (firstLine.includes(',') ? ',' : null);
+    if (!delim) return [];
+
+    const headers = parseCsvLine(firstLine, delim);
+    if (headers.length < 2) return [];
+
+    const rows = [];
+    for (let i = 1; i < lines.length; i++) {
+        const r = parseCsvLine(lines[i], delim);
+        if (r.length >= 2 || r.some(c => c !== '')) {
+            while (r.length < headers.length) r.push('');
+            rows.push(r);
+        }
+    }
+    if (rows.length > 0) {
+        return [{ title: 'Table 1', headers, rows }];
+    }
+    return [];
+}
+
+function extractTablesFromContent(rawText) {
+    if (!rawText || !rawText.trim()) return [];
+    const text = rawText.trim();
+    if (text.includes('<table')) {
+        const htmlTables = extractHtmlTables(text);
+        if (htmlTables.length > 0) return htmlTables;
+    }
+    if (text.includes('|')) {
+        const mdTables = extractMarkdownTables(text);
+        if (mdTables.length > 0) return mdTables;
+    }
+    const csvTables = extractCsvTables(text);
+    if (csvTables.length > 0) return csvTables;
+    return [];
+}
+
+function setPreviewMode(mode) {
+    if (mode === 'table' && (!extractedTablesCache || extractedTablesCache.length === 0)) {
+        mode = 'doc';
+    }
+    currentPreviewMode = mode;
+    const btnDoc = document.getElementById('btnViewDoc');
+    const btnTable = document.getElementById('btnViewTable');
+    const content = document.getElementById('previewContent');
+    const dtContainer = document.getElementById('previewDataTableContainer');
+    const placeholder = document.getElementById('previewPlaceholder');
+
+    if (btnDoc && btnTable) {
+        btnDoc.classList.toggle('active', mode === 'doc');
+        btnTable.classList.toggle('active', mode === 'table');
+    }
+
+    if (!currentPreviewText) {
+        if (placeholder) placeholder.style.display = 'flex';
+        if (content) content.style.display = 'none';
+        if (dtContainer) dtContainer.style.display = 'none';
+        return;
+    }
+
+    if (placeholder) placeholder.style.display = 'none';
+
+    if (mode === 'table') {
+        if (content) content.style.display = 'none';
+        if (dtContainer) {
+            dtContainer.style.display = 'block';
+            renderDataTable();
+        }
+    } else {
+        if (dtContainer) dtContainer.style.display = 'none';
+        if (content) content.style.display = 'block';
+    }
+}
+
+function onDtSearch(q) {
+    dtSearchQuery = q;
+    dtCurrentPage = 1;
+    renderDataTable();
+}
+
+function toggleDtSort(colIdx) {
+    if (dtSortColumn === colIdx) {
+        dtSortAsc = !dtSortAsc;
+    } else {
+        dtSortColumn = colIdx;
+        dtSortAsc = true;
+    }
+    renderDataTable();
+}
+
+function switchDtTable(idx) {
+    dtCurrentTableIndex = idx;
+    dtCurrentPage = 1;
+    dtSearchQuery = '';
+    dtSortColumn = -1;
+    renderDataTable();
+}
+
+function changeDtPage(page) {
+    dtCurrentPage = page;
+    renderDataTable();
+}
+
+function changeDtRowsPerPage(val) {
+    dtRowsPerPage = val === 'all' ? 'all' : parseInt(val, 10);
+    dtCurrentPage = 1;
+    renderDataTable();
+}
+
+function formatDtCell(val, colName) {
+    if (val === null || val === undefined) return '';
+    const str = String(val).trim();
+    if (!str) return '';
+
+    const lower = str.toLowerCase();
+    if (/^(pass|passed|success|successful|ok|yes|approved|ready)$/i.test(lower)) {
+        return `<span class="dt-badge dt-badge-pass">${escHtml(str)}</span>`;
+    }
+    if (/^(fail|failed|failure|error|bug|rejected|blocked|critical|high)$/i.test(lower)) {
+        return `<span class="dt-badge dt-badge-fail">${escHtml(str)}</span>`;
+    }
+    if (/^(warn|warning|medium|in progress|pending|on hold)$/i.test(lower)) {
+        return `<span class="dt-badge dt-badge-warn">${escHtml(str)}</span>`;
+    }
+    if (/^(info|low|trivial|skipped|n\/a|not run|draft)$/i.test(lower)) {
+        return `<span class="dt-badge dt-badge-info">${escHtml(str)}</span>`;
+    }
+
+    return escHtml(str).replace(/\n/g, '<br>');
+}
+
+function renderDataTable() {
+    const container = document.getElementById('previewDataTableContainer');
+    if (!container) return;
+    if (!extractedTablesCache || extractedTablesCache.length === 0) {
+        container.innerHTML = '<div style="padding:24px; text-align:center; color:var(--outline);">No tabular data detected in current output.</div>';
+        return;
+    }
+
+    if (dtCurrentTableIndex >= extractedTablesCache.length) {
+        dtCurrentTableIndex = 0;
+    }
+    const tableData = extractedTablesCache[dtCurrentTableIndex];
+    const headers = tableData.headers || [];
+    let rows = tableData.rows || [];
+
+    // Filter by search query
+    const q = (dtSearchQuery || '').toLowerCase().trim();
+    if (q) {
+        rows = rows.filter(r => r.some(cell => String(cell || '').toLowerCase().includes(q)));
+    }
+
+    // Sort rows
+    if (dtSortColumn >= 0 && dtSortColumn < headers.length) {
+        rows = [...rows].sort((a, b) => {
+            let valA = a[dtSortColumn] != null ? String(a[dtSortColumn]).trim() : '';
+            let valB = b[dtSortColumn] != null ? String(b[dtSortColumn]).trim() : '';
+            const numA = Number(valA);
+            const numB = Number(valB);
+            if (!isNaN(numA) && !isNaN(numB) && valA !== '' && valB !== '') {
+                return dtSortAsc ? numA - numB : numB - numA;
+            }
+            return dtSortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA);
+        });
+    }
+
+    const totalFiltered = rows.length;
+    const totalOriginal = tableData.rows.length;
+
+    let totalPages = 1;
+    let pagedRows = rows;
+    if (dtRowsPerPage !== 'all') {
+        const rpp = parseInt(dtRowsPerPage, 10) || 25;
+        totalPages = Math.max(1, Math.ceil(totalFiltered / rpp));
+        if (dtCurrentPage > totalPages) dtCurrentPage = totalPages;
+        if (dtCurrentPage < 1) dtCurrentPage = 1;
+        const startIdx = (dtCurrentPage - 1) * rpp;
+        pagedRows = rows.slice(startIdx, startIdx + rpp);
+    }
+
+    let tabsHtml = '';
+    if (extractedTablesCache.length > 1) {
+        tabsHtml = '<div class="dt-table-tabs">' + extractedTablesCache.map((t, idx) => `
+            <button type="button" class="dt-table-tab ${idx === dtCurrentTableIndex ? 'active' : ''}" onclick="switchDtTable(${idx})">
+                ${escHtml(t.title || `Table ${idx + 1}`)} (${t.rows.length})
+            </button>
+        `).join('') + '</div>';
+    }
+
+    const thsHtml = headers.map((h, colIdx) => {
+        let sortIcon = 'unfold_more';
+        let sortClass = '';
+        if (dtSortColumn === colIdx) {
+            sortIcon = dtSortAsc ? 'arrow_upward' : 'arrow_downward';
+            sortClass = 'active';
+        }
+        return `<th onclick="toggleDtSort(${colIdx})" title="Click to sort by ${escHtml(h)}">
+            <span style="display:inline-flex; align-items:center; gap:4px; width:100%; justify-content:space-between;">
+                <span>${escHtml(h)}</span>
+                <span class="material-symbols-outlined dt-sort-indicator ${sortClass}" style="font-size:14px;">${sortIcon}</span>
+            </span>
+        </th>`;
+    }).join('');
+
+    let tbodyHtml = '';
+    if (pagedRows.length === 0) {
+        tbodyHtml = `<tr><td colspan="${Math.max(1, headers.length)}" style="text-align:center; padding:24px; color:#8c959f;">No matching records found.</td></tr>`;
+    } else {
+        tbodyHtml = pagedRows.map(r => {
+            const tds = r.map((cell, cIdx) => `<td>${formatDtCell(cell, headers[cIdx])}</td>`).join('');
+            return `<tr>${tds}</tr>`;
+        }).join('');
+    }
+
+    const startNum = totalFiltered === 0 ? 0 : (dtRowsPerPage === 'all' ? 1 : ((dtCurrentPage - 1) * dtRowsPerPage + 1));
+    const endNum = dtRowsPerPage === 'all' ? totalFiltered : Math.min(dtCurrentPage * dtRowsPerPage, totalFiltered);
+    const filterInfo = q ? ` (filtered from ${totalOriginal} total)` : '';
+    const infoText = `Showing ${startNum} to ${endNum} of ${totalFiltered} entries${filterInfo}`;
+
+    let pageBtnsHtml = '';
+    if (dtRowsPerPage !== 'all' && totalPages > 1) {
+        pageBtnsHtml = `
+            <button class="dt-page-btn" ${dtCurrentPage <= 1 ? 'disabled' : ''} onclick="changeDtPage(${dtCurrentPage - 1})" title="Previous Page">‹ Prev</button>
+            <span style="padding:0 4px; font-weight:600; color:#24292e;">Page ${dtCurrentPage} of ${totalPages}</span>
+            <button class="dt-page-btn" ${dtCurrentPage >= totalPages ? 'disabled' : ''} onclick="changeDtPage(${dtCurrentPage + 1})" title="Next Page">Next ›</button>
+        `;
+    }
+
+    container.innerHTML = `
+        <div class="dt-wrapper">
+            <div class="dt-header-bar">
+                <div class="dt-header-left">
+                    <span class="dt-header-title">
+                        <span class="material-symbols-outlined" style="font-size:18px; color:var(--primary);">table_view</span>
+                        ${escHtml(tableData.title || `Table ${dtCurrentTableIndex + 1}`)}
+                    </span>
+                    ${tabsHtml}
+                </div>
+                <div class="dt-header-right">
+                    <div class="dt-search-box">
+                        <span class="material-symbols-outlined">search</span>
+                        <input type="text" id="dtSearchInput" placeholder="Filter rows..." value="${escHtml(dtSearchQuery)}" oninput="onDtSearch(this.value)">
+                    </div>
+                    <select class="dropdown" style="font-size:11.5px; padding:3px 6px; height:28px;" onchange="changeDtRowsPerPage(this.value)">
+                        <option value="10" ${dtRowsPerPage == 10 ? 'selected' : ''}>10 / page</option>
+                        <option value="25" ${dtRowsPerPage == 25 ? 'selected' : ''}>25 / page</option>
+                        <option value="50" ${dtRowsPerPage == 50 ? 'selected' : ''}>50 / page</option>
+                        <option value="100" ${dtRowsPerPage == 100 ? 'selected' : ''}>100 / page</option>
+                        <option value="all" ${dtRowsPerPage === 'all' ? 'selected' : ''}>All rows</option>
+                    </select>
+                </div>
+            </div>
+            <div class="dt-table-scroll">
+                <table class="dt-table">
+                    <thead><tr>${thsHtml}</tr></thead>
+                    <tbody>${tbodyHtml}</tbody>
+                </table>
+            </div>
+            <div class="dt-footer-bar">
+                <div>${infoText}</div>
+                <div class="dt-pagination">${pageBtnsHtml}</div>
+            </div>
+        </div>
+    `;
+}
+
 function showPreview(text) {
     const placeholder = document.getElementById('previewPlaceholder');
     const content = document.getElementById('previewContent');
     const body = document.getElementById('previewBody');
+    const viewToggle = document.getElementById('previewViewToggle');
+    const tableBadge = document.getElementById('previewTableCountBadge');
+
     placeholder.style.display = 'none';
-    content.style.display = 'block';
 
     let cleaned = text ? text.trim() : '';
     // Strip markdown code block wrappers (e.g., ```code / ```infobasic ... ```) if present
@@ -2143,6 +2894,38 @@ function showPreview(text) {
     }
     cleaned = cleaned.replace(/^\s+/, '');
     const isHtml = cleaned.startsWith('<!DOCTYPE') || cleaned.startsWith('<html') || (cleaned.startsWith('<') && cleaned.endsWith('>'));
+
+    // Extract tabular data if present
+    const extractedTables = extractTablesFromContent(cleaned);
+    extractedTablesCache = extractedTables;
+
+    const targetDocVal = document.getElementById('targetDocSelect')?.value || '';
+    const fmt = (appConfig && appConfig.formats) ? appConfig.formats.find(f => f.name === targetDocVal) : null;
+    const isXlsxDefault = fmt && (fmt.default_output_type === 'xlsx' || fmt.default_output_type === 'csv' ||
+        (fmt.default_output_filename && (fmt.default_output_filename.endsWith('.xlsx') || fmt.default_output_filename.endsWith('.csv'))));
+
+    if (extractedTables.length > 0) {
+        if (viewToggle) viewToggle.style.display = 'inline-flex';
+        if (tableBadge) {
+            tableBadge.textContent = extractedTables.length;
+            tableBadge.style.display = 'inline-block';
+        }
+        if (isXlsxDefault) {
+            currentPreviewMode = 'table';
+        }
+    } else {
+        if (viewToggle) viewToggle.style.display = 'none';
+        if (currentPreviewMode === 'table') {
+            currentPreviewMode = 'doc';
+        }
+    }
+
+    if (currentPreviewMode === 'table' && extractedTables.length > 0) {
+        setPreviewMode('table');
+        return;
+    }
+
+    setPreviewMode('doc');
 
     // Follow the artefact type's template whenever it has one, and always for document artefacts
     const useTemplate = previewStyle && (previewStyle.template_name || previewStyle.is_document);
@@ -2203,7 +2986,7 @@ async function sendChatMessage(approvedPlan, userComments, overrideMsg) {
     const text = overrideMsg || input.value.trim();
     if (!text && !approvedPlan) return false;
 
-    const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
+    const advisorMode = Boolean(currentUser && currentUser.advisor_mode);
     const getPlan = advisorMode && !approvedPlan;
 
     if (!overrideMsg && text) {
@@ -2414,6 +3197,9 @@ function downloadAs(format) {
     if (format === 'md') {
         const mdContent = convertToMarkdown(content);
         blob = new Blob([mdContent], { type: 'text/markdown' });
+    } else if (format === 'csv') {
+        const csvContent = convertHtmlToCsv(content);
+        blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     } else if (format === 'txt') {
         const cleanContent = content.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
                                     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
@@ -2438,6 +3224,10 @@ function downloadAs(format) {
         closeModal('downloadModal');
         exportDocx(content, filename);
         return;
+    } else if (format === 'xlsx') {
+        closeModal('downloadModal');
+        exportXlsx(content, filename);
+        return;
     }
 
     if (!blob) return;
@@ -2449,6 +3239,35 @@ function downloadAs(format) {
     closeModal('downloadModal');
 }
 
+
+// ── XLSX EXPORT ──
+async function exportXlsx(content, filename) {
+    try {
+        const res = await fetch('/api/export/xlsx', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                content: content,
+                format: document.getElementById('targetDocSelect')?.value || '',
+                filename: filename
+            })
+        });
+        if (!res.ok) {
+            let msg = 'Unknown error';
+            try { msg = (await res.json()).error || msg; } catch (e) {}
+            alert('Failed to export XLSX: ' + msg);
+            return;
+        }
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) {
+        alert('Failed to export XLSX: ' + e.message);
+    }
+}
 
 // ── DOCX EXPORT ──
 // Built server-side on the Artefact Type's .docx Output Template (styles, cover page,

@@ -1418,12 +1418,6 @@
                     style="margin: 8px 0 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;">
                 </ul>
             </div>
-            <div class="config-group" style="margin-top: 12px; display: flex; align-items: center; gap: 8px;">
-                <input type="checkbox" id="advisorModeCheckbox" style="accent-color: var(--md-sys-color-primary); width: 16px; height: 16px; cursor: pointer;">
-                <label for="advisorModeCheckbox" style="font-size: 13px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                    <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">explore</span> Advisor Mode
-                </label>
-            </div>
 
             <div class="generate-bar" style="border-top: none; padding: 12px 0 0 0; margin-top: 0;">
                 <button class="btn-primary" id="processBtn" onclick="executeProcess()" style="width: 100%; justify-content: center; font-size: 14px; padding: 11px 20px;">
@@ -1555,10 +1549,20 @@
 
     <!-- AI Provider Editor Modal -->
     <div class="modal-overlay" id="aiProviderEditorModal">
-        <div class="modal" style="width: 500px;">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="aiProviderModalTitle">Add AI Provider</h3>
+        <div class="modal" style="width: 500px; max-height: 88vh; display: flex; flex-direction: column;">
+            <div class="modal-header">
+                <div class="modal-header-actions">
+                    <button type="button" class="modal-size-btn" onclick="toggleModalSize('aiProviderEditorModal')" title="Expand to wider/bigger size" aria-label="Toggle modal size">
+                        <span class="material-symbols-outlined">open_in_full</span>
+                    </button>
+                    <button type="button" class="modal-close-btn" onclick="document.getElementById('aiProviderEditorModal').style.display='none'" title="Close" aria-label="Close">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <h3 id="aiProviderModalTitle">Add AI Provider</h3>
+            </div>
             <input type="hidden" id="editAiProviderId">
-            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px; overflow-y: auto; flex: 1; padding-right: 4px;">
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Name</label>
                     <input type="text" id="aiProviderName" class="text-input" placeholder="e.g. My Default Gemini">
@@ -1588,7 +1592,7 @@
                     <input type="checkbox" id="aiProviderActive" style="accent-color: var(--md-sys-color-primary);"> Make Active Provider
                 </label>
             </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; border-top: 1px solid #e0e2ec; padding-top: 12px; flex-shrink: 0;">
                 <button class="btn-secondary" onclick="document.getElementById('aiProviderEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveAiProvider()">Save</button>
             </div>
@@ -1596,34 +1600,46 @@
     </div>
 
     <div class="modal-overlay" id="userEditorModal">
-        <div class="modal" style="width: 450px;">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="userEditorModalTitle">Add/Edit User</h3>
+        <div class="modal" style="width: 450px; max-height: 88vh; display: flex; flex-direction: column;">
+            <div class="modal-header">
+                <div class="modal-header-actions">
+                    <button type="button" class="modal-size-btn" onclick="toggleModalSize('userEditorModal')" title="Expand to wider/bigger size" aria-label="Toggle modal size">
+                        <span class="material-symbols-outlined">open_in_full</span>
+                    </button>
+                    <button type="button" class="modal-close-btn" onclick="document.getElementById('userEditorModal').style.display='none'" title="Close" aria-label="Close">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <h3 id="userEditorModalTitle">Add/Edit User</h3>
+            </div>
             <input type="hidden" id="editUserId">
-            <div style="margin-bottom: 12px; margin-top: 12px;">
-                <label style="font-weight: bold; font-size: 12px;">Username <span style="color:red;">*</span></label>
-                <input type="text" id="editUsername" class="text-input" style="width: 100%;" placeholder="Enter username...">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px; overflow-y: auto; flex: 1; padding-right: 4px;">
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-weight: bold; font-size: 12px;">Username <span style="color:red;">*</span></label>
+                    <input type="text" id="editUsername" class="text-input" style="width: 100%;" placeholder="Enter username...">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-weight: bold; font-size: 12px;">Full Name <span style="color:red;">*</span></label>
+                    <input type="text" id="editUserFullname" class="text-input" style="width: 100%;" placeholder="Enter full name...">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-weight: bold; font-size: 12px;">Email Address <span style="color:red;">*</span></label>
+                    <input type="email" id="editUserEmail" class="text-input" style="width: 100%;" placeholder="Enter email address...">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-weight: bold; font-size: 12px;">Password (leave blank to keep current)</label>
+                    <input type="password" id="editUserPassword" class="text-input" style="width: 100%;" placeholder="Enter password...">
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <input type="checkbox" id="editUserEnabled" checked>
+                    <label for="editUserEnabled" style="font-weight: bold; font-size: 12px;">Account Enabled</label>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Roles</label>
+                    <div id="userRolesContainer" style="display: flex; flex-direction: column; gap: 8px; margin-top: 6px; max-height: 180px; overflow-y: auto; border: 1px solid #e0e2ec; border-radius: 6px; padding: 8px;"></div>
+                </div>
             </div>
-            <div style="margin-bottom: 12px;">
-                <label style="font-weight: bold; font-size: 12px;">Full Name <span style="color:red;">*</span></label>
-                <input type="text" id="editUserFullname" class="text-input" style="width: 100%;" placeholder="Enter full name...">
-            </div>
-            <div style="margin-bottom: 12px;">
-                <label style="font-weight: bold; font-size: 12px;">Email Address <span style="color:red;">*</span></label>
-                <input type="email" id="editUserEmail" class="text-input" style="width: 100%;" placeholder="Enter email address...">
-            </div>
-            <div style="margin-bottom: 12px;">
-                <label style="font-weight: bold; font-size: 12px;">Password (leave blank to keep current)</label>
-                <input type="password" id="editUserPassword" class="text-input" style="width: 100%;" placeholder="Enter password...">
-            </div>
-            <div style="margin-bottom: 12px; display:flex; align-items:center; gap:8px;">
-                <input type="checkbox" id="editUserEnabled" checked>
-                <label for="editUserEnabled" style="font-weight: bold; font-size: 12px;">Account Enabled</label>
-            </div>
-            <div style="margin-bottom: 12px;">
-                <label style="font-size: 12px; font-weight: bold;">Roles</label>
-                <div id="userRolesContainer" style="display: flex; flex-direction: column; gap: 8px; margin-top: 6px; max-height: 180px; overflow-y: auto; border: 1px solid #e0e2ec; border-radius: 6px; padding: 8px;"></div>
-            </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; border-top: 1px solid #e0e2ec; padding-top: 12px; flex-shrink: 0;">
                 <button class="btn-secondary" onclick="document.getElementById('userEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveUser()">Save</button>
             </div>
@@ -1632,9 +1648,16 @@
 
     <div class="modal-overlay" id="roleEditorModal">
         <div class="modal" style="width: 640px; max-width: 95vw; max-height: 90vh; display: flex; flex-direction: column;">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px; flex-shrink: 0;">
-                <h3 style="margin: 0;" id="roleEditorModalTitle">Add/Edit Role</h3>
-                <span class="material-symbols-outlined" style="cursor:pointer; color: var(--outline);" onclick="document.getElementById('roleEditorModal').style.display='none'">close</span>
+            <div class="modal-header">
+                <div class="modal-header-actions">
+                    <button type="button" class="modal-size-btn" onclick="toggleModalSize('roleEditorModal')" title="Expand to wider/bigger size" aria-label="Toggle modal size">
+                        <span class="material-symbols-outlined">open_in_full</span>
+                    </button>
+                    <button type="button" class="modal-close-btn" onclick="document.getElementById('roleEditorModal').style.display='none'" title="Close" aria-label="Close">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <h3 id="roleEditorModalTitle">Add/Edit Role</h3>
             </div>
             <input type="hidden" id="editRoleId">
             <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px; overflow-y: auto; flex: 1; min-height: 0; padding-right: 4px;">
@@ -1727,9 +1750,16 @@
 
     <div class="modal-overlay" id="formatEditorModal">
         <div class="modal" style="width: 520px; max-width: 95vw; max-height: 90vh; display: flex; flex-direction: column;">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px; flex-shrink: 0;">
-                <h3 style="margin: 0;" id="formatModalTitle">Add/Edit Format</h3>
-                <span class="material-symbols-outlined" style="cursor:pointer; color: var(--outline);" onclick="document.getElementById('formatEditorModal').style.display='none'">close</span>
+            <div class="modal-header">
+                <div class="modal-header-actions">
+                    <button type="button" class="modal-size-btn" onclick="toggleModalSize('formatEditorModal')" title="Expand to wider/bigger size" aria-label="Toggle modal size">
+                        <span class="material-symbols-outlined">open_in_full</span>
+                    </button>
+                    <button type="button" class="modal-close-btn" onclick="document.getElementById('formatEditorModal').style.display='none'" title="Close" aria-label="Close">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <h3 id="formatModalTitle">Add/Edit Format</h3>
             </div>
             <input type="hidden" id="editFormatId">
             <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px; overflow-y: auto; flex: 1; min-height: 0; padding-right: 4px;">
@@ -1843,14 +1873,24 @@
     <!-- Template Browser Modal -->
     <div class="modal-overlay" id="templateBrowserModal" style="z-index: 2000;">
         <div class="modal" style="width: 480px; max-height: 80vh; display: flex; flex-direction: column;">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;">Select Template File</h3>
+            <div class="modal-header">
+                <div class="modal-header-actions">
+                    <button type="button" class="modal-size-btn" onclick="toggleModalSize('templateBrowserModal')" title="Expand to wider/bigger size" aria-label="Toggle modal size">
+                        <span class="material-symbols-outlined">open_in_full</span>
+                    </button>
+                    <button type="button" class="modal-close-btn" onclick="document.getElementById('templateBrowserModal').style.display='none'" title="Close" aria-label="Close">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <h3>Select Template File</h3>
+            </div>
             <div id="templateBrowserSearchContainer" style="margin-top: 10px;">
                 <input type="text" id="templateBrowserSearch" class="text-input" placeholder="Search templates..." oninput="filterTemplates()">
             </div>
             <div id="templateBrowserList" style="flex: 1; overflow-y: auto; margin-top: 10px; border: 1px solid #e0e2ec; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 4px; background: #fafbfc;">
                 <div class="empty-state">Loading templates...</div>
             </div>
-            <div style="display: flex; justify-content: space-between; margin-top: 14px; align-items: center;">
+            <div style="display: flex; justify-content: space-between; margin-top: 14px; align-items: center; flex-shrink: 0;">
                 <button class="btn-secondary" onclick="clearSelectedTemplate()" style="color: #ba1a1a;">Clear Selection</button>
                 <div style="display: flex; gap: 8px;">
                     <button class="btn-secondary" onclick="document.getElementById('templateBrowserModal').style.display='none'">Cancel</button>
@@ -1930,12 +1970,21 @@
     </div>
 
     <div class="modal-overlay" id="genericEditorModal">
-        <div class="modal" style="width: 400px;">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="genericModalTitle">
-                Add/Edit Item</h3>
+        <div class="modal" style="width: 400px; max-height: 88vh; display: flex; flex-direction: column;">
+            <div class="modal-header">
+                <div class="modal-header-actions">
+                    <button type="button" class="modal-size-btn" onclick="toggleModalSize('genericEditorModal')" title="Expand to wider/bigger size" aria-label="Toggle modal size">
+                        <span class="material-symbols-outlined">open_in_full</span>
+                    </button>
+                    <button type="button" class="modal-close-btn" onclick="document.getElementById('genericEditorModal').style.display='none'" title="Close" aria-label="Close">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <h3 id="genericModalTitle">Add/Edit Item</h3>
+            </div>
             <input type="hidden" id="editGenericId">
             <input type="hidden" id="editGenericType"> <!-- 'model' or 'persona' -->
-            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px; overflow-y: auto; flex: 1; padding-right: 4px;">
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Name</label>
                     <input type="text" id="genericName" class="text-input" placeholder="Enter name...">
@@ -1970,7 +2019,7 @@
                     </div>
                 </div>
             </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; border-top: 1px solid #e0e2ec; padding-top: 12px; flex-shrink: 0;">
                 <button class="btn-secondary"
                     onclick="document.getElementById('genericEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveGeneric()">Save</button>
@@ -1979,11 +2028,20 @@
     </div>
 
     <div class="modal-overlay" id="dlpEditorModal">
-        <div class="modal" style="width: 500px;">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="dlpModalTitle">Add/Edit
-                DLP Pattern</h3>
+        <div class="modal" style="width: 500px; max-height: 88vh; display: flex; flex-direction: column;">
+            <div class="modal-header">
+                <div class="modal-header-actions">
+                    <button type="button" class="modal-size-btn" onclick="toggleModalSize('dlpEditorModal')" title="Expand to wider/bigger size" aria-label="Toggle modal size">
+                        <span class="material-symbols-outlined">open_in_full</span>
+                    </button>
+                    <button type="button" class="modal-close-btn" onclick="document.getElementById('dlpEditorModal').style.display='none'" title="Close" aria-label="Close">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <h3 id="dlpModalTitle">Add/Edit DLP Pattern</h3>
+            </div>
             <input type="hidden" id="editDlpId">
-            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px; overflow-y: auto; flex: 1; padding-right: 4px;">
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Name</label>
                     <input type="text" id="dlpName" class="text-input" placeholder="e.g. Custom ID">
@@ -2002,7 +2060,7 @@
                     <input type="text" id="dlpReplacementString" class="text-input" placeholder="e.g. [REDACTED] or ***">
                 </div>
             </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; border-top: 1px solid #e0e2ec; padding-top: 12px; flex-shrink: 0;">
                 <button class="btn-secondary"
                     onclick="document.getElementById('dlpEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveDlp()">Save</button>
@@ -2011,10 +2069,20 @@
     </div>
 
     <div class="modal-overlay" id="languageEditorModal" style="display: none;">
-        <div class="modal" style="width: 480px;">
-            <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px;" id="languageModalTitle">Add/Edit Language</h3>
+        <div class="modal" style="width: 480px; max-height: 88vh; display: flex; flex-direction: column;">
+            <div class="modal-header">
+                <div class="modal-header-actions">
+                    <button type="button" class="modal-size-btn" onclick="toggleModalSize('languageEditorModal')" title="Expand to wider/bigger size" aria-label="Toggle modal size">
+                        <span class="material-symbols-outlined">open_in_full</span>
+                    </button>
+                    <button type="button" class="modal-close-btn" onclick="document.getElementById('languageEditorModal').style.display='none'" title="Close" aria-label="Close">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+                <h3 id="languageModalTitle">Add/Edit Language</h3>
+            </div>
             <input type="hidden" id="editLanguageId">
-            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px;">
+            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 14px; overflow-y: auto; flex: 1; padding-right: 4px;">
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Language Name *</label>
                     <input type="text" id="languageName" class="text-input" placeholder="e.g. English, French, Japanese">
@@ -2032,7 +2100,7 @@
                     High-Token Script (CJK, Arabic, Cyrillic, Indic, etc.)
                 </label>
             </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; border-top: 1px solid #e0e2ec; padding-top: 12px; flex-shrink: 0;">
                 <button class="btn-secondary" onclick="document.getElementById('languageEditorModal').style.display='none'">Cancel</button>
                 <button class="btn-primary" onclick="saveLanguage()">Save Language</button>
             </div>
@@ -3457,6 +3525,44 @@
 
         let advisorRefinementMsg = '';
 
+        function toggleModalSize(modalId) {
+            const overlay = document.getElementById(modalId);
+            if (!overlay) return;
+            const modal = overlay.querySelector('.modal');
+            if (!modal) return;
+            
+            const isExpanded = modal.classList.toggle('modal-expanded');
+            
+            if (isExpanded) {
+                if (!modal.dataset.origWidth) {
+                    modal.dataset.origWidth = modal.style.width || '500px';
+                    modal.dataset.origMaxWidth = modal.style.maxWidth || '';
+                    modal.dataset.origHeight = modal.style.height || '';
+                    modal.dataset.origMaxHeight = modal.style.maxHeight || '';
+                }
+                modal.style.width = '92vw';
+                modal.style.maxWidth = '1200px';
+                modal.style.height = '88vh';
+                modal.style.maxHeight = '90vh';
+            } else {
+                modal.style.width = modal.dataset.origWidth || '';
+                modal.style.maxWidth = modal.dataset.origMaxWidth || '';
+                modal.style.height = modal.dataset.origHeight || '';
+                modal.style.maxHeight = modal.dataset.origMaxHeight || '';
+            }
+
+            const icon = overlay.querySelector('.modal-size-btn .material-symbols-outlined');
+            if (icon) {
+                icon.innerText = isExpanded ? 'close_fullscreen' : 'open_in_full';
+            }
+            const btn = overlay.querySelector('.modal-size-btn');
+            if (btn) {
+                const titleText = isExpanded ? 'Restore standard size' : 'Expand to wider/bigger size';
+                btn.title = titleText;
+                btn.setAttribute('aria-label', titleText);
+            }
+        }
+
         function toggleMaximizeAdvisorModal() {
             const modal = document.querySelector('#advisorModal .modal');
             const maxBtn = document.getElementById('advisorMaxBtn');
@@ -3535,7 +3641,7 @@
                 chatInput.style.height = 'auto';
             }
 
-            const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
+            const advisorMode = Boolean(currentUserPrefs && currentUserPrefs.advisor_mode);
             const getPlan = advisorMode && !approvedPlan;
 
             const payload = {
@@ -3643,7 +3749,7 @@
             const msg = (overrideMsg !== undefined) ? overrideMsg : (input ? input.value.trim() : '');
             if (!msg || isGenerating) return;
 
-            const advisorMode = document.getElementById('advisorModeCheckbox') && document.getElementById('advisorModeCheckbox').checked;
+            const advisorMode = Boolean(currentUserPrefs && currentUserPrefs.advisor_mode);
             const getPlan = advisorMode && !approvedPlan;
 
             const sendBtn = document.getElementById('sendBtn');
@@ -7199,6 +7305,17 @@
                             <span style="font-size:11px; color:var(--outline);">Used for token and cost indicators, reports, and meters across the application.</span>
                         </div>
 
+                        <div style="display:flex; flex-direction:column; gap:6px; max-width:400px;">
+                            <label style="font-size:12px; font-weight:bold;">Advisor Mode (Nexus Studio)</label>
+                            <div style="display:flex; align-items:center; gap:8px; margin-top:2px;">
+                                <input type="checkbox" id="prefAdvisorMode" style="accent-color: var(--md-sys-color-primary); width: 16px; height: 16px; cursor: ${canWrite ? 'pointer' : 'default'}; margin: 0; flex-shrink: 0;" ${prefs.advisor_mode ? 'checked' : ''} ${disabledAttr}>
+                                <label for="prefAdvisorMode" style="font-size: 13px; font-weight: bold; cursor: ${canWrite ? 'pointer' : 'default'}; display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--md-sys-color-on-surface); user-select: none;">
+                                    <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary); vertical-align: middle;">explore</span> Advisor Mode
+                                </label>
+                            </div>
+                            <span style="font-size:11px; color:var(--outline);">When enabled, Nexus Studio presents an implementation plan and clarifications for review before generating or refining artefacts.</span>
+                        </div>
+
                     </div>
                     
                     ${canWrite ? `
@@ -7263,6 +7380,7 @@
             const email = document.getElementById('prefEmail').value.trim();
             const position = document.getElementById('prefControlPanelSide').value;
             const defaultModel = document.getElementById('prefDefaultModel').value;
+            const advisorMode = document.getElementById('prefAdvisorMode') ? document.getElementById('prefAdvisorMode').checked : false;
             
             const currentPassword = document.getElementById('prefCurrentPassword') ? document.getElementById('prefCurrentPassword').value : '';
             const newPassword = document.getElementById('prefNewPassword') ? document.getElementById('prefNewPassword').value : '';
@@ -7282,7 +7400,8 @@
                 email,
                 control_panel_position: position,
                 default_model: defaultModel,
-                preferred_currency: document.getElementById('prefCurrency') ? document.getElementById('prefCurrency').value : 'USD'
+                preferred_currency: document.getElementById('prefCurrency') ? document.getElementById('prefCurrency').value : 'USD',
+                advisor_mode: advisorMode
             };
             
             if (newPassword) {
@@ -7306,7 +7425,7 @@
                 });
                 const data = await res.json();
                 if (res.ok) {
-                    currentUserPrefs = { ...(currentUserPrefs || {}), default_model: defaultModel };
+                    currentUserPrefs = { ...(currentUserPrefs || {}), default_model: defaultModel, advisor_mode: advisorMode };
                     if (typeof onBulkTargetChange === 'function') onBulkTargetChange();
                     alert(data.message || "Preferences updated successfully!");
                     
