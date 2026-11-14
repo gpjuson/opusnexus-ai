@@ -1569,11 +1569,13 @@
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Provider Type</label>
-                    <select id="aiProviderType" class="text-input">
+                    <select id="aiProviderType" class="text-input" onchange="updateAiProviderHints()">
                         <option value="gemini">Gemini</option>
                         <option value="chatgpt">ChatGPT</option>
                         <option value="claude">Claude</option>
                         <option value="copilot">Copilot</option>
+                        <option value="ollama">Ollama (Local)</option>
+                        <option value="vllm">vLLM (Local)</option>
                     </select>
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 4px;">
@@ -2256,6 +2258,10 @@
                 authDataFeatures = authData.features || [];
                 authDataFeaturePermissions = authData.feature_permissions || {};
                 userPreferredCurrencyIndex = authData.preferred_currency || 'USD';
+                window.userMeterSettings = {
+                    show_dashboard_token_meter: authData.show_dashboard_token_meter !== false,
+                    show_studio_token_meter: authData.show_studio_token_meter !== false
+                };
 
                 // Set header fullname
                 document.getElementById('userFullnameText').innerText = authData.fullname || authData.username;
@@ -2338,7 +2344,8 @@
             grid.innerHTML += `<div class="dashboard-card" onclick="window.open('user_guide.html', '_blank')"><span class="material-symbols-outlined">menu_book</span><h3>User Guide</h3></div>`;
 
             // AI Token & Cost Meter card (spans two card widths)
-            if (canViewFeature('AI Usage & Meter')) {
+            const showDashMeter = !window.userMeterSettings || window.userMeterSettings.show_dashboard_token_meter !== false;
+            if (canViewFeature('AI Usage & Meter') && showDashMeter) {
                 grid.innerHTML += `<div class="dashboard-meter-card" id="dashboardUsageMeter"></div>`;
                 renderDashboardAiMeter();
             }
@@ -2451,6 +2458,30 @@
         // Safe number formatting: never throws on missing/undefined values
         function numIdx(v) { return Number(v || 0).toLocaleString(); }
 
+        async function toggleMeterSetting(key, enabled) {
+            try {
+                const payload = {};
+                payload[key] = !!enabled;
+                const res = await fetch('/api/usage/meter_settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    alert(data.error || 'Failed to update token meter setting.');
+                    return;
+                }
+                window.userMeterSettings = {
+                    show_dashboard_token_meter: data.show_dashboard_token_meter !== false,
+                    show_studio_token_meter: data.show_studio_token_meter !== false
+                };
+                renderDashboard();
+            } catch (e) {
+                alert('Error updating token meter setting: ' + e.message);
+            }
+        }
+
         async function renderAiUsage(container) {
             container.innerHTML = `<h3>AI Usage &amp; Meter</h3><div style="color: #666; font-size: 13px; margin-top: 8px;">Loading AI usage statistics...</div>`;
             try {
@@ -2472,6 +2503,12 @@
                 const isAdmin = !!d.is_admin;
                 const scopeLabel = d.breakdown_scope === 'all_time' ? 'all time' : 'since your last meter reset';
                 const canWriteMeter = canEditAdminTab('AI Usage & Meter');
+                const showDashMeter = d.show_dashboard_token_meter !== false;
+                const showStudioMeter = d.show_studio_token_meter !== false;
+                window.userMeterSettings = {
+                    show_dashboard_token_meter: showDashMeter,
+                    show_studio_token_meter: showStudioMeter
+                };
 
                 let html = `
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
@@ -2495,6 +2532,24 @@
                             ${canWriteMeter ? `<button class="btn-secondary btn-sm" onclick="resetAiUsageMeter()" style="display: flex; align-items: center; gap: 4px; padding: 6px 14px;">
                                 <span class="material-symbols-outlined" style="font-size: 16px;">restart_alt</span> Reset Active Meter
                             </button>` : ''}
+                        </div>
+                    </div>
+
+                    <!-- Token Meter Visibility Settings -->
+                    <div style="background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
+                        <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #1a1c1e;">
+                            <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">tune</span>
+                            Token Meter Visibility
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 20px; flex-wrap: wrap; font-size: 13px;">
+                            <label style="display: flex; align-items: center; gap: 7px; cursor: ${canWriteMeter ? 'pointer' : 'not-allowed'};">
+                                <input type="checkbox" ${showDashMeter ? 'checked' : ''} ${canWriteMeter ? '' : 'disabled'} onchange="toggleMeterSetting('show_dashboard_token_meter', this.checked)" style="accent-color: var(--md-sys-color-primary); width: 15px; height: 15px;">
+                                Show Token Meter in Dashboard
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 7px; cursor: ${canWriteMeter ? 'pointer' : 'not-allowed'};">
+                                <input type="checkbox" ${showStudioMeter ? 'checked' : ''} ${canWriteMeter ? '' : 'disabled'} onchange="toggleMeterSetting('show_studio_token_meter', this.checked)" style="accent-color: var(--md-sys-color-primary); width: 15px; height: 15px;">
+                                Show Token Meter in Nexus Studio
+                            </label>
                         </div>
                     </div>
 
@@ -3863,16 +3918,21 @@
         }
 
         // --- SAVED CHATS HELPERS ---
+        function getSavedChatsStorageKey() {
+            const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+            return `opusnexus_saved_chats_${u}`;
+        }
+
         function getSavedChats() {
             try {
-                return JSON.parse(localStorage.getItem('opusnexus_saved_chats')) || [];
+                return JSON.parse(localStorage.getItem(getSavedChatsStorageKey())) || [];
             } catch (e) {
                 return [];
             }
         }
 
         function saveSavedChats(chats) {
-            localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
+            localStorage.setItem(getSavedChatsStorageKey(), JSON.stringify(chats));
             window.dispatchEvent(new Event('storage'));
         }
 
@@ -3887,7 +3947,7 @@
                     const res = await fetch('/api/saved_chats');
                     if (res.ok) {
                         const chats = await res.json();
-                        localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
+                        localStorage.setItem(getSavedChatsStorageKey(), JSON.stringify(chats));
                         fetchOk = true;
                         break;
                     }
@@ -3911,7 +3971,7 @@
                 const res = await fetch('/api/saved_chats');
                 if (res.ok) {
                     const chats = await res.json();
-                    localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
+                    localStorage.setItem(getSavedChatsStorageKey(), JSON.stringify(chats));
                 }
             } catch (e) {
                 console.error("refreshAndRenderSavedChats fetch failed:", e);
@@ -5377,6 +5437,11 @@
             updateBulkJobBanner();
         }
 
+        function getBulkQueueStorageKey() {
+            const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+            return `bulkQueue_${u}`;
+        }
+
         function saveBulkQueueLocalOnly() {
             try {
                 const slimQueue = bulkQueue.map(t => {
@@ -5384,7 +5449,7 @@
                     delete copy.outputText;
                     return copy;
                 });
-                sessionStorage.setItem('bulkQueue', JSON.stringify(slimQueue));
+                sessionStorage.setItem(getBulkQueueStorageKey(), JSON.stringify(slimQueue));
             } catch (e) {}
         }
 
@@ -5489,7 +5554,7 @@
 
         async function loadBulkQueue() {
             try {
-                const saved = sessionStorage.getItem('bulkQueue');
+                const saved = sessionStorage.getItem(getBulkQueueStorageKey());
                 if (saved) bulkQueue = JSON.parse(saved);
             } catch (e) {}
 
@@ -7996,7 +8061,25 @@
                 document.getElementById('aiProviderBaseUrl').value = "";
                 document.getElementById('aiProviderActive').checked = false;
             }
+            updateAiProviderHints();
             modal.style.display = 'flex';
+        }
+
+        function updateAiProviderHints() {
+            const ptype = document.getElementById('aiProviderType').value;
+            const baseUrlEl = document.getElementById('aiProviderBaseUrl');
+            const apiKeyEl = document.getElementById('aiProviderApiKey');
+            if (!baseUrlEl || !apiKeyEl) return;
+            if (ptype === 'ollama') {
+                baseUrlEl.placeholder = 'http://localhost:11434 (or http://host.docker.internal:11434)';
+                apiKeyEl.placeholder = 'Optional for local Ollama';
+            } else if (ptype === 'vllm') {
+                baseUrlEl.placeholder = 'http://localhost:8000/v1 (or http://host.docker.internal:8000/v1)';
+                apiKeyEl.placeholder = 'Optional API Key for vLLM';
+            } else {
+                baseUrlEl.placeholder = 'Custom Base URL (optional)';
+                apiKeyEl.placeholder = 'API Key (optional)';
+            }
         }
 
         async function saveAiProvider() {

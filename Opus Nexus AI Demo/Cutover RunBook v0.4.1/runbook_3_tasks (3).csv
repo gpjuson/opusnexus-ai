@@ -1,5 +1,0 @@
-Task ID,Description,Task Type,Task Group,Duration (mins),Start Time,End Time,Assignees,Verifiers,Status,Dependency Notes,Exception Handling,Other Notes
-DR0-1,*** Preparation,,Phase 1,30,,,,,DONE,,,
-DR0-2,Backup database,Recovery,Phase 2,30,2026-06-05T17:10:00,2026-06-05T17:40:00,Gerry,System Administrator,DONE,Dependency notes.\nThere can be multiple lines in here.\nTo indicate any dependency on the current tasks.\n4 lines here.,Exception handling,Other notes\nline 2\nline 3\nline 4
-DR0-1,*** Preparation,,,30,,,,,DONE,,,
-DR0-2,Backup database,,,30,,,"Gerry, System Administrator","System Administrator, Gerry",DONE,Dependency notes.\nThere can be multiple lines in here.\nTo indicate any dependency on the current tasks.\n4 lines here.,Exception handling,Other notes\nline 2\nline 3\nline 4

@@ -1128,6 +1128,7 @@
 let appConfig = { models: [], formats: [], personas: [] };
 let currentUser = null;
 let currentUsername = 'default_user';
+let showStudioTokenMeter = true;
 let sourcesData = []; // Array of source objects { id, name, type, content }
 let currentPreviewText = '';
 let currentPreviewMode = 'doc'; // 'doc' or 'table'
@@ -1233,6 +1234,15 @@ async function checkAuth() {
         currentUser = data;
         currentUsername = data.username;
         userPreferredCurrency = data.preferred_currency || 'USD';
+        showStudioTokenMeter = data.show_studio_token_meter !== false;
+        const estIndicator = document.getElementById('costEstimateIndicator');
+        if (estIndicator) {
+            estIndicator.style.display = showStudioTokenMeter ? 'flex' : 'none';
+        }
+        if (!showStudioTokenMeter) {
+            const actRow = document.getElementById('actualUsageRow');
+            if (actRow) actRow.style.display = 'none';
+        }
         document.getElementById('userFullnameText').innerText = data.fullname || data.username;
         const isAdmin = Array.isArray(data.roles) && data.roles.includes('Admin');
         const perms = data.feature_permissions || {};
@@ -1373,6 +1383,7 @@ function updateEstimatedTokensAndCost() {
 }
 
 async function fetchEstimate() {
+    if (!showStudioTokenMeter) return;
     const tokensEl = document.getElementById('estTokensVal');
     const costEl = document.getElementById('estCostVal');
     const breakdownEl = document.getElementById('estBreakdown');
@@ -1413,7 +1424,7 @@ async function fetchEstimate() {
 }
 
 function showActualUsage(usage) {
-    if (!usage) return;
+    if (!usage || !showStudioTokenMeter) return;
     const row = document.getElementById('actualUsageRow');
     const val = document.getElementById('actualUsageVal');
     const detail = document.getElementById('actualUsageDetail');
@@ -3361,16 +3372,21 @@ function escHtml(str) {
 // --- SAVED CHATS HELPERS ---
 const currentModule = 'nexus_studio';
 
+function getSavedChatsStorageKey() {
+    const u = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'default_user';
+    return `opusnexus_saved_chats_${u}`;
+}
+
 function getSavedChats() {
     try {
-        return JSON.parse(localStorage.getItem('opusnexus_saved_chats')) || [];
+        return JSON.parse(localStorage.getItem(getSavedChatsStorageKey())) || [];
     } catch (e) {
         return [];
     }
 }
 
 function saveSavedChats(chats) {
-    localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
+    localStorage.setItem(getSavedChatsStorageKey(), JSON.stringify(chats));
     window.dispatchEvent(new Event('storage'));
 }
 
@@ -3379,7 +3395,7 @@ async function initSavedChats() {
         const res = await fetch('/api/saved_chats');
         if (res.ok) {
             const chats = await res.json();
-            localStorage.setItem('opusnexus_saved_chats', JSON.stringify(chats));
+            localStorage.setItem(getSavedChatsStorageKey(), JSON.stringify(chats));
         }
     } catch (e) {
         console.error('Failed to sync saved chats from DB:', e);

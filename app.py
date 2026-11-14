@@ -347,6 +347,8 @@ class User(db.Model):
     default_model = db.Column(db.String(100), nullable=True)
     default_persona = db.Column(db.String(100), nullable=True)
     advisor_mode = db.Column(db.Boolean, nullable=False, default=False)
+    show_dashboard_token_meter = db.Column(db.Boolean, nullable=False, default=True)
+    show_studio_token_meter = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_login_at = db.Column(db.DateTime, nullable=True)
     password_changed_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -504,7 +506,9 @@ def get_model_token_rates(model_name):
     else:
         return 0.10, 0.40
 
-def calc_cost_usd(model_name, input_tokens, output_tokens):
+def calc_cost_usd(model_name, input_tokens, output_tokens, provider_type=None):
+    if provider_type in ('ollama', 'vllm'):
+        return 0.0
     in_rate, out_rate = get_model_token_rates(model_name)
     cost = (input_tokens * in_rate / 1_000_000.0) + (output_tokens * out_rate / 1_000_000.0)
     return round(cost, 6)
@@ -946,8 +950,30 @@ PROVIDER_DEFAULT_LIMITS = {
     'gemini':  {'hourly': 1_000_000, 'weekly': 50_000_000},
     'chatgpt': {'hourly': 1_000_000, 'weekly': 50_000_000},
     'claude':  {'hourly': 1_000_000, 'weekly': 50_000_000},
+    'ollama':  {'hourly': 10_000_000, 'weekly': 500_000_000},
+    'vllm':    {'hourly': 10_000_000, 'weekly': 500_000_000},
 }
 USAGE_ALERT_REMAINING_PCT = 10
+
+def _normalize_local_provider_url(provider_type, base_url):
+    """Build the chat completion endpoint URL for local providers (Ollama / vLLM)."""
+    raw = (base_url or '').strip().rstrip('/')
+    if provider_type == 'vllm':
+        if not raw:
+            return 'http://localhost:8000/v1/chat/completions'
+        if raw.endswith('/chat/completions'):
+            return raw
+        if raw.endswith('/v1'):
+            return f"{raw}/chat/completions"
+        return f"{raw}/v1/chat/completions"
+    # ollama
+    if not raw:
+        return 'http://localhost:11434/api/chat'
+    if raw.endswith('/v1/chat/completions') or raw.endswith('/api/chat'):
+        return raw
+    if raw.endswith('/v1'):
+        return f"{raw}/chat/completions"
+    return f"{raw}/api/chat"
 
 def get_provider_limits(provider):
     ptype = (provider.provider_type if provider else 'gemini') or 'gemini'
@@ -1062,6 +1088,8 @@ with app.app_context():
         "ALTER TABLE \"user\" ADD COLUMN default_model VARCHAR(100)",
         "ALTER TABLE \"user\" ADD COLUMN default_persona VARCHAR(100)",
         "ALTER TABLE \"user\" ADD COLUMN advisor_mode BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE \"user\" ADD COLUMN show_dashboard_token_meter BOOLEAN DEFAULT TRUE",
+        "ALTER TABLE \"user\" ADD COLUMN show_studio_token_meter BOOLEAN DEFAULT TRUE",
         "ALTER TABLE \"user\" ADD COLUMN failed_login_attempts INTEGER DEFAULT 0",
         "ALTER TABLE \"user\" ADD COLUMN is_enabled BOOLEAN DEFAULT TRUE",
         "ALTER TABLE global_settings ADD COLUMN max_failed_login_attempts INTEGER DEFAULT 5",
@@ -1710,6 +1738,8 @@ def check_auth():
             "preferred_currency": preferred_currency,
             "default_model": (user.default_model or '') if user else '',
             "advisor_mode": bool(user.advisor_mode) if (user and user.advisor_mode is not None) else False,
+            "show_dashboard_token_meter": bool(user.show_dashboard_token_meter) if (user and user.show_dashboard_token_meter is not None) else True,
+            "show_studio_token_meter": bool(user.show_studio_token_meter) if (user and user.show_studio_token_meter is not None) else True,
             "roles": session.get('roles', []), 
             "features": features_list,
             "feature_permissions": perms,
@@ -2203,7 +2233,14 @@ def get_audit_logs():
 
 @app.route('/api/storage', methods=['GET'])
 def get_storage():
-    username = request.args.get('username', 'default_user')
+    session_user = session.get('username')
+    req_user = request.args.get('username')
+    if session_user:
+        if req_user and req_user not in ('', 'default_user', 'undefined', 'null', 'None', session_user) and not is_current_user_admin():
+            return jsonify({"error": "Access denied"}), 403
+        username = req_user if (is_current_user_admin() and req_user and req_user not in ('', 'default_user', 'undefined', 'null', 'None')) else session_user
+    else:
+        username = req_user or 'default_user'
     user_dir = get_user_dir(username)
     used = get_dir_size(user_dir)
     return jsonify({"used": used, "max": MAX_DISK_SPACE_BYTES, "percentage": (used / MAX_DISK_SPACE_BYTES) * 100})
@@ -3229,7 +3266,8 @@ def convert_code():
     if 'username' in session and not has_feature_access(['Nexus Studio', 'Bulk Upload'], require_write=True):
         return jsonify({"error": "Forbidden: Read-only access to Nexus Studio / Bulk Processor"}), 403
     data = request.json
-    username = data.get('username', 'default_user')
+    session_user = session.get('username')
+    username = session_user if session_user else (data.get('username') or 'default_user')
     input_file_path = data.get('input_file_path', '')
     output_file_path = data.get('output_file_path', '')
     
@@ -3650,18 +3688,23 @@ def convert_code():
             return jsonify({"error": "No AI is currently available/enabled."}), 400
             
         provider_type = active_provider.provider_type if active_provider else 'gemini'
-        api_key = (active_provider.api_key if active_provider and active_provider.api_key else "").strip() or GEMINI_API_KEY
+        raw_api_key = (active_provider.api_key if active_provider and active_provider.api_key else "").strip()
+        api_key = raw_api_key if provider_type in ('ollama', 'vllm') else (raw_api_key or GEMINI_API_KEY)
         org_id = active_provider.org_id if active_provider else ""
         base_url = active_provider.base_url if active_provider else ""
         
-        if provider_type == 'chatgpt':
+        if provider_type in ('chatgpt', 'vllm'):
             import urllib.request
             import json
-            url = base_url or "https://api.openai.com/v1/chat/completions"
+            if provider_type == 'vllm':
+                url = _normalize_local_provider_url('vllm', base_url)
+            else:
+                url = base_url or "https://api.openai.com/v1/chat/completions"
             headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {api_key}"
+                "Content-Type": "application/json"
             }
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
             if org_id:
                 headers["OpenAI-Organization"] = org_id
             
@@ -3680,13 +3723,59 @@ def convert_code():
                 "model": model_choice,
                 "messages": msg_list
             }
-            data_thinking = dict(data, reasoning_effort=thinking_level.lower())
-            result, thinking_applied = post_json_with_thinking_fallback(url, headers, data_thinking, data)
+            if provider_type == 'vllm':
+                req = urllib.request.Request(url, data=json.dumps(data).encode('utf-8'), headers=headers)
+                with urllib.request.urlopen(req) as resp:
+                    result = json.loads(resp.read().decode('utf-8'))
+                thinking_applied = False
+            else:
+                data_thinking = dict(data, reasoning_effort=thinking_level.lower())
+                result, thinking_applied = post_json_with_thinking_fallback(url, headers, data_thinking, data)
             output = result['choices'][0]['message']['content']
             usage = result.get('usage', {})
             input_tokens = usage.get('prompt_tokens', 0)
             output_tokens = usage.get('completion_tokens', 0)  # includes reasoning tokens
             total_tokens = usage.get('total_tokens', input_tokens + output_tokens)
+        elif provider_type == 'ollama':
+            import urllib.request
+            import json
+            url = _normalize_local_provider_url('ollama', base_url)
+            headers = {"Content-Type": "application/json"}
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+            if url.endswith('/v1/chat/completions'):
+                if extracted_images:
+                    user_content = [{"type": "text", "text": prompt}]
+                    for img in extracted_images[:10]:
+                        user_content.append({
+                            "type": "image_url",
+                            "image_url": {"url": f"data:{img['mime_type']};base64,{img['data_b64']}"}
+                        })
+                    msg_list = [{"role": "user", "content": user_content}]
+                else:
+                    msg_list = [{"role": "user", "content": prompt}]
+                payload_data = {"model": model_choice, "messages": msg_list}
+                req = urllib.request.Request(url, data=json.dumps(payload_data).encode('utf-8'), headers=headers)
+                with urllib.request.urlopen(req) as resp:
+                    result = json.loads(resp.read().decode('utf-8'))
+                output = result['choices'][0]['message']['content']
+                usage = result.get('usage', {})
+                input_tokens = usage.get('prompt_tokens', 0)
+                output_tokens = usage.get('completion_tokens', 0)
+                total_tokens = usage.get('total_tokens', input_tokens + output_tokens)
+            else:
+                msg = {"role": "user", "content": prompt}
+                if extracted_images:
+                    msg["images"] = [img['data_b64'] for img in extracted_images[:10]]
+                payload_data = {"model": model_choice, "messages": [msg], "stream": False}
+                req = urllib.request.Request(url, data=json.dumps(payload_data).encode('utf-8'), headers=headers)
+                with urllib.request.urlopen(req) as resp:
+                    result = json.loads(resp.read().decode('utf-8'))
+                output = (result.get('message') or {}).get('content', '')
+                input_tokens = int(result.get('prompt_eval_count') or 0)
+                output_tokens = int(result.get('eval_count') or 0)
+                total_tokens = input_tokens + output_tokens
+            thinking_applied = False
         elif provider_type == 'claude':
             import urllib.request
             import json
@@ -3806,7 +3895,7 @@ def convert_code():
         output_tokens = max(10, len(output) // 4)
     if total_tokens == 0:
         total_tokens = input_tokens + output_tokens
-    cost_usd = calc_cost_usd(model_choice, input_tokens, output_tokens)
+    cost_usd = calc_cost_usd(model_choice, input_tokens, output_tokens, provider_type=provider_type)
 
     # Determine conversion type (document vs code)
     conversion_type = 'document' if is_document_artefact(fmt, action) else 'code'
@@ -4204,6 +4293,8 @@ def get_usage_stats():
             for k, v in CURRENCY_RATES.items()
         ],
         "meter_reset_at": reset_time.strftime('%Y-%m-%d %H:%M:%S') if reset_time else None,
+        "show_dashboard_token_meter": bool(user.show_dashboard_token_meter) if (user.show_dashboard_token_meter is not None) else True,
+        "show_studio_token_meter": bool(user.show_studio_token_meter) if (user.show_studio_token_meter is not None) else True,
         "active_meter": {
             "requests": len(active_records),
             "input_tokens": active_in_tokens,
@@ -4316,6 +4407,33 @@ def set_preferred_currency():
         "symbol": CURRENCY_RATES[currency]["symbol"]
     })
 
+@app.route('/api/usage/meter_settings', methods=['POST'])
+def set_meter_settings():
+    if 'username' not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+    if not has_feature_access('AI Usage & Meter', require_write=True):
+        return jsonify({"error": "Forbidden: Read-only access to AI Usage & Meter"}), 403
+    user = User.query.filter_by(username=session['username']).first()
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+
+    data = request.json or {}
+    if 'show_dashboard_token_meter' in data:
+        user.show_dashboard_token_meter = bool(data['show_dashboard_token_meter'])
+    if 'show_studio_token_meter' in data:
+        user.show_studio_token_meter = bool(data['show_studio_token_meter'])
+    db.session.commit()
+    log_audit(
+        user.username,
+        "Update Token Meter Settings",
+        f"Dashboard: {user.show_dashboard_token_meter}, Nexus Studio: {user.show_studio_token_meter}"
+    )
+    return jsonify({
+        "status": "success",
+        "show_dashboard_token_meter": bool(user.show_dashboard_token_meter),
+        "show_studio_token_meter": bool(user.show_studio_token_meter)
+    })
+
 
 
 @app.route('/api/analyze_instructions', methods=['POST'])
@@ -4372,12 +4490,11 @@ def analyze_instructions():
             with urllib.request.urlopen(req) as response:
                 result = json.loads(response.read().decode('utf-8'))
                 output = result['candidates'][0]['content']['parts'][0]['text']
-        elif provider_type == 'chatgpt':
-            url = base_url or "https://api.openai.com/v1/chat/completions"
-            headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {api_key}"
-            }
+        elif provider_type in ('chatgpt', 'vllm'):
+            url = _normalize_local_provider_url('vllm', base_url) if provider_type == 'vllm' else (base_url or "https://api.openai.com/v1/chat/completions")
+            headers = {"Content-Type": "application/json"}
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
             payload_data = {
                 "model": model_choice,
                 "messages": [{"role": "user", "content": prompt}]
@@ -4386,6 +4503,23 @@ def analyze_instructions():
             with urllib.request.urlopen(req) as response:
                 result = json.loads(response.read().decode('utf-8'))
                 output = result['choices'][0]['message']['content']
+        elif provider_type == 'ollama':
+            url = _normalize_local_provider_url('ollama', base_url)
+            headers = {"Content-Type": "application/json"}
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+            if url.endswith('/v1/chat/completions'):
+                payload_data = {"model": model_choice, "messages": [{"role": "user", "content": prompt}]}
+                req = urllib.request.Request(url, data=json.dumps(payload_data).encode('utf-8'), headers=headers)
+                with urllib.request.urlopen(req) as response:
+                    result = json.loads(response.read().decode('utf-8'))
+                    output = result['choices'][0]['message']['content']
+            else:
+                payload_data = {"model": model_choice, "messages": [{"role": "user", "content": prompt}], "stream": False}
+                req = urllib.request.Request(url, data=json.dumps(payload_data).encode('utf-8'), headers=headers)
+                with urllib.request.urlopen(req) as response:
+                    result = json.loads(response.read().decode('utf-8'))
+                    output = (result.get('message') or {}).get('content', '')
         elif provider_type == 'claude':
             url = base_url or "https://api.anthropic.com/v1/messages"
             headers = {
@@ -4428,7 +4562,7 @@ def manage_saved_chats():
     
     if request.method == 'GET':
         module = request.args.get('module')
-        query = SavedChat.query
+        query = SavedChat.query.filter_by(username=username)
         if module:
             query = query.filter_by(module=module)
         chats = query.order_by(SavedChat.created_at.desc()).all()
@@ -4461,7 +4595,10 @@ def manage_saved_chats():
         
         chat = None
         if chat_id:
-            chat = SavedChat.query.filter_by(chat_id=chat_id).first()
+            existing_any = SavedChat.query.filter_by(chat_id=chat_id).first()
+            if existing_any and existing_any.username and existing_any.username != username:
+                return jsonify({"error": "Access denied: Cannot modify another user's saved chat"}), 403
+            chat = existing_any
             
         if chat:
             chat.description = description
@@ -4494,18 +4631,18 @@ def manage_saved_chats():
         module = request.args.get('module')
         
         if chat_id:
-            chat = SavedChat.query.filter_by(chat_id=chat_id).first()
+            chat = SavedChat.query.filter_by(chat_id=chat_id, username=username).first()
             if not chat:
                 return jsonify({"error": "Chat not found"}), 404
             db.session.delete(chat)
             db.session.commit()
             return jsonify({"success": True})
         elif module:
-            SavedChat.query.filter_by(module=module).delete()
+            SavedChat.query.filter_by(module=module, username=username).delete()
             db.session.commit()
             return jsonify({"success": True})
         else:
-            SavedChat.query.delete()
+            SavedChat.query.filter_by(username=username).delete()
             db.session.commit()
             return jsonify({"success": True})
 
@@ -4677,7 +4814,7 @@ def _run_bulk_worker(username):
 
                     chat_hist_id = target_task.get('chatHistory')
                     if chat_hist_id:
-                        sc = SavedChat.query.filter_by(chat_id=str(chat_hist_id)).first()
+                        sc = SavedChat.query.filter_by(chat_id=str(chat_hist_id), username=username).first()
                         if sc and sc.messages:
                             try:
                                 profile_chat_messages = json.loads(sc.messages)

@@ -80,9 +80,13 @@
                         <li><a href="#my-preferences">My Preferences</a></li>
                         <li><a href="#ai-usage-meter">AI Usage &amp; Meter</a></li>
                         <li><a href="#admin-management">Administrative Management Tabs</a></li>
+                        <li><a href="#ai-providers-setup">Setting Up AI Providers (Ollama, vLLM, Gemini, Claude, ChatGPT)</a></li>
+                        <li><a href="#artefact-types-setup">Configuring Artefact Types (Templates, References &amp; Guardrails)</a></li>
+                        <li><a href="#dlp-patterns-guide">DLP Patterns &amp; When Sanitization Is Applied</a></li>
                         <li><a href="#settings">Languages &amp; Policies &amp; Quotas</a></li>
                     </ul>
                 </li>
+                <li><a href="#cli-execution">Command-Line Execution (CLI &amp; Workflow Automation)</a></li>
             </ul>
         </div>
 
@@ -120,7 +124,7 @@
                 <li><strong>User Guide:</strong> Opens this reference guide in a new browser tab.</li>
             </ul>
             <h3>AI Token &amp; Cost Meter Card</h3>
-            <p>Displayed directly on the Dashboard, the <strong>AI Token &amp; Cost Meter</strong> provides an at-a-glance summary of your usage:</p>
+            <p>Displayed directly on the Dashboard (can be toggled on or off per user in <strong>AI Usage &amp; Meter</strong>), the <strong>AI Token &amp; Cost Meter</strong> provides an at-a-glance summary of your usage:</p>
             <ul>
                 <li><strong>Active Meter (Since Reset):</strong> Shows your cumulative tokens, total cost in your preferred currency (e.g., USD, EUR, GBP, SGD, PHP, JPY), total conversions, and the date/time since your meter was last reset.</li>
                 <li><strong>AI Usage Limits:</strong> Displays rolling <strong>Hourly (60 min)</strong> and <strong>Weekly (7 days)</strong> token consumption progress bars against the active AI provider's or administrator-configured limits.</li>
@@ -159,12 +163,13 @@
                     <ul>
                         <li>Displays a live pre-run estimate of <strong>Projected Tokens</strong> and <strong>Estimated Cost</strong> in your preferred currency—factoring in source size, template tokens, output language, model pricing, and thinking level—along with a likely low/high range.</li>
                         <li>Immediately after generation or chat refinement, an <strong>Actual (last run)</strong> row appears showing exact input/output tokens, billed cost, and percentage variance against the projection.</li>
+                        <li>You can show or hide this token meter in Nexus Studio from the <strong>AI Usage &amp; Meter</strong> settings.</li>
                     </ul>
                 </li>
                 <li><strong>Generate / Convert:</strong> Runs the AI transformation (if <strong>Advisor Mode</strong> is enabled in <em>My Preferences</em>, the AI produces a structured <strong>Proposed Plan &amp; Clarifications Needed</strong> in the <strong>Advisor Plan Review</strong> modal first for your review and approval). Authorship metadata (your logged-in Full Name and current system date/time) is automatically supplied to the model, and each execution is recorded in both the <strong>AI Usage &amp; Meter</strong> log and the system <strong>Audit Logs</strong>.</li>
-                <li><strong>Saved Chats:</strong>
+                <li><strong>Saved Chats (Per User):</strong>
                     <ul>
-                        <li>Click <strong>Save Current</strong> to store the refinement instructions from your current chat session for future reuse.</li>
+                        <li>Click <strong>Save Current</strong> to store the refinement instructions from your current chat session for future reuse. Saved chats are private to your user account.</li>
                         <li>Search saved chats, click <strong>Load</strong> to activate a saved chat (which displays the <strong>Active Chat</strong> banner and automatically replays its refinement steps against your current sources), or delete/clear saved chats.</li>
                     </ul>
                 </li>
@@ -177,11 +182,11 @@
                 <li><strong>Download Output:</strong> Click the download icon to export your output in:
                     <ul>
                         <li><strong>Word (<code>.docx</code>):</strong> Built server-side directly on the Artefact Type's <code>.docx</code> Output Template, preserving its cover page, styles, section numbering, headers/footers, table formatting, and Table of Contents.</li>
-                        <li><strong>PDF (<code>.pdf</code>)</strong>, <strong>Markdown (<code>.md</code>)</strong>, <strong>Plain Text (<code>.txt</code>)</strong>, or <strong>HTML (<code>.html</code>)</strong>.</li>
+                        <li><strong>Excel (<code>.xlsx</code>)</strong>, <strong>PDF (<code>.pdf</code>)</strong>, <strong>Markdown (<code>.md</code>)</strong>, <strong>Plain Text (<code>.txt</code>)</strong>, or <strong>HTML (<code>.html</code>)</strong>.</li>
                     </ul>
                     All downloaded files automatically follow the Artefact Type's <strong>Default Output Filename</strong> naming pattern.
                 </li>
-                <li><strong>Save Output to Server:</strong> Click the save icon to write the output directly to your server workspace in <strong>PDF (<code>.pdf</code>)</strong>, <strong>Word (<code>.docx</code>)</strong>, <strong>Markdown (<code>.md</code>)</strong>, <strong>HTML (<code>.html</code>)</strong>, <strong>CSV (<code>.csv</code>)</strong>, or <strong>Plain Text (<code>.txt</code>)</strong> formats. The target filename is pre-filled using the Artefact Type's naming pattern, and you can click <strong>Browse Folder</strong> to pick the destination folder.</li>
+                <li><strong>Save Output to Server:</strong> Click the save icon to write the output directly to your server workspace in <strong>PDF (<code>.pdf</code>)</strong>, <strong>Word (<code>.docx</code>)</strong>, <strong>Excel (<code>.xlsx</code>)</strong>, <strong>Markdown (<code>.md</code>)</strong>, <strong>HTML (<code>.html</code>)</strong>, <strong>CSV (<code>.csv</code>)</strong>, or <strong>Plain Text (<code>.txt</code>)</strong> formats. The target filename is pre-filled using the Artefact Type's naming pattern, and you can click <strong>Browse Folder</strong> to pick the destination folder.</li>
             </ul>
 
             <h3>Refine with AI (Bottom Right Pane)</h3>
@@ -193,7 +198,7 @@
 
         <section id="bulk-processor">
             <h2>Using the Bulk Processor</h2>
-            <p>The <strong>Bulk Processor</strong> enables you to queue and execute conversions or document analyses across multiple files and server folders in a batch.</p>
+            <p>The <strong>Bulk Processor</strong> enables you to queue and execute conversions or document analyses across multiple files and server folders in a batch. Each user has an isolated background job queue and staging state.</p>
             <ul>
                 <li><strong>Batch Configuration (Step 1):</strong>
                     <ul>
@@ -214,7 +219,7 @@
                     <ul>
                         <li>Search queued jobs by filename or Reference ID, and click any column header (<strong>Ref ID</strong>, <strong>Filename</strong>, <strong>Target Format</strong>, <strong>Queued</strong>, <strong>Status</strong>, <strong>Projected Tokens / Cost</strong>, <strong>Actual Tokens / Cost</strong>) to sort the queue.</li>
                         <li>Compare <strong>Projected Tokens / Cost</strong> against real-time <strong>Actual Tokens / Cost</strong> (including percentage variance and cumulative totals across all queued jobs in the table footer).</li>
-                        <li><strong>Per-Job Configuration &amp; Actions:</strong> Click the <strong>Info (<code>i</code>)</strong> icon on any job row to inspect timestamps/metadata or override that individual job's <strong>AI Model</strong>, <strong>Target Output Format</strong>, <strong>Output Type</strong> (<code>.html</code>, <code>.md</code>, <code>.csv</code>, <code>.pdf</code>, <code>.txt</code>), <strong>Delivery</strong>, <strong>Chat History</strong>, or <strong>Remarks</strong>. You can also pause, resume, or delete individual jobs, or view and copy detailed error messages if a job fails.</li>
+                        <li><strong>Per-Job Configuration &amp; Actions:</strong> Click the <strong>Info (<code>i</code>)</strong> icon on any job row to inspect timestamps/metadata or override that individual job's <strong>AI Model</strong>, <strong>Target Output Format</strong>, <strong>Output Type</strong> (<code>.html</code>, <code>.docx</code>, <code>.xlsx</code>, <code>.md</code>, <code>.csv</code>, <code>.pdf</code>, <code>.txt</code>), <strong>Delivery</strong>, <strong>Chat History</strong>, or <strong>Remarks</strong>. You can also pause, resume, or delete individual jobs, or view and copy detailed error messages if a job fails.</li>
                         <li><strong>Batch Controls:</strong> Click <strong>Start Batch Job</strong> to begin processing, <strong>Pause / Resume</strong> or <strong>Stop</strong> during execution, and <strong>Clear all done jobs</strong> to clean up completed entries.</li>
                     </ul>
                 </li>
@@ -261,12 +266,24 @@
 
             <h3 id="ai-usage-meter">AI Usage &amp; Meter (All Users &amp; Admins)</h3>
             <ul>
+                <li><strong>Token Meter Visibility Settings:</strong> Use the <strong>Show Token Meter in Dashboard</strong> and <strong>Show Token Meter in Nexus Studio</strong> toggles to control whether your personal Dashboard meter card and Nexus Studio projected/actual token indicators are displayed. These settings are saved per user.</li>
                 <li><strong>Active Meter &amp; Current Usage vs. Limits:</strong> Track your active token count, input/output token split, total cost in your preferred currency, and rolling <strong>Hourly (60 min)</strong> and <strong>Weekly (7 days)</strong> provider limit progress bars (including your personal share of shared provider limits).</li>
                 <li><strong>Reset Active Meter:</strong> Click <strong>Reset Active Meter</strong> to zero out your active personal tally from that moment forward. Historical records are never deleted from the database and remain visible (greyed out) in the transaction log for auditing.</li>
                 <li><strong>Usage Breakdowns:</strong> View aggregated tables for <strong>Usage Breakdown by Conversion Type (Document vs. Code)</strong> and <strong>Usage Breakdown by AI Model</strong> (including Thinking Level).</li>
                 <li><strong>Transaction History &amp; Activity Log:</strong> Search and inspect every AI invocation, comparing <strong>Actual Tokens &amp; Cost</strong> against <strong>Projected Tokens &amp; Cost</strong>.</li>
                 <li><strong>Administrator System-Wide Overview (Admins Only):</strong> Administrators see an additional <strong>All-Time Usage (Database Preserved)</strong> card and a system-wide overview showing <strong>Total System Tokens</strong>, <strong>Total System Cost</strong>, <strong>Total Conversions</strong>, and a per-user usage breakdown across all accounts.</li>
             </ul>
+            <div class="callout">
+                <strong>Tips to Reduce Token Consumption &amp; Cost (Without Compromising Output Quality):</strong>
+                <ul style="margin-top: 6px; margin-bottom: 0;">
+                    <li><strong>Match Thinking Level to Task Complexity:</strong> Use <code>Low</code> thinking for straightforward code formatting, translations, or summaries; reserve <code>Medium</code> for standard conversions and <code>High</code> only for complex multi-file architecture or deep analysis. Higher thinking levels generate additional internal reasoning tokens billed as output tokens.</li>
+                    <li><strong>Choose Cost-Effective or Local Models:</strong> Assign lighter models (e.g., Flash, Mini, or Haiku tiers) as the <strong>Default AI Model</strong> on routine Artefact Types, or route workloads to local models via <strong>Ollama</strong> or <strong>vLLM</strong> (<code>$0.00</code> API cost).</li>
+                    <li><strong>Keep References &amp; Templates Focused:</strong> Every attached reference file, folder, and template is included in the input prompt. Remove unrelated appendices, duplicate files, or unused boilerplate from Default References and Nexus Studio uploads.</li>
+                    <li><strong>Validate First with Advisor Mode:</strong> Enable <strong>Advisor Mode</strong> in <em>My Preferences</em> for large or ambiguous tasks so you can review and refine the proposed plan before spending tokens on a full document generation.</li>
+                    <li><strong>Iterate with "Refine with AI" Instead of Regenerating:</strong> When only specific sections need changes, use the <strong>Refine with AI</strong> chat bar (or a targeted <strong>Saved Chat</strong>) rather than re-running the entire source payload from scratch.</li>
+                    <li><strong>Check Projections Before Bulk Runs:</strong> Review the per-file and batch total <strong>Projected Tokens &amp; Cost</strong> in the Bulk Processor staging table before starting large batches.</li>
+                </ul>
+            </div>
 
             <h3 id="admin-management">Administrative Management Tabs (Authorized Roles)</h3>
             <ul>
@@ -285,9 +302,77 @@
                     </ul>
                 </li>
                 <li><strong>AI Models:</strong> Add and manage AI models associated with an AI Provider. Configure each model's <strong>Name</strong>, <strong>Description</strong>, <strong>Thinking Level</strong> (<code>Low</code>, <code>Medium</code>, or <code>High</code>—controlling how much reasoning budget the model uses before answering), and <strong>Enabled</strong> status. You can register the same model name multiple times with different Thinking Levels so users and Artefact Types can choose the appropriate reasoning depth.</li>
-                <li><strong>AI Providers:</strong> Configure AI provider connections (<strong>Gemini</strong>, <strong>ChatGPT</strong>, <strong>Claude</strong>, or <strong>Copilot</strong>), including API Key, Organization ID, and custom Base URL, and designate the <strong>Active Provider</strong> used by the system.</li>
-                <li><strong>DLP Patterns:</strong> Define custom regular expression patterns and custom <strong>Replacement Text</strong> (e.g., <code>[REDACTED]</code> or <code>***</code>) to scrub organization-specific sensitive identifiers when DLP is enabled on an Artefact Type.</li>
-                <li><strong>Audit Logs:</strong> Search and sort system-wide activity logs—including logins, Nexus Studio and Bulk Processor runs, DOCX exports, and administrative changes. Administrators can export the logs to CSV (<strong>Export CSV</strong>) or clear the log history.</li>
+                <li><strong>AI Providers:</strong> Configure AI provider connections (<strong>Gemini</strong>, <strong>ChatGPT</strong>, <strong>Claude</strong>, <strong>Copilot</strong>, <strong>Ollama (Local)</strong>, or <strong>vLLM (Local)</strong>), including API Key, Organization ID, and custom Base URL, and designate the <strong>Active Provider</strong> used by the system. (See the detailed setup guide below.)</li>
+                <li><strong>DLP Patterns:</strong> Define custom regular expression patterns and custom <strong>Replacement Text</strong> (e.g., <code>[REDACTED]</code> or <code>***</code>) to scrub organization-specific sensitive identifiers when DLP is enabled on an Artefact Type. (See the detailed DLP guide below.)</li>
+                <li><strong>Audit Logs:</strong> Search and sort system-wide activity logs—including logins, Nexus Studio, Bulk Processor, and CLI runs, DOCX exports, and administrative changes. Administrators can export the logs to CSV (<strong>Export CSV</strong>) or clear the log history.</li>
+            </ul>
+            <p><em>Note:</em> Configuration records for <strong>Artefact Types</strong>, <strong>AI Models</strong>, <strong>AI Providers</strong>, <strong>DLP Patterns</strong>, and <strong>Languages</strong> are shared system-wide across all users, while user workspaces, saved chats, bulk queues, and usage meters are isolated per user.</p>
+
+            <h3 id="ai-providers-setup">Setting Up AI Providers (Ollama, vLLM, Gemini, Claude, ChatGPT)</h3>
+            <p>Under <strong>System Administration → AI Providers</strong>, administrators manage connections to cloud and local AI backends. Only one provider is marked <strong>Active</strong> at a time, and the <strong>AI Models</strong> list is filtered to models belonging to the active provider.</p>
+            <ul>
+                <li><strong>Ollama (Local):</strong>
+                    <ul>
+                        <li>Set <strong>Provider Type</strong> to <code>Ollama (Local)</code>.</li>
+                        <li>Set <strong>Base URL</strong> to your Ollama server address, e.g., <code>http://localhost:11434</code> (or <code>http://host.docker.internal:11434</code> if OpusNexus AI runs inside Docker and Ollama runs on the host machine). You may also use Ollama's OpenAI-compatible path (e.g., <code>http://localhost:11434/v1</code>).</li>
+                        <li><strong>API Key:</strong> Optional (leave blank for standard local Ollama).</li>
+                        <li>Add your pulled Ollama model names (such as <code>llama3.1</code>, <code>qwen2.5-coder</code>, or <code>mistral</code>) under <strong>AI Models</strong> and link them to this provider. Local runs are tracked in AI Usage &amp; Meter at <code>$0.00</code> API cost.</li>
+                    </ul>
+                </li>
+                <li><strong>vLLM (Local):</strong>
+                    <ul>
+                        <li>Set <strong>Provider Type</strong> to <code>vLLM (Local)</code>.</li>
+                        <li>Set <strong>Base URL</strong> to your vLLM OpenAI-compatible server, e.g., <code>http://localhost:8000/v1</code> (or <code>http://host.docker.internal:8000/v1</code> from Docker). OpusNexus AI automatically appends <code>/chat/completions</code> if omitted.</li>
+                        <li><strong>API Key:</strong> Optional (provide only if your vLLM server was started with <code>--api-key</code>).</li>
+                        <li>Add the exact served model identifier (e.g., <code>Qwen/Qwen2.5-7B-Instruct</code>) under <strong>AI Models</strong> linked to this provider. Local runs are tracked at <code>$0.00</code> API cost.</li>
+                    </ul>
+                </li>
+                <li><strong>Cloud Providers (Gemini, Claude, ChatGPT, Copilot):</strong>
+                    <ul>
+                        <li>Select <code>Gemini</code>, <code>Claude</code>, <code>ChatGPT</code>, or <code>Copilot</code> as the <strong>Provider Type</strong>.</li>
+                        <li>Enter your provider <strong>API Key</strong> (for ChatGPT, optionally enter your <strong>Organization ID</strong>; if using an enterprise proxy or gateway, enter a custom <strong>Base URL</strong>).</li>
+                        <li>Check <strong>Make Active Provider</strong>, save, and verify that enabled <strong>AI Models</strong> are linked to that provider.</li>
+                    </ul>
+                </li>
+            </ul>
+
+            <h3 id="artefact-types-setup">Configuring Artefact Types (Templates, References &amp; Guardrails)</h3>
+            <p>To consistently produce complete, well-structured outputs that adhere to your organization's standards, configure these three pillars together on each <strong>Artefact Type</strong>:</p>
+            <ol>
+                <li><strong>Output Template:</strong> Link an official <code>.docx</code>, <code>.html</code>, or <code>.txt</code> file from <code>static/templates/</code>.
+                    <ul>
+                        <li>For Word (<code>.docx</code>) templates, OpusNexus AI extracts the full section hierarchy, heading styles, margins, headers/footers, and table column schemas and injects them into the AI prompt as a mandatory structure.</li>
+                        <li>Both the live preview in Nexus Studio and exported <code>.docx</code> files follow this template layout.</li>
+                    </ul>
+                </li>
+                <li><strong>References (Artefact Type + Nexus Studio + Bulk Processor):</strong>
+                    <ul>
+                        <li><strong>Artefact Type Default References:</strong> Attach baseline reference files or server folders (e.g., architecture standards, data dictionaries, API specs) directly on the Artefact Type. These are automatically included on every generation in Nexus Studio, Bulk Processor, and the CLI.</li>
+                        <li><strong>Nexus Studio References:</strong> Upload task-specific local files or attach server files/folders via <strong>From Server</strong>.</li>
+                        <li><strong>Bulk Processor References:</strong> Stage local files or entire server folders in the batch queue.</li>
+                        <li><strong>Ensuring Complete Details in Output:</strong> Use clear, descriptive filenames for your references and keep only relevant documents attached. When source documents are <code>.docx</code>, embedded files, comments, and images are also extracted automatically (while strikethrough text is excluded).</li>
+                    </ul>
+                </li>
+                <li><strong>Guardrails (Default Instructions):</strong>
+                    <ul>
+                        <li>Guardrails are injected as a high-priority <em>Mandatory Artefact Type Guardrails</em> section that <strong>overrides</strong> any conflicting user instructions, chat refinements, or Advisor Mode plan.</li>
+                        <li>Use Guardrails to instruct the AI on <em>how</em> to populate the Output Template from the References—for example: <em>"Populate every section of the template. Extract all field mappings, validation rules, error codes, and sequence flows from the attached references; do not omit or summarize tables; write 'N/A' only if truly absent from all sources."</em></li>
+                    </ul>
+                </li>
+            </ol>
+
+            <h3 id="dlp-patterns-guide">DLP Patterns &amp; When Sanitization Is Applied</h3>
+            <p>Data Loss Prevention (DLP) protects sensitive data from leaving your environment when sending prompts to an AI provider:</p>
+            <ul>
+                <li><strong>Enabling DLP:</strong> DLP is controlled per <strong>Artefact Type</strong> via the <strong>Enable DLP</strong> checkbox.</li>
+                <li><strong>When DLP Is Applied:</strong> Sanitization runs <strong>before</strong> the input content is sent to the AI model (pre-AI scrubbing). Because sensitive values are masked in the input prior to AI processing, the AI model never sees the raw sensitive strings—and therefore the generated <strong>output</strong> will contain the redacted placeholders (such as <code>[REDACTED_PII]</code> or your custom Replacement Text) rather than the original sensitive data.</li>
+                <li><strong>How Custom DLP Patterns &amp; Replacement Text Work:</strong>
+                    <ul>
+                        <li>In <strong>System Administration → DLP Patterns</strong>, each pattern has a <strong>Regex Pattern</strong> and an optional <strong>Replacement Text</strong> (e.g., <code>[REDACTED_ACCOUNT]</code>).</li>
+                        <li>Patterns with a <strong>Replacement Text</strong> are applied first via regular-expression substitution across the input text, and each match count is recorded in the conversion's audit trail.</li>
+                        <li>Built-in PII types (<code>PERSON_NAME</code>, <code>EMAIL_ADDRESS</code>, <code>PHONE_NUMBER</code>) and any remaining custom patterns without Replacement Text are inspected by Google Cloud DLP (when GCP DLP credentials are configured) and replaced with <code>[REDACTED_PII]</code>.</li>
+                    </ul>
+                </li>
             </ul>
         </section>
 
@@ -300,6 +385,33 @@
                     <ul>
                         <li><strong>File System &amp; Quotas:</strong> Configure the per-user <strong>User Disk Storage Limit (GB)</strong> and <strong>Bulk Processor - Parallel Threads</strong>.</li>
                         <li><strong>Security Policies:</strong> Configure <strong>Password Expiration (Months)</strong> and <strong>Max Failed Login Attempts</strong> before an account is locked.</li>
+                    </ul>
+                </li>
+            </ul>
+        </section>
+
+        <section id="cli-execution">
+            <h2>Command-Line Execution (CLI &amp; Workflow Automation)</h2>
+            <p>OpusNexus AI includes a command-line interface (<code>cli.py</code>) so workflow orchestration software (such as Jenkins, GitHub Actions, Apache Airflow, cron jobs, or shell scripts) can trigger conversions directly from a terminal while automatically using the <strong>Artefact Type</strong> settings configured in System Administration (guardrails, output template, DLP, default AI model, target language, default output type, output filename pattern, and default references).</p>
+            <ul>
+                <li><strong>List Available Artefacts &amp; Models:</strong>
+                    <pre style="background:#f4f6f9; padding:10px; border-radius:6px; overflow-x:auto; font-size:12px;">./venv/bin/python cli.py --list-artefacts --json
+./venv/bin/python cli.py --list-models --json</pre>
+                </li>
+                <li><strong>Trigger a Conversion from a File or Standard Input:</strong>
+                    <pre style="background:#f4f6f9; padding:10px; border-radius:6px; overflow-x:auto; font-size:12px;">./venv/bin/python cli.py --artefact "L3 Java" --input src/PROGRAM.b --output out/Program.java
+./venv/bin/python cli.py --artefact "FSD" --input spec.docx --output out/FSD.docx -r standards.md
+./venv/bin/python cli.py --artefact "InfoBasic" --code "DISPLAY 'HELLO'" --stdout --json</pre>
+                </li>
+                <li><strong>Key Options:</strong>
+                    <ul>
+                        <li><code>-f / --artefact</code>: Name of the configured Artefact Type (mandatory for conversions).</li>
+                        <li><code>-i / --input</code> (or <code>--code</code>): Input file path (use <code>-</code> for stdin) or inline text.</li>
+                        <li><code>-o / --output</code> (or <code>--stdout</code>): Destination file path (supports <code>.docx</code>, <code>.xlsx</code>, <code>.md</code>, <code>.html</code>, <code>.txt</code>, etc.). If omitted, a filename is generated from the Artefact Type's <strong>Default Output Filename</strong> pattern.</li>
+                        <li><code>-r / --reference</code>: Attach one or more additional reference files (repeatable), combined with the Artefact Type's Default References.</li>
+                        <li><code>-m / --model</code>, <code>--thinking-level</code>, <code>--language</code>, <code>--output-type</code>, <code>--instructions</code>: Optional overrides for the Artefact Type's defaults.</li>
+                        <li><code>-u / --user</code>: Username recorded in <strong>Audit Logs</strong> and <strong>AI Usage &amp; Meter</strong> (defaults to <code>cli</code>).</li>
+                        <li><code>--json</code>: Outputs machine-readable JSON (including token/cost usage) and exits with code <code>0</code> on success or non-zero on error.</li>
                     </ul>
                 </li>
             </ul>
