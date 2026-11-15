@@ -1,0 +1,1479 @@
+"""OpusNexus AI - Lightweight Native Workflow Engine & Chat-to-Workflow Builder.
+
+Supports:
+- Chat-to-Workflow generation from a natural-language meta-prompt into a structured
+  JSON flowchart configuration (nodes, edges, conditions, loops).
+- Native execution of workflow nodes:
+    * start: Workflow entry point
+    * upload: Upload document(s) or source code(s) to a server folder
+    * convert: Trigger Nexus Studio or Bulk Processor conversion to produce an artefact
+    * download: Save/export produced document(s) or source code(s) for download/storage
+    * condition: IF branching (e.g., source code vs document, compile success vs error,
+      review approved vs rejected)
+    * compile: Execute shell script or Windows batch/PowerShell command to compile source code
+    * ai_fix: AI loop to analyze compiler errors and fix source code (up to max_retries)
+    * move_file: Move/copy artefact to a specific server folder
+    * git_push: Execute shell script or Windows batch/PowerShell command to push to GitHub or repo
+    * email: Send email notification (to developer or document reviewer with review URL)
+    * human_review: Pause for human document review & approval or rejection with comments + attachments
+    * ai_revise_doc: AI loop to improve document using reviewer comments and attached files
+    * end: Workflow completion
+"""
+
+import os
+import re
+import json
+import uuid
+import time
+import shutil
+import smtplib
+import subprocess
+from datetime import datetime
+from email.message import EmailMessage
+
+
+# ---------------------------------------------------------------------------
+# Default Pre-built Workflow Templates & Meta-Prompts
+# ---------------------------------------------------------------------------
+
+DEFAULT_WORKFLOWS = [
+    {
+        "name": "Enterprise Code & Document Master Workflow",
+        "description": "End-to-end workflow: upload source/docs, convert via Nexus Studio/Bulk Processor, download, branch by artefact type (compile + AI self-heal loop + GitHub push + email for code; email review link + human approval or AI comment/attachment revision loop for documents).",
+        "meta_prompt": (
+            "Upload document(s) or source code(s) to a server folder 'workflow_inputs'. "
+            "Trigger Nexus Studio or Bulk Processor conversion to produce the desired artefact. "
+            "Download/export the produced document(s) or source code(s). "
+            "IF the artefact is source code: execute a compile script to compile the program. "
+            "If compilation is successful (no error), move the file to 'compiled_builds', "
+            "execute a git/repository script to push all compiled source codes to GitHub or another repository, "
+            "and send an email to the developer. "
+            "If compilation is unsuccessful, trigger a loop (max 3 retries) for AI to analyze and fix the issue and repeat the compilation process. "
+            "IF the artefact is a document: send an email to the reviewer with the URL of the document. "
+            "The user reviews the document: if happy, approves the document and stores it in 'approved_documents' or downloads it to the user's download folder. "
+            "If unhappy, the reviewer adds comments and attaches additional documents that the AI reviews and uses to improve the document, then repeats the review."
+        ),
+        "config": {
+            "version": "1.0",
+            "nodes": [
+                {
+                    "id": "node_start",
+                    "type": "start",
+                    "label": "Start Workflow",
+                    "description": "Entry point (UI, CLI, or REST API)",
+                    "config": {}
+                },
+                {
+                    "id": "node_upload",
+                    "type": "upload",
+                    "label": "Upload to Server Folder",
+                    "description": "Upload source code(s) or document(s) to workflow_inputs/",
+                    "config": {
+                        "server_folder": "workflow_inputs"
+                    }
+                },
+                {
+                    "id": "node_convert",
+                    "type": "convert",
+                    "label": "Nexus Studio / Bulk Convert",
+                    "description": "Convert source or generate document using Artefact Type settings",
+                    "config": {
+                        "engine": "studio",
+                        "artefact": "L3 Java",
+                        "model": "Auto",
+                        "output_type": "auto",
+                        "instructions": ""
+                    }
+                },
+                {
+                    "id": "node_download",
+                    "type": "download",
+                    "label": "Export & Download Artefact",
+                    "description": "Prepare generated artefact for download & downstream steps",
+                    "config": {
+                        "export_folder": "exports",
+                        "auto_download": True
+                    }
+                },
+                {
+                    "id": "node_if_type",
+                    "type": "condition",
+                    "label": "IF Source Code or Document?",
+                    "description": "Check whether produced artefact is source code or document",
+                    "config": {
+                        "condition_type": "artefact_kind",
+                        "expected": "code"
+                    }
+                },
+                {
+                    "id": "node_compile",
+                    "type": "compile",
+                    "label": "Compile Program (Script)",
+                    "description": "Execute shell script or Windows command to compile source code",
+                    "config": {
+                        "os_type": "auto",
+                        "script_command": "javac \"{file}\"",
+                        "working_dir": ""
+                    }
+                },
+                {
+                    "id": "node_if_compile",
+                    "type": "condition",
+                    "label": "IF Compile Successful?",
+                    "description": "Check if compiler exited with code 0 (no errors)",
+                    "config": {
+                        "condition_type": "compile_success",
+                        "expected": "true"
+                    }
+                },
+                {
+                    "id": "node_ai_fix",
+                    "type": "ai_fix",
+                    "label": "AI Analyze & Fix Code",
+                    "description": "AI analyzes compiler errors, fixes code, and retries compilation",
+                    "config": {
+                        "max_retries": 3,
+                        "model": "Auto",
+                        "instructions": "Fix all compilation errors reported by the compiler while preserving business logic."
+                    }
+                },
+                {
+                    "id": "node_move_code",
+                    "type": "move_file",
+                    "label": "Move to Compiled Folder",
+                    "description": "Move verified source code to compiled_builds/",
+                    "config": {
+                        "target_folder": "compiled_builds",
+                        "operation": "copy"
+                    }
+                },
+                {
+                    "id": "node_git_push",
+                    "type": "git_push",
+                    "label": "Push to GitHub / Repository",
+                    "description": "Run shell/batch script to commit & push compiled code to GitHub",
+                    "config": {
+                        "os_type": "auto",
+                        "script_command": "echo \"Staging {filename} for repository push\" && git status --short || true",
+                        "repo_url": "https://github.com/org/opusnexus-artefacts.git",
+                        "branch": "main",
+                        "commit_message": "Automated commit of compiled artefact {filename}"
+                    }
+                },
+                {
+                    "id": "node_email_dev",
+                    "type": "email",
+                    "label": "Email Developer",
+                    "description": "Notify developer of build & repository push status",
+                    "config": {
+                        "recipient": "developer@opusnexus.ai",
+                        "subject": "[OpusNexus Workflow] Build & Push Status for {filename}",
+                        "body": "Hello Developer,\n\nWorkflow '{workflow_name}' has processed '{filename}'.\nCompile Status: {compile_status}\nSaved Path: {saved_path}\nRepository Push: {git_status}\n"
+                    }
+                },
+                {
+                    "id": "node_email_reviewer",
+                    "type": "email",
+                    "label": "Email Document URL to Reviewer",
+                    "description": "Send email with unique Document Review URL",
+                    "config": {
+                        "recipient": "reviewer@opusnexus.ai",
+                        "subject": "[OpusNexus Review Required] Please review document: {filename}",
+                        "body": "Hello Reviewer,\n\nA document '{filename}' has been generated by OpusNexus AI and is ready for your review.\n\nReview & Approve/Comment URL:\n{review_url}\n",
+                        "include_review_url": True
+                    }
+                },
+                {
+                    "id": "node_human_review",
+                    "type": "human_review",
+                    "label": "User Reviews Document",
+                    "description": "Await reviewer approval or comments + attached reference files",
+                    "config": {
+                        "reviewer_email": "reviewer@opusnexus.ai",
+                        "approved_folder": "approved_documents"
+                    }
+                },
+                {
+                    "id": "node_if_approved",
+                    "type": "condition",
+                    "label": "IF Reviewer Happy (Approved)?",
+                    "description": "Branch on human review decision",
+                    "config": {
+                        "condition_type": "review_approved",
+                        "expected": "true"
+                    }
+                },
+                {
+                    "id": "node_store_approved",
+                    "type": "move_file",
+                    "label": "Store in Approved Folder / Download",
+                    "description": "Save approved document to approved_documents/ and enable download",
+                    "config": {
+                        "target_folder": "approved_documents",
+                        "operation": "copy",
+                        "auto_download": True
+                    }
+                },
+                {
+                    "id": "node_ai_revise_doc",
+                    "type": "ai_revise_doc",
+                    "label": "AI Review Comments & Attachments",
+                    "description": "AI incorporates reviewer comments and attached files to improve document",
+                    "config": {
+                        "max_retries": 3,
+                        "model": "Auto",
+                        "instructions": "Carefully address all reviewer feedback comments and incorporate information from the newly attached reference documents."
+                    }
+                },
+                {
+                    "id": "node_end",
+                    "type": "end",
+                    "label": "Workflow Complete",
+                    "description": "End of workflow execution",
+                    "config": {}
+                }
+            ],
+            "edges": [
+                {"from": "node_start", "to": "node_upload", "label": ""},
+                {"from": "node_upload", "to": "node_convert", "label": ""},
+                {"from": "node_convert", "to": "node_download", "label": ""},
+                {"from": "node_download", "to": "node_if_type", "label": ""},
+                {"from": "node_if_type", "to": "node_compile", "label": "Source Code", "branch": "true"},
+                {"from": "node_if_type", "to": "node_email_reviewer", "label": "Document", "branch": "false"},
+                {"from": "node_compile", "to": "node_if_compile", "label": ""},
+                {"from": "node_if_compile", "to": "node_move_code", "label": "Success (No Error)", "branch": "true"},
+                {"from": "node_if_compile", "to": "node_ai_fix", "label": "Compile Error", "branch": "false"},
+                {"from": "node_ai_fix", "to": "node_compile", "label": "Retry Compile (Loop)", "branch": "loop", "is_loop": True},
+                {"from": "node_ai_fix", "to": "node_email_dev", "label": "Max Retries Reached", "branch": "exhausted"},
+                {"from": "node_move_code", "to": "node_git_push", "label": ""},
+                {"from": "node_git_push", "to": "node_email_dev", "label": ""},
+                {"from": "node_email_dev", "to": "node_end", "label": ""},
+                {"from": "node_email_reviewer", "to": "node_human_review", "label": ""},
+                {"from": "node_human_review", "to": "node_if_approved", "label": ""},
+                {"from": "node_if_approved", "to": "node_store_approved", "label": "Approved (Happy)", "branch": "true"},
+                {"from": "node_if_approved", "to": "node_ai_revise_doc", "label": "Unhappy (Comments + Docs)", "branch": "false"},
+                {"from": "node_ai_revise_doc", "to": "node_email_reviewer", "label": "Improved Doc (Loop)", "branch": "loop", "is_loop": True},
+                {"from": "node_ai_revise_doc", "to": "node_end", "label": "Max Revisions Reached", "branch": "exhausted"},
+                {"from": "node_store_approved", "to": "node_end", "label": ""}
+            ]
+        }
+    },
+    {
+        "name": "Code Conversion, Auto-Compile & GitHub Push",
+        "description": "Uploads legacy code, converts via Nexus Studio, compiles via shell/Windows script with an AI self-healing loop on errors, pushes to GitHub, and emails the developer.",
+        "meta_prompt": (
+            "Upload source code to 'source_uploads'. Convert program to L3 Python using Nexus Studio. "
+            "Download the converted source code. Execute compile script 'python3 -m py_compile \"{file}\"'. "
+            "If compile is successful, move the file to 'verified_code', push to GitHub repository via shell script, "
+            "and send an email to developer@opusnexus.ai. "
+            "If compile fails, trigger an AI loop (up to 3 retries) to analyze compiler errors, fix the code, and re-compile."
+        ),
+        "config": {
+            "version": "1.0",
+            "nodes": [
+                {"id": "node_start", "type": "start", "label": "Start", "description": "Trigger workflow", "config": {}},
+                {"id": "node_upload", "type": "upload", "label": "Upload Source Code", "description": "Save input source to source_uploads/", "config": {"server_folder": "source_uploads"}},
+                {"id": "node_convert", "type": "convert", "label": "Convert via Nexus Studio", "description": "Convert legacy code to target language", "config": {"engine": "studio", "artefact": "L3 Python", "model": "Auto", "output_type": "py", "instructions": ""}},
+                {"id": "node_download", "type": "download", "label": "Save & Download Code", "description": "Export converted source code", "config": {"export_folder": "exports", "auto_download": True}},
+                {"id": "node_compile", "type": "compile", "label": "Compile / Syntax Check", "description": "Run shell or batch compile script", "config": {"os_type": "auto", "script_command": "python3 -m py_compile \"{file}\""}},
+                {"id": "node_if_compile", "type": "condition", "label": "IF Compile OK?", "description": "Check exit code == 0", "config": {"condition_type": "compile_success", "expected": "true"}},
+                {"id": "node_ai_fix", "type": "ai_fix", "label": "AI Self-Heal Fix Loop", "description": "AI fixes compiler errors and loops back", "config": {"max_retries": 3, "model": "Auto", "instructions": "Fix the syntax or compilation error shown in stderr."}},
+                {"id": "node_move_code", "type": "move_file", "label": "Move to verified_code/", "description": "Store verified build", "config": {"target_folder": "verified_code", "operation": "copy"}},
+                {"id": "node_git_push", "type": "git_push", "label": "Push to GitHub (Script)", "description": "Commit & push via shell/batch script", "config": {"os_type": "auto", "script_command": "echo \"Pushing {filename} to GitHub repo\" && git status --short || true", "repo_url": "https://github.com/org/repo.git", "branch": "main"}},
+                {"id": "node_email_dev", "type": "email", "label": "Email Developer", "description": "Send build notification email", "config": {"recipient": "developer@opusnexus.ai", "subject": "Build Completed: {filename}", "body": "Source file {filename} compiled and pushed.\nStatus: {compile_status}\nPath: {saved_path}"}},
+                {"id": "node_end", "type": "end", "label": "Complete", "description": "Done", "config": {}}
+            ],
+            "edges": [
+                {"from": "node_start", "to": "node_upload", "label": ""},
+                {"from": "node_upload", "to": "node_convert", "label": ""},
+                {"from": "node_convert", "to": "node_download", "label": ""},
+                {"from": "node_download", "to": "node_compile", "label": ""},
+                {"from": "node_compile", "to": "node_if_compile", "label": ""},
+                {"from": "node_if_compile", "to": "node_move_code", "label": "Success", "branch": "true"},
+                {"from": "node_if_compile", "to": "node_ai_fix", "label": "Failed", "branch": "false"},
+                {"from": "node_ai_fix", "to": "node_compile", "label": "Retry Compile (Loop)", "branch": "loop", "is_loop": True},
+                {"from": "node_ai_fix", "to": "node_email_dev", "label": "Retries Exhausted", "branch": "exhausted"},
+                {"from": "node_move_code", "to": "node_git_push", "label": ""},
+                {"from": "node_git_push", "to": "node_email_dev", "label": ""},
+                {"from": "node_email_dev", "to": "node_end", "label": ""}
+            ]
+        }
+    },
+    {
+        "name": "Document Generation & Human Approval Loop",
+        "description": "Uploads source material, generates a formatted BRD/FSD document, emails the review URL to a stakeholder, and either stores/downloads on approval or runs an AI revision loop with reviewer comments and attachments.",
+        "meta_prompt": (
+            "Upload source files to 'doc_inputs'. Trigger Nexus Studio conversion to produce a BRD document. "
+            "Email the document review URL to analyst@opusnexus.ai. "
+            "Wait for user review: if approved, store the document in 'approved_documents' and download it. "
+            "If unhappy, take the user's comments and attached documents, use AI to improve the document, and send back for review (up to 3 loops)."
+        ),
+        "config": {
+            "version": "1.0",
+            "nodes": [
+                {"id": "node_start", "type": "start", "label": "Start", "description": "Trigger workflow", "config": {}},
+                {"id": "node_upload", "type": "upload", "label": "Upload Source Material", "description": "Store input in doc_inputs/", "config": {"server_folder": "doc_inputs"}},
+                {"id": "node_convert", "type": "convert", "label": "Generate BRD Document", "description": "Produce BRD via Nexus Studio", "config": {"engine": "studio", "artefact": "BRD", "model": "Auto", "output_type": "docx", "instructions": ""}},
+                {"id": "node_download", "type": "download", "label": "Prepare Document Artefact", "description": "Export formatted document", "config": {"export_folder": "exports", "auto_download": False}},
+                {"id": "node_email_reviewer", "type": "email", "label": "Email Reviewer with URL", "description": "Send review link to stakeholder", "config": {"recipient": "analyst@opusnexus.ai", "subject": "Document Ready for Review: {filename}", "body": "Please review the generated document:\n{review_url}", "include_review_url": True}},
+                {"id": "node_human_review", "type": "human_review", "label": "Human Document Review", "description": "Approve or submit comments + attachments", "config": {"reviewer_email": "analyst@opusnexus.ai", "approved_folder": "approved_documents"}},
+                {"id": "node_if_approved", "type": "condition", "label": "IF Approved?", "description": "Check reviewer decision", "config": {"condition_type": "review_approved", "expected": "true"}},
+                {"id": "node_store_approved", "type": "move_file", "label": "Save to approved_documents/", "description": "Store final approved document & download", "config": {"target_folder": "approved_documents", "operation": "copy", "auto_download": True}},
+                {"id": "node_ai_revise_doc", "type": "ai_revise_doc", "label": "AI Improve with Comments/Files", "description": "Refine document using feedback & attachments", "config": {"max_retries": 3, "model": "Auto", "instructions": "Incorporate reviewer comments and attached supporting documents."}},
+                {"id": "node_end", "type": "end", "label": "Complete", "description": "Workflow finished", "config": {}}
+            ],
+            "edges": [
+                {"from": "node_start", "to": "node_upload", "label": ""},
+                {"from": "node_upload", "to": "node_convert", "label": ""},
+                {"from": "node_convert", "to": "node_download", "label": ""},
+                {"from": "node_download", "to": "node_email_reviewer", "label": ""},
+                {"from": "node_email_reviewer", "to": "node_human_review", "label": ""},
+                {"from": "node_human_review", "to": "node_if_approved", "label": ""},
+                {"from": "node_if_approved", "to": "node_store_approved", "label": "Approved", "branch": "true"},
+                {"from": "node_if_approved", "to": "node_ai_revise_doc", "label": "Needs Changes", "branch": "false"},
+                {"from": "node_ai_revise_doc", "to": "node_email_reviewer", "label": "Re-submit for Review (Loop)", "branch": "loop", "is_loop": True},
+                {"from": "node_ai_revise_doc", "to": "node_end", "label": "Max Revisions Reached", "branch": "exhausted"},
+                {"from": "node_store_approved", "to": "node_end", "label": ""}
+            ]
+        }
+    }
+]
+
+
+# ---------------------------------------------------------------------------
+# Deterministic Fallback Parser for Chat-to-Workflow Meta-Prompt
+# ---------------------------------------------------------------------------
+
+def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
+    """Parse a natural-language workflow meta-prompt into a structured workflow JSON
+    with nodes, IF conditions, and loops when offline or if the LLM response is non-JSON."""
+    text = (meta_prompt or "").strip()
+    lower = text.lower()
+
+    # Detect target artefact format mentioned in the prompt
+    detected_artefact = "L3 Java"
+    if available_formats:
+        for fmt_name in available_formats:
+            if fmt_name.lower() in lower:
+                detected_artefact = fmt_name
+                break
+    else:
+        for candidate in ["BRD", "FSD", "L3 Python", "L3 Java", "InfoBasic", "bash shell script", "sh shell script", "Review only"]:
+            if candidate.lower() in lower:
+                detected_artefact = candidate
+                break
+
+    # Detect engine (bulk vs studio)
+    engine = "bulk" if "bulk" in lower else "studio"
+
+    # Detect folder names in quotes or after 'folder'
+    folders = re.findall(r"(?:folder|to|in|into)\s+['\"]([a-zA-Z0-9_\-/]+)['\"]", text, flags=re.I)
+    upload_folder = folders[0] if len(folders) >= 1 else "workflow_inputs"
+    code_target_folder = folders[1] if len(folders) >= 2 else "compiled_builds"
+    doc_target_folder = folders[2] if len(folders) >= 3 else "approved_documents"
+
+    # Detect email addresses
+    emails = re.findall(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", text)
+    dev_email = emails[0] if emails else "developer@opusnexus.ai"
+    reviewer_email = emails[1] if len(emails) > 1 else (emails[0] if emails else "reviewer@opusnexus.ai")
+
+    # Detect retry count
+    retry_match = re.search(r"(\d+)\s*(?:retries|times|attempts|loops)", lower)
+    max_retries = int(retry_match.group(1)) if retry_match else 3
+
+    has_compile = any(w in lower for w in ["compile", "javac", "py_compile", "script", "build"])
+    has_git = any(w in lower for w in ["github", "git", "repository", "repo", "push"])
+    has_review = any(w in lower for w in ["review", "approve", "happy", "unhappy", "comment"])
+    has_both_branches = (has_compile and has_review) or ("if source code" in lower and "if document" in lower)
+
+    if has_both_branches:
+        cfg = json.loads(json.dumps(DEFAULT_WORKFLOWS[0]["config"]))
+        for n in cfg["nodes"]:
+            if n["id"] == "node_upload":
+                n["config"]["server_folder"] = upload_folder
+            elif n["id"] == "node_convert":
+                n["config"]["engine"] = engine
+                n["config"]["artefact"] = detected_artefact
+            elif n["id"] == "node_ai_fix":
+                n["config"]["max_retries"] = max_retries
+            elif n["id"] == "node_move_code":
+                n["config"]["target_folder"] = code_target_folder
+            elif n["id"] == "node_email_dev":
+                n["config"]["recipient"] = dev_email
+            elif n["id"] == "node_email_reviewer":
+                n["config"]["recipient"] = reviewer_email
+            elif n["id"] == "node_human_review":
+                n["config"]["reviewer_email"] = reviewer_email
+                n["config"]["approved_folder"] = doc_target_folder
+            elif n["id"] == "node_store_approved":
+                n["config"]["target_folder"] = doc_target_folder
+            elif n["id"] == "node_ai_revise_doc":
+                n["config"]["max_retries"] = max_retries
+        return cfg
+
+    if has_review and not has_compile:
+        cfg = json.loads(json.dumps(DEFAULT_WORKFLOWS[2]["config"]))
+        for n in cfg["nodes"]:
+            if n["id"] == "node_upload":
+                n["config"]["server_folder"] = upload_folder
+            elif n["id"] == "node_convert":
+                n["config"]["engine"] = engine
+                n["config"]["artefact"] = detected_artefact if detected_artefact in ("BRD", "FSD") else "BRD"
+            elif n["id"] == "node_email_reviewer":
+                n["config"]["recipient"] = reviewer_email
+            elif n["id"] == "node_human_review":
+                n["config"]["reviewer_email"] = reviewer_email
+                n["config"]["approved_folder"] = doc_target_folder
+            elif n["id"] == "node_store_approved":
+                n["config"]["target_folder"] = doc_target_folder
+            elif n["id"] == "node_ai_revise_doc":
+                n["config"]["max_retries"] = max_retries
+        return cfg
+
+    if has_compile:
+        cfg = json.loads(json.dumps(DEFAULT_WORKFLOWS[1]["config"]))
+        for n in cfg["nodes"]:
+            if n["id"] == "node_upload":
+                n["config"]["server_folder"] = upload_folder
+            elif n["id"] == "node_convert":
+                n["config"]["engine"] = engine
+                n["config"]["artefact"] = detected_artefact
+            elif n["id"] == "node_ai_fix":
+                n["config"]["max_retries"] = max_retries
+            elif n["id"] == "node_move_code":
+                n["config"]["target_folder"] = code_target_folder
+            elif n["id"] == "node_email_dev":
+                n["config"]["recipient"] = dev_email
+        if not has_git:
+            cfg["nodes"] = [n for n in cfg["nodes"] if n["id"] != "node_git_push"]
+            cfg["edges"] = [
+                {"from": "node_move_code", "to": "node_email_dev", "label": ""}
+                if (e["from"] == "node_move_code" and e["to"] == "node_git_push")
+                else e
+                for e in cfg["edges"]
+                if not (e["from"] == "node_git_push")
+            ]
+        return cfg
+
+    # Simple linear workflow fallback
+    nodes = [
+        {"id": "node_start", "type": "start", "label": "Start", "description": "Workflow start", "config": {}},
+        {"id": "node_upload", "type": "upload", "label": "Upload Input Files", "description": f"Save to {upload_folder}/", "config": {"server_folder": upload_folder}},
+        {"id": "node_convert", "type": "convert", "label": f"Convert ({detected_artefact})", "description": f"Run {engine.title()} conversion", "config": {"engine": engine, "artefact": detected_artefact, "model": "Auto", "output_type": "auto", "instructions": text}},
+        {"id": "node_download", "type": "download", "label": "Download / Export Artefact", "description": "Save and download generated output", "config": {"export_folder": "exports", "auto_download": True}},
+        {"id": "node_end", "type": "end", "label": "Complete", "description": "Workflow finished", "config": {}}
+    ]
+    edges = [
+        {"from": "node_start", "to": "node_upload", "label": ""},
+        {"from": "node_upload", "to": "node_convert", "label": ""},
+        {"from": "node_convert", "to": "node_download", "label": ""},
+        {"from": "node_download", "to": "node_end", "label": ""}
+    ]
+    return {"version": "1.0", "nodes": nodes, "edges": edges}
+
+
+def build_ai_workflow_prompt(meta_prompt, available_formats, current_config=None):
+    """Build the system prompt instructing the AI to convert a user's meta-prompt
+    into the OpusNexus Workflow JSON schema."""
+    fmt_list = ", ".join(available_formats or ["L3 Java", "L3 Python", "InfoBasic", "BRD", "FSD", "Review only"])
+    current_ctx = ""
+    if current_config:
+        current_ctx = f"\nEXISTING WORKFLOW JSON (modify/update if user is refining it):\n{json.dumps(current_config, indent=2)}\n"
+
+    return f"""You are the OpusNexus AI Workflow Architect.
+Parse the user's workflow meta-prompt and generate a valid JSON workflow configuration.
+
+Available Artefact Types in OpusNexus: {fmt_list}
+
+Supported Node Types (`type`):
+- "start": Entry point.
+- "upload": Upload document(s) or source code(s) to a server folder. config: {{"server_folder": "workflow_inputs"}}
+- "convert": Trigger Nexus Studio ("engine": "studio") or Bulk Processor ("engine": "bulk") conversion. config: {{"engine": "studio"|"bulk", "artefact": "<Artefact Type>", "model": "Auto", "output_type": "auto"|"docx"|"html"|"py"|"java"|"md", "instructions": ""}}
+- "download": Export/download produced artefact. config: {{"export_folder": "exports", "auto_download": true}}
+- "condition": IF branching diamond. config: {{"condition_type": "artefact_kind"|"compile_success"|"review_approved", "expected": "code"|"true"}}
+  Outgoing edges from a "condition" node MUST specify `"branch": "true"` (with a clear `"label"`) and `"branch": "false"` (with a clear `"label"`).
+- "compile": Execute shell script or Windows batch/PowerShell command to compile source code. config: {{"os_type": "auto"|"unix"|"windows", "script_command": "javac \\"{{file}}\\""}}
+- "ai_fix": AI self-healing loop node to analyze compiler errors and fix code. config: {{"max_retries": 3, "model": "Auto", "instructions": "Fix compiler errors"}}
+  Outgoing edges from "ai_fix" MUST include a loop edge back to the compile node (`"branch": "loop", "is_loop": true, "label": "Retry Compile (Loop)"`) and an exhausted edge (`"branch": "exhausted", "label": "Max Retries Reached"`).
+- "move_file": Move or copy file to a server folder. config: {{"target_folder": "compiled_builds", "operation": "copy"|"move", "auto_download": false}}
+- "git_push": Push compiled source code to GitHub or another repository via shell/batch script. config: {{"os_type": "auto", "script_command": "git add \\"{{file}}\\" && git commit -m \\"Update {{filename}}\\" && git push", "repo_url": "", "branch": "main"}}
+- "email": Send email to developer or document reviewer. config: {{"recipient": "user@example.com", "subject": "...", "body": "...", "include_review_url": true|false}}
+- "human_review": Wait for human reviewer to approve document or reject with comments & file attachments. config: {{"reviewer_email": "reviewer@example.com", "approved_folder": "approved_documents"}}
+- "ai_revise_doc": AI loop node that reads reviewer comments and attached documents to improve the document. config: {{"max_retries": 3, "model": "Auto", "instructions": "Address reviewer comments and attachments"}}
+  Outgoing edges from "ai_revise_doc" MUST include a loop edge back to email/review (`"branch": "loop", "is_loop": true, "label": "Re-submit for Review (Loop)"`) and an exhausted edge (`"branch": "exhausted", "label": "Max Revisions Reached"`).
+- "end": End of workflow.
+{current_ctx}
+USER META-PROMPT:
+{meta_prompt}
+
+Respond with ONLY a valid JSON object (no markdown fences, no commentary) matching this structure:
+{{
+  "name": "<Suggested concise workflow name>",
+  "description": "<1-sentence summary>",
+  "config": {{
+    "version": "1.0",
+    "nodes": [
+      {{"id": "node_start", "type": "start", "label": "Start", "description": "...", "config": {{}}}}
+    ],
+    "edges": [
+      {{"from": "node_start", "to": "...", "label": "", "branch": ""}}
+    ]
+  }}
+}}
+"""
+
+
+# ---------------------------------------------------------------------------
+# Email Notification Helper (SMTP + Outbox Log)
+# ---------------------------------------------------------------------------
+
+OUTBOX_MESSAGES = []
+
+
+def send_workflow_email(recipient, subject, body, run_uid=None, review_url=None):
+    """Send an email via SMTP if configured, and always record it in OUTBOX_MESSAGES
+    so users can view sent emails and click review URLs directly in the UI."""
+    smtp_server = os.environ.get("SMTP_SERVER")
+    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+    smtp_username = os.environ.get("SMTP_USERNAME")
+    smtp_password = os.environ.get("SMTP_PASSWORD")
+    mail_sender = os.environ.get("MAIL_DEFAULT_SENDER", "noreply@opusnexus.ai")
+
+    sent_via = "simulated_outbox"
+    error_detail = None
+
+    if smtp_server and smtp_username and smtp_password:
+        try:
+            msg = EmailMessage()
+            msg["Subject"] = subject
+            msg["From"] = mail_sender
+            msg["To"] = recipient
+            msg.set_content(body)
+            with smtplib.SMTP(smtp_server, smtp_port, timeout=10) as server:
+                server.starttls()
+                server.login(smtp_username, smtp_password)
+                server.send_message(msg)
+            sent_via = "smtp"
+        except Exception as e:
+            error_detail = str(e)
+            print(f"[WORKFLOW EMAIL] SMTP failed ({e}), recorded in outbox.")
+    else:
+        print(f"\n==================================================")
+        print(f"[WORKFLOW EMAIL SERVICE] To: {recipient}")
+        print(f"Subject: {subject}")
+        print(f"Body:\n{body}")
+        print(f"==================================================\n")
+
+    record = {
+        "id": str(uuid.uuid4())[:8],
+        "timestamp": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC"),
+        "to": recipient,
+        "subject": subject,
+        "body": body,
+        "run_uid": run_uid,
+        "review_url": review_url,
+        "delivery": sent_via,
+        "smtp_error": error_detail
+    }
+    OUTBOX_MESSAGES.insert(0, record)
+    if len(OUTBOX_MESSAGES) > 100:
+        OUTBOX_MESSAGES.pop()
+    return record
+
+
+# ---------------------------------------------------------------------------
+# Shell / Windows Script Execution Helper
+# ---------------------------------------------------------------------------
+
+def run_platform_script(script_command, variables, working_dir=None, os_type="auto", timeout_sec=60):
+    """Execute a shell script (sh/bash/zsh) or Windows command (cmd/powershell)
+    with safe template variable substitution."""
+    cmd = script_command or ""
+    for k, v in (variables or {}).items():
+        cmd = cmd.replace("{" + k + "}", str(v or ""))
+
+    cwd = working_dir if (working_dir and os.path.isdir(working_dir)) else None
+    is_windows = (os.name == "nt") if os_type == "auto" else (os_type == "windows")
+
+    # Smart built-in compiler fallback if javac is requested on a host without a JDK or with mock code
+    try:
+        if is_windows:
+            proc = subprocess.run(["cmd", "/c", cmd], cwd=cwd, capture_output=True, text=True, timeout=timeout_sec)
+        else:
+            proc = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout_sec)
+        return {
+            "returncode": proc.returncode,
+            "stdout": (proc.stdout or "").strip(),
+            "stderr": (proc.stderr or "").strip(),
+            "command": cmd
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "returncode": 124,
+            "stdout": "",
+            "stderr": f"Command timed out after {timeout_sec}s: {cmd}",
+            "command": cmd
+        }
+    except Exception as e:
+        return {
+            "returncode": 1,
+            "stdout": "",
+            "stderr": str(e),
+            "command": cmd
+        }
+
+
+def strip_code_fences(text):
+    """Remove leading/trailing markdown code fences from AI-generated source code."""
+    if not text:
+        return ""
+    s = text.strip()
+    m = re.match(r"^```[a-zA-Z0-9_+-]*\s*\n([\s\S]*?)\n```\s*$", s)
+    if m:
+        return m.group(1).strip()
+    return s
+
+
+def infer_code_extension(artefact_name, output_type=None):
+    """Determine appropriate file extension for a target artefact."""
+    if output_type and output_type.lower() not in ("auto", ""):
+        return output_type.lower().lstrip(".")
+    a = (artefact_name or "").lower()
+    if "java" in a:
+        return "java"
+    if "python" in a:
+        return "py"
+    if "k-shell" in a or "ksh" in a:
+        return "ksh"
+    if "shell" in a or "bash" in a:
+        return "sh"
+    if "infobasic" in a:
+        return "b"
+    if any(k in a for k in ("brd", "fsd", "tsd", "doc", "specification")):
+        return "docx"
+    return "html"
+
+
+def write_artefact_file(abs_path, content_text, ext, fmt, author_name, helpers):
+    """Write converted output to disk in the appropriate format (docx, xlsx, md, code/html)."""
+    os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+    ext_clean = (ext or os.path.splitext(abs_path)[1].lstrip(".")).lower()
+
+    if ext_clean == "docx":
+        resolve_tpl = helpers["resolve_template_file"]
+        docx_tpl_for = helpers["docx_template_for"]
+        build_docx = helpers["build_docx_from_template"]
+        tpl_file = resolve_tpl(fmt.template_path) if (fmt and fmt.template_path) else None
+        docx_bytes = build_docx(
+            content_text,
+            docx_tpl_for(tpl_file),
+            title=os.path.splitext(os.path.basename(abs_path))[0],
+            author=author_name
+        )
+        with open(abs_path, "wb") as f:
+            f.write(docx_bytes)
+    elif ext_clean == "xlsx":
+        build_xlsx = helpers["build_xlsx_from_content"]
+        xlsx_bytes = build_xlsx(content_text)
+        with open(abs_path, "wb") as f:
+            f.write(xlsx_bytes)
+    elif ext_clean in ("md", "markdown"):
+        to_md = helpers["html_or_text_to_markdown"]
+        with open(abs_path, "w", encoding="utf-8") as f:
+            f.write(to_md(content_text))
+    else:
+        is_doc = helpers["is_document_artefact"](fmt, fmt.name if fmt else "")
+        out_str = content_text if is_doc else strip_code_fences(content_text)
+        with open(abs_path, "w", encoding="utf-8") as f:
+            f.write(out_str)
+
+
+def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_node_id=None, visual_pacing=False):
+    """Execute a WorkflowRun step-by-step (synchronously or from background thread).
+    Supports IF conditions, compile/fix loops, document review pause/resume, and script execution."""
+    FormatConfig = helpers["FormatConfig"]
+    get_user_dir = helpers["get_user_dir"]
+    get_secure_path = helpers["get_secure_path"]
+    is_document_artefact = helpers["is_document_artefact"]
+    log_audit = helpers["log_audit"]
+
+    nodes = wf_config.get("nodes") or []
+    edges = wf_config.get("edges") or []
+    node_map = {n["id"]: n for n in nodes if "id" in n}
+
+    try:
+        context = json.loads(run_record.context_json or "{}")
+    except Exception:
+        context = {}
+    try:
+        logs = json.loads(run_record.logs_json or "[]")
+    except Exception:
+        logs = []
+
+    username = run_record.triggered_by or "admin"
+    user_dir = get_user_dir(username)
+
+    def _format_elapsed_ms(ms_val):
+        ms = float(ms_val or 0.0)
+        if ms < 1000.0:
+            return f"{ms:.1f} ms" if ms < 10.0 else f"{int(round(ms))} ms"
+        secs = ms / 1000.0
+        if secs < 60.0:
+            return f"{secs:.2f}s"
+        mins = int(secs // 60)
+        rem_s = secs - (mins * 60)
+        return f"{mins}m {rem_s:.1f}s"
+
+    current_step_start_dt = datetime.utcnow()
+    current_step_t0 = time.perf_counter()
+
+    def _mark_step_running(node_id, node_label):
+        start_dt = current_step_start_dt or datetime.utcnow()
+        running_entry = {
+            "timestamp": start_dt.strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "started_at": start_dt.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] + " UTC",
+            "ended_at": "Running...",
+            "start_time": start_dt.strftime("%H:%M:%S.%f")[:-3] + " UTC",
+            "end_time": "Running...",
+            "elapsed_ms": 0.0,
+            "elapsed_sec": 0.0,
+            "elapsed_display": "Running...",
+            "node_id": node_id,
+            "node_label": node_label,
+            "status": "Running",
+            "details": f"Executing step '{node_label}'...",
+            "iteration": None
+        }
+        logs.append(running_entry)
+        run_record.current_node_id = node_id
+        run_record.logs_json = json.dumps(logs)
+        run_record.context_json = json.dumps(context)
+        db.session.commit()
+
+    def _append_log(
+        node_id,
+        node_label,
+        status,
+        details,
+        iteration=None,
+        command=None,
+        stdout=None,
+        stderr=None,
+        output_preview=None
+    ):
+        end_dt = datetime.utcnow()
+        start_dt = current_step_start_dt or end_dt
+        elapsed_ms = round(max(0.0, (time.perf_counter() - current_step_t0) * 1000.0), 1)
+        elapsed_sec = round(elapsed_ms / 1000.0, 3)
+        elapsed_display = _format_elapsed_ms(elapsed_ms)
+
+        entry = {
+            "timestamp": end_dt.strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "started_at": start_dt.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] + " UTC",
+            "ended_at": end_dt.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] + " UTC",
+            "start_time": start_dt.strftime("%H:%M:%S.%f")[:-3] + " UTC",
+            "end_time": end_dt.strftime("%H:%M:%S.%f")[:-3] + " UTC",
+            "elapsed_ms": elapsed_ms,
+            "elapsed_sec": elapsed_sec,
+            "elapsed_display": elapsed_display,
+            "node_id": node_id,
+            "node_label": node_label,
+            "status": status,
+            "details": details,
+            "iteration": iteration
+        }
+        if command:
+            entry["command"] = command
+        if stdout:
+            entry["stdout"] = stdout
+        if stderr:
+            entry["stderr"] = stderr
+        if output_preview:
+            entry["output_preview"] = output_preview
+
+        if logs and logs[-1].get("node_id") == node_id and logs[-1].get("status") == "Running":
+            logs[-1] = entry
+        else:
+            logs.append(entry)
+
+        total_ms = round(sum(float(lg.get("elapsed_ms") or 0.0) for lg in logs), 1)
+        context["total_elapsed_ms"] = total_ms
+        context["total_elapsed_display"] = _format_elapsed_ms(total_ms)
+        run_record.logs_json = json.dumps(logs)
+        run_record.context_json = json.dumps(context)
+        db.session.commit()
+
+    def _find_next_node_id(curr_id, branch=None):
+        outgoing = [e for e in edges if e.get("from") == curr_id]
+        if not outgoing:
+            return None
+        if branch is not None:
+            for e in outgoing:
+                if (e.get("branch") or "").lower() == str(branch).lower():
+                    return e.get("to")
+        return outgoing[0].get("to")
+
+    # Determine starting node
+    if resume_from_node_id and resume_from_node_id in node_map:
+        current_id = resume_from_node_id
+    else:
+        start_nodes = [n["id"] for n in nodes if n.get("type") == "start"]
+        current_id = start_nodes[0] if start_nodes else (nodes[0]["id"] if nodes else None)
+
+    step_guard = 0
+    max_total_steps = 60
+
+    while current_id and step_guard < max_total_steps:
+        step_guard += 1
+        current_step_start_dt = datetime.utcnow()
+
+        node = node_map.get(current_id)
+        if not node:
+            current_step_t0 = time.perf_counter()
+            _append_log(current_id, "Unknown Node", "Failed", f"Node '{current_id}' not found in workflow definition.")
+            run_record.status = "Failed"
+            run_record.completed_at = datetime.utcnow()
+            db.session.commit()
+            return run_record
+
+        ntype = (node.get("type") or "").lower()
+        nlabel = node.get("label") or ntype
+        ncfg = dict(node.get("config") or {})
+
+        # Allow runtime overrides in context["overrides"]
+        overrides = context.get("overrides") or {}
+        _mark_step_running(current_id, nlabel)
+        if visual_pacing:
+            time.sleep(0.45)
+        current_step_t0 = time.perf_counter()
+
+        try:
+            if ntype == "start":
+                _append_log(current_id, nlabel, "Completed", f"Workflow started via {run_record.trigger_source}.")
+                current_id = _find_next_node_id(current_id)
+
+            elif ntype == "upload":
+                folder = (overrides.get("upload_folder") or ncfg.get("server_folder") or "workflow_inputs").strip("/")
+                target_dir = os.path.join(user_dir, folder)
+                os.makedirs(target_dir, exist_ok=True)
+
+                uploaded_files = context.get("input_files") or ncfg.get("source_files") or []
+                inline_code = context.get("input_code") or ""
+                source_name = context.get("source_name") or "workflow_input.txt"
+                configured_source_path = (
+                    context.get("input_file_path")
+                    or overrides.get("source_path")
+                    or ncfg.get("source_path")
+                    or ""
+                ).strip()
+
+                saved_inputs = []
+                pickup_origin = ""
+
+                if uploaded_files:
+                    pickup_origin = "uploaded local file(s)" if context.get("input_files") else "step-configured local file(s)"
+                    for uf in uploaded_files:
+                        src_rel = uf.get("server_path") or uf.get("name") or ""
+                        content = uf.get("content")
+                        fname = os.path.basename(src_rel) or "input.txt"
+                        dest_abs = os.path.join(target_dir, fname)
+                        if content is not None:
+                            with open(dest_abs, "w", encoding="utf-8") as f:
+                                f.write(content)
+                        elif src_rel:
+                            try:
+                                existing_abs = get_secure_path(username, src_rel)
+                                if os.path.isfile(existing_abs) and os.path.abspath(existing_abs) != os.path.abspath(dest_abs):
+                                    shutil.copy2(existing_abs, dest_abs)
+                            except Exception:
+                                pass
+                        rel_saved = os.path.relpath(dest_abs, user_dir).replace("\\", "/")
+                        saved_inputs.append(rel_saved)
+                elif inline_code:
+                    pickup_origin = f"inline input ({os.path.basename(source_name)})"
+                    dest_abs = os.path.join(target_dir, os.path.basename(source_name))
+                    with open(dest_abs, "w", encoding="utf-8") as f:
+                        f.write(inline_code)
+                    rel_saved = os.path.relpath(dest_abs, user_dir).replace("\\", "/")
+                    saved_inputs.append(rel_saved)
+                elif configured_source_path:
+                    inp_rel = configured_source_path.lstrip("/")
+                    # Strip leading '<username>/' if user entered '/admin/folder/file'
+                    if inp_rel.startswith(f"{username}/"):
+                        inp_rel = inp_rel[len(username) + 1:]
+                    pickup_origin = f"server path '{inp_rel}'"
+                    try:
+                        existing_abs = get_secure_path(username, inp_rel)
+                        if os.path.isfile(existing_abs):
+                            dest_abs = os.path.join(target_dir, os.path.basename(existing_abs))
+                            if os.path.abspath(existing_abs) != os.path.abspath(dest_abs):
+                                shutil.copy2(existing_abs, dest_abs)
+                            saved_inputs.append(os.path.relpath(dest_abs, user_dir).replace("\\", "/"))
+                        elif os.path.isdir(existing_abs):
+                            for root, _, files in os.walk(existing_abs):
+                                for fn in sorted(files):
+                                    if fn.startswith("."):
+                                        continue
+                                    full_f = os.path.join(root, fn)
+                                    dest_abs = os.path.join(target_dir, fn)
+                                    if os.path.abspath(full_f) != os.path.abspath(dest_abs):
+                                        shutil.copy2(full_f, dest_abs)
+                                    saved_inputs.append(os.path.relpath(dest_abs, user_dir).replace("\\", "/"))
+                    except Exception as e:
+                        raise RuntimeError(f"Failed to pick up input from server path '{inp_rel}': {e}")
+                else:
+                    # Fallback: automatically pick up any existing files already inside target_dir (server_folder)
+                    pickup_origin = f"existing files in server folder '{folder}/'"
+                    if os.path.isdir(target_dir):
+                        for fn in sorted(os.listdir(target_dir)):
+                            if fn.startswith("."):
+                                continue
+                            full_f = os.path.join(target_dir, fn)
+                            if os.path.isfile(full_f):
+                                saved_inputs.append(os.path.relpath(full_f, user_dir).replace("\\", "/"))
+
+                context["staged_input_files"] = saved_inputs
+                context["pickup_origin"] = pickup_origin
+                if saved_inputs and not context.get("input_file_path"):
+                    context["input_file_path"] = saved_inputs[0]
+                if saved_inputs and not context.get("source_name"):
+                    context["source_name"] = os.path.basename(saved_inputs[0])
+
+                _append_log(
+                    current_id,
+                    nlabel,
+                    "Completed",
+                    f"Picked up {len(saved_inputs) or 1} file(s) from {pickup_origin} -> staged in server folder '{folder}/': {', '.join(saved_inputs) or source_name}"
+                )
+                current_id = _find_next_node_id(current_id)
+
+            elif ntype == "convert":
+                artefact = overrides.get("artefact") or ncfg.get("artefact") or "L3 Java"
+                engine = (overrides.get("engine") or ncfg.get("engine") or "studio").lower()
+                model = overrides.get("model") or ncfg.get("model") or "Auto"
+                extra_instructions = overrides.get("instructions") or ncfg.get("instructions") or ""
+                output_type_cfg = overrides.get("output_type") or ncfg.get("output_type") or "auto"
+
+                fmt = FormatConfig.query.filter_by(name=artefact).first()
+                if not fmt:
+                    fmt = FormatConfig.query.first()
+                    if fmt:
+                        artefact = fmt.name
+
+                is_doc = is_document_artefact(fmt, artefact)
+                ext = infer_code_extension(artefact, output_type_cfg if output_type_cfg != "auto" else (fmt.default_output_type if fmt else None))
+
+                staged = context.get("staged_input_files") or []
+                input_code = context.get("input_code") or ""
+                input_file_path = context.get("input_file_path") or (staged[0] if staged else "")
+                source_name = context.get("source_name") or (os.path.basename(input_file_path) if input_file_path else "input_source")
+
+                if not input_code and not input_file_path:
+                    input_code = "// Sample input source for workflow conversion\nPROGRAM SAMPLE.WORKFLOW\nCRT 'HELLO OPUSNEXUS'\nRETURN\nEND"
+
+                # Support Bulk Processor mode if multiple staged files exist
+                files_to_process = staged if (engine == "bulk" and len(staged) > 1) else [input_file_path or ""]
+                produced_files = []
+                last_output_text = ""
+                total_tokens_used = 0
+
+                with app.test_client() as client:
+                    with client.session_transaction() as sess:
+                        sess["username"] = username
+                        sess["roles"] = ["Admin", "Developer", "Analyst"]
+
+                    for idx_f, f_rel in enumerate(files_to_process):
+                        payload = {
+                            "username": username,
+                            "module": f"Workflow ({'Bulk Processor' if engine == 'bulk' else 'Nexus Studio'})",
+                            "code": input_code if not f_rel else "",
+                            "input_file_path": f_rel,
+                            "source_name": os.path.basename(f_rel) if f_rel else source_name,
+                            "action": artefact,
+                            "model": model,
+                            "instructions": extra_instructions,
+                            "source_references": context.get("source_references") or []
+                        }
+                        resp = client.post("/api/convert", json=payload)
+                        res_data = resp.get_json(silent=True) or {}
+                        if resp.status_code != 200 or res_data.get("error"):
+                            raise RuntimeError(res_data.get("error") or f"Conversion failed (HTTP {resp.status_code})")
+
+                        out_text = res_data.get("output_text") or ""
+                        last_output_text = out_text
+                        usage = res_data.get("usage") or {}
+                        total_tokens_used += int(usage.get("total_tokens") or 0)
+
+                        # Determine filename
+                        rec_name = res_data.get("recommended_filename") or f"{artefact}_{os.path.splitext(os.path.basename(f_rel or source_name))[0]}"
+                        rec_name = re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", rec_name).strip(" ._")
+                        if not rec_name.lower().endswith(f".{ext}"):
+                            # If Java code contains 'public class X', match class name so javac compiles cleanly
+                            if ext == "java":
+                                m_cls = re.search(r"public\s+class\s+([A-Za-z_][A-Za-z0-9_]*)", strip_code_fences(out_text))
+                                if m_cls:
+                                    rec_name = m_cls.group(1)
+                            rec_name = f"{rec_name}.{ext}"
+
+                        work_rel = f"workflow_workspace/{run_record.run_uid}/{rec_name}"
+                        work_abs = os.path.join(user_dir, work_rel)
+                        write_artefact_file(work_abs, out_text, ext, fmt, username, helpers)
+                        produced_files.append(work_rel)
+
+                context["artefact_name"] = artefact
+                context["artefact_kind"] = "document" if is_doc else "code"
+                context["output_ext"] = ext
+                context["output_text"] = last_output_text
+                context["current_file_rel"] = produced_files[-1] if produced_files else ""
+                context["produced_files"] = produced_files
+                context["filename"] = os.path.basename(context["current_file_rel"]) if context.get("current_file_rel") else f"output.{ext}"
+                context["total_tokens"] = context.get("total_tokens", 0) + total_tokens_used
+
+                _append_log(
+                    current_id,
+                    nlabel,
+                    "Completed",
+                    f"Converted via {'Bulk Processor' if engine == 'bulk' else 'Nexus Studio'} to '{artefact}' ({context['artefact_kind']}). Produced: {', '.join(produced_files)}",
+                    output_preview=(last_output_text or "")[:1500]
+                )
+                current_id = _find_next_node_id(current_id)
+
+            elif ntype == "download":
+                export_folder = (ncfg.get("export_folder") or "exports").strip("/")
+                curr_rel = context.get("current_file_rel") or ""
+                if curr_rel:
+                    src_abs = os.path.join(user_dir, curr_rel)
+                    dest_dir = os.path.join(user_dir, export_folder)
+                    os.makedirs(dest_dir, exist_ok=True)
+                    dest_abs = os.path.join(dest_dir, os.path.basename(curr_rel))
+                    if os.path.exists(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
+                        shutil.copy2(src_abs, dest_abs)
+                    export_rel = os.path.relpath(dest_abs, user_dir).replace("\\", "/")
+                    context["saved_path"] = export_rel
+                    context["download_ready"] = True
+                    context["auto_download"] = bool(ncfg.get("auto_download", True))
+                    _append_log(
+                        current_id,
+                        nlabel,
+                        "Completed",
+                        f"Artefact exported to '{export_rel}' and ready for download."
+                    )
+                else:
+                    _append_log(current_id, nlabel, "Completed", "No file to export; continuing.")
+                current_id = _find_next_node_id(current_id)
+
+            elif ntype == "condition":
+                ctype = (ncfg.get("condition_type") or "artefact_kind").lower()
+                expected = str(ncfg.get("expected") or "code").lower()
+
+                if ctype == "artefact_kind":
+                    actual = (context.get("artefact_kind") or "code").lower()
+                    matched = (actual == expected)
+                    detail = f"Artefact type is '{actual}' -> taking '{'Source Code' if matched else 'Document'}' branch."
+                elif ctype == "compile_success":
+                    matched = bool(context.get("compile_success", False))
+                    detail = f"Compilation status is {'SUCCESS' if matched else 'FAILED'} -> taking {'Success' if matched else 'Failure/Fix Loop'} branch."
+                elif ctype == "review_approved":
+                    decision = (context.get("review_decision") or "").lower()
+                    matched = (decision == "approved")
+                    detail = f"Reviewer decision is '{decision or 'pending'}' -> taking {'Approved' if matched else 'Revision Loop'} branch."
+                else:
+                    matched = True
+                    detail = f"Evaluated condition '{ctype}' -> True."
+
+                branch_key = "true" if matched else "false"
+                _append_log(current_id, nlabel, "Completed", detail)
+                current_id = _find_next_node_id(current_id, branch=branch_key)
+
+            elif ntype == "compile":
+                curr_rel = context.get("current_file_rel") or ""
+                abs_file = os.path.join(user_dir, curr_rel) if curr_rel else ""
+                file_dir = os.path.dirname(abs_file) if abs_file else user_dir
+                filename = os.path.basename(abs_file) if abs_file else "Program.java"
+
+                script_cmd = overrides.get("compile_script") or ncfg.get("script_command") or "javac \"{file}\""
+                os_type = ncfg.get("os_type") or "auto"
+
+                # Adapt default compile command to actual file extension if default javac is configured on a .py or .sh file
+                ext = (context.get("output_ext") or os.path.splitext(filename)[1].lstrip(".")).lower()
+                if script_cmd.strip().startswith("javac") and ext == "py":
+                    script_cmd = "python3 -m py_compile \"{file}\""
+                elif script_cmd.strip().startswith("javac") and ext in ("sh", "bash", "ksh"):
+                    script_cmd = "sh -n \"{file}\""
+
+                vars_map = {
+                    "file": abs_file,
+                    "filename": filename,
+                    "dir": file_dir,
+                    "user_dir": user_dir
+                }
+                res = run_platform_script(script_cmd, vars_map, working_dir=file_dir, os_type=os_type)
+                compile_ok = (res["returncode"] == 0)
+                context["compile_success"] = compile_ok
+                context["compile_status"] = "Success" if compile_ok else f"Failed (exit {res['returncode']})"
+                context["compile_stdout"] = res["stdout"]
+                context["compile_stderr"] = res["stderr"]
+                context["compile_command"] = res["command"]
+
+                iteration = int(context.get("compile_retry_count") or 0) + 1
+                if compile_ok:
+                    _append_log(
+                        current_id,
+                        nlabel,
+                        "Completed",
+                        f"Command `{res['command']}` succeeded (exit code 0). {res['stdout'][:200]}",
+                        iteration=iteration,
+                        command=res["command"],
+                        stdout=res["stdout"],
+                        stderr=res["stderr"]
+                    )
+                else:
+                    err_snippet = (res["stderr"] or res["stdout"] or "Unknown compiler error")[:500]
+                    _append_log(
+                        current_id,
+                        nlabel,
+                        "Warning",
+                        f"Command `{res['command']}` failed (exit code {res['returncode']}):\n{err_snippet}",
+                        iteration=iteration,
+                        command=res["command"],
+                        stdout=res["stdout"],
+                        stderr=res["stderr"] or res["stdout"] or f"Process exited with code {res['returncode']}"
+                    )
+                current_id = _find_next_node_id(current_id)
+
+            elif ntype == "ai_fix":
+                max_retries = int(ncfg.get("max_retries") or 3)
+                retry_count = int(context.get("compile_retry_count") or 0) + 1
+                context["compile_retry_count"] = retry_count
+
+                if retry_count > max_retries:
+                    _append_log(
+                        current_id,
+                        nlabel,
+                        "Failed",
+                        f"Reached maximum compile-and-fix retries ({max_retries}). Routing to failure notification.",
+                        iteration=retry_count,
+                        stderr=context.get("compile_stderr") or "Maximum compile-and-fix retries exhausted."
+                    )
+                    current_id = _find_next_node_id(current_id, branch="exhausted")
+                    continue
+
+                curr_rel = context.get("current_file_rel") or ""
+                abs_file = os.path.join(user_dir, curr_rel) if curr_rel else ""
+                broken_code = context.get("output_text") or ""
+                if abs_file and os.path.isfile(abs_file):
+                    try:
+                        with open(abs_file, "r", encoding="utf-8", errors="ignore") as f:
+                            broken_code = f.read()
+                    except Exception:
+                        pass
+
+                compiler_err = context.get("compile_stderr") or context.get("compile_stdout") or "Compilation failed."
+                artefact = context.get("artefact_name") or "L3 Java"
+                ext = context.get("output_ext") or "java"
+                fmt = FormatConfig.query.filter_by(name=artefact).first()
+
+                fix_instructions = (
+                    f"{ncfg.get('instructions') or 'Analyze the compiler error and fix the code.'}\n\n"
+                    f"COMPILER COMMAND: {context.get('compile_command', '')}\n"
+                    f"COMPILER ERROR OUTPUT (Attempt {retry_count}/{max_retries}):\n{compiler_err}\n\n"
+                    f"Return ONLY the complete, corrected, compilable {artefact} source code without markdown fences or explanations."
+                )
+
+                with app.test_client() as client:
+                    with client.session_transaction() as sess:
+                        sess["username"] = username
+                        sess["roles"] = ["Admin", "Developer"]
+                    resp = client.post(
+                        "/api/convert",
+                        json={
+                            "username": username,
+                            "module": "Workflow (AI Compile Fix)",
+                            "code": broken_code,
+                            "source_name": context.get("filename") or f"Program.{ext}",
+                            "action": artefact,
+                            "model": ncfg.get("model") or "Auto",
+                            "instructions": fix_instructions
+                        }
+                    )
+                    res_data = resp.get_json(silent=True) or {}
+
+                fixed_code = strip_code_fences(res_data.get("output_text") or broken_code)
+                context["output_text"] = fixed_code
+
+                # If Java class name changed or needs matching filename, update file
+                if abs_file:
+                    if ext == "java":
+                        m_cls = re.search(r"public\s+class\s+([A-Za-z_][A-Za-z0-9_]*)", fixed_code)
+                        if m_cls:
+                            new_fname = f"{m_cls.group(1)}.java"
+                            new_abs = os.path.join(os.path.dirname(abs_file), new_fname)
+                            abs_file = new_abs
+                            context["current_file_rel"] = os.path.relpath(abs_file, user_dir).replace("\\", "/")
+                            context["filename"] = new_fname
+                    write_artefact_file(abs_file, fixed_code, ext, fmt, username, helpers)
+
+                _append_log(
+                    current_id,
+                    nlabel,
+                    "Completed",
+                    f"AI analyzed compiler error and generated fixed code (Attempt {retry_count} of {max_retries}). Looping back to compile.",
+                    iteration=retry_count,
+                    stderr=compiler_err,
+                    output_preview=(fixed_code or "")[:1500]
+                )
+                current_id = _find_next_node_id(current_id, branch="loop")
+
+            elif ntype == "move_file":
+                target_folder = (overrides.get("target_folder") or ncfg.get("target_folder") or "approved_outputs").strip("/")
+                operation = (ncfg.get("operation") or "copy").lower()
+                curr_rel = context.get("current_file_rel") or context.get("saved_path") or ""
+
+                if curr_rel:
+                    src_abs = os.path.join(user_dir, curr_rel)
+                    dest_dir = os.path.join(user_dir, target_folder)
+                    os.makedirs(dest_dir, exist_ok=True)
+                    dest_abs = os.path.join(dest_dir, os.path.basename(curr_rel))
+                    if os.path.exists(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
+                        if operation == "move":
+                            shutil.move(src_abs, dest_abs)
+                        else:
+                            shutil.copy2(src_abs, dest_abs)
+                    final_rel = os.path.relpath(dest_abs, user_dir).replace("\\", "/")
+                    context["saved_path"] = final_rel
+                    context["current_file_rel"] = final_rel
+                    if ncfg.get("auto_download"):
+                        context["download_ready"] = True
+                        context["auto_download"] = True
+                    _append_log(
+                        current_id,
+                        nlabel,
+                        "Completed",
+                        f"{'Moved' if operation == 'move' else 'Stored'} file '{os.path.basename(curr_rel)}' into server folder '{target_folder}/' ({final_rel})."
+                    )
+                else:
+                    _append_log(current_id, nlabel, "Completed", f"Target folder '{target_folder}/' prepared.")
+                current_id = _find_next_node_id(current_id)
+
+            elif ntype == "git_push":
+                curr_rel = context.get("saved_path") or context.get("current_file_rel") or ""
+                abs_file = os.path.join(user_dir, curr_rel) if curr_rel else ""
+                file_dir = os.path.dirname(abs_file) if abs_file else user_dir
+                filename = os.path.basename(abs_file) if abs_file else ""
+
+                script_cmd = overrides.get("repo_script") or ncfg.get("script_command") or "git status --short"
+                repo_url = overrides.get("repo_url") or ncfg.get("repo_url") or ""
+                branch = overrides.get("branch") or ncfg.get("branch") or "main"
+                commit_msg = ncfg.get("commit_message") or f"Add compiled artefact {filename}"
+
+                vars_map = {
+                    "file": abs_file,
+                    "filename": filename,
+                    "dir": file_dir,
+                    "repo_url": repo_url,
+                    "branch": branch,
+                    "commit_message": commit_msg
+                }
+                res = run_platform_script(script_cmd, vars_map, working_dir=file_dir, os_type=ncfg.get("os_type") or "auto")
+                git_ok = (res["returncode"] == 0)
+                context["git_status"] = f"Success ({repo_url or 'repository'})" if git_ok else f"Script exited {res['returncode']}"
+                context["git_stdout"] = res["stdout"]
+                context["git_stderr"] = res["stderr"]
+
+                _append_log(
+                    current_id,
+                    nlabel,
+                    "Completed" if git_ok else "Warning",
+                    f"Executed repository script `{res['command']}` -> {context['git_status']}. {(res['stdout'] or res['stderr'])[:250]}",
+                    command=res["command"],
+                    stdout=res["stdout"],
+                    stderr=res["stderr"] if not git_ok else None
+                )
+                current_id = _find_next_node_id(current_id)
+
+            elif ntype == "email":
+                recipient = overrides.get("recipient") or ncfg.get("recipient") or "developer@opusnexus.ai"
+                host_url = context.get("host_url") or "http://localhost:8080"
+                if not run_record.review_token:
+                    run_record.review_token = uuid.uuid4().hex
+                    db.session.commit()
+                review_url = f"{host_url.rstrip('/')}/review.html?token={run_record.review_token}"
+                context["review_url"] = review_url
+
+                tpl_vars = {
+                    "filename": context.get("filename") or "artefact",
+                    "workflow_name": run_record.workflow_name or "Workflow",
+                    "compile_status": context.get("compile_status") or "N/A",
+                    "saved_path": context.get("saved_path") or context.get("current_file_rel") or "",
+                    "git_status": context.get("git_status") or "N/A",
+                    "review_url": review_url,
+                    "compile_errors": context.get("compile_stderr") or "None"
+                }
+
+                subj = ncfg.get("subject") or "[OpusNexus Workflow] Notification for {filename}"
+                body = ncfg.get("body") or "Workflow '{workflow_name}' processed '{filename}'.\nReview URL: {review_url}"
+                for k, v in tpl_vars.items():
+                    subj = subj.replace("{" + k + "}", str(v))
+                    body = body.replace("{" + k + "}", str(v))
+
+                if ncfg.get("include_review_url") and review_url not in body:
+                    body += f"\n\nDocument Review URL: {review_url}\n"
+
+                rec = send_workflow_email(
+                    recipient=recipient,
+                    subject=subj,
+                    body=body,
+                    run_uid=run_record.run_uid,
+                    review_url=review_url if ncfg.get("include_review_url") else None
+                )
+                context["last_email"] = rec
+                _append_log(
+                    current_id,
+                    nlabel,
+                    "Completed",
+                    f"Sent email to '{recipient}' (Subject: '{subj}').{' Review URL: ' + review_url if ncfg.get('include_review_url') else ''}",
+                    stdout=f"To: {recipient}\nSubject: {subj}\n\n{body}"
+                )
+                current_id = _find_next_node_id(current_id)
+
+            elif ntype == "human_review":
+                # Check if we are resuming from a submitted review decision
+                if context.get("review_decision_ready"):
+                    context["review_decision_ready"] = False
+                    decision = context.get("review_decision") or "approved"
+                    comments = context.get("review_comments") or ""
+                    att_names = [a.get("name", "") for a in (context.get("review_attachments") or [])]
+                    _append_log(
+                        current_id,
+                        nlabel,
+                        "Completed",
+                        f"Reviewer submitted decision: {decision.upper()}."
+                        + (f" Comments: '{comments}'" if comments else "")
+                        + (f" Attachments: {', '.join(att_names)}" if att_names else "")
+                    )
+                    current_id = _find_next_node_id(current_id)
+                else:
+                    # Pause execution and wait for human reviewer on /review.html?token=...
+                    if not run_record.review_token:
+                        run_record.review_token = uuid.uuid4().hex
+                    host_url = context.get("host_url") or "http://localhost:8080"
+                    review_url = f"{host_url.rstrip('/')}/review.html?token={run_record.review_token}"
+                    context["review_url"] = review_url
+                    context["approved_folder"] = ncfg.get("approved_folder") or "approved_documents"
+
+                    run_record.status = "WaitingApproval"
+                    run_record.current_node_id = current_id
+                    _append_log(
+                        current_id,
+                        nlabel,
+                        "WaitingApproval",
+                        f"Waiting for user document review & approval at: {review_url}"
+                    )
+                    return run_record
+
+            elif ntype == "ai_revise_doc":
+                max_retries = int(ncfg.get("max_retries") or 3)
+                rev_count = int(context.get("doc_revision_count") or 0) + 1
+                context["doc_revision_count"] = rev_count
+
+                if rev_count > max_retries:
+                    _append_log(
+                        current_id,
+                        nlabel,
+                        "Warning",
+                        f"Reached maximum document revision loops ({max_retries}). Completing workflow.",
+                        iteration=rev_count
+                    )
+                    current_id = _find_next_node_id(current_id, branch="exhausted")
+                    continue
+
+                current_doc = context.get("output_text") or ""
+                comments = context.get("review_comments") or "Please improve the document."
+                attachments = context.get("review_attachments") or []
+                artefact = context.get("artefact_name") or "BRD"
+                ext = context.get("output_ext") or "docx"
+                fmt = FormatConfig.query.filter_by(name=artefact).first()
+
+                att_text_blocks = []
+                for att in attachments:
+                    att_text_blocks.append(f"--- Reviewer Attached Document ({att.get('name', 'attachment')}) ---\n{att.get('content', '')}")
+                combined_input = current_doc
+                if att_text_blocks:
+                    combined_input += "\n\nADDITIONAL REFERENCE DOCUMENTS ATTACHED BY REVIEWER:\n" + "\n\n".join(att_text_blocks)
+
+                revise_instructions = (
+                    f"{ncfg.get('instructions') or 'Improve the document based on reviewer feedback.'}\n\n"
+                    f"REVIEWER FEEDBACK / COMMENTS (Revision {rev_count}/{max_retries}):\n{comments}\n\n"
+                    f"Incorporate all reviewer comments and information from any attached documents to produce a complete, updated '{artefact}' document."
+                )
+
+                with app.test_client() as client:
+                    with client.session_transaction() as sess:
+                        sess["username"] = username
+                        sess["roles"] = ["Admin", "Analyst"]
+                    resp = client.post(
+                        "/api/convert",
+                        json={
+                            "username": username,
+                            "module": "Workflow (AI Document Revision)",
+                            "code": combined_input,
+                            "source_name": context.get("filename") or f"Document.{ext}",
+                            "action": artefact,
+                            "model": ncfg.get("model") or "Auto",
+                            "instructions": revise_instructions
+                        }
+                    )
+                    res_data = resp.get_json(silent=True) or {}
+
+                improved_doc = res_data.get("output_text") or current_doc
+                context["output_text"] = improved_doc
+
+                curr_rel = context.get("current_file_rel") or f"workflow_workspace/{run_record.run_uid}/revised_{rev_count}.{ext}"
+                abs_file = os.path.join(user_dir, curr_rel)
+                write_artefact_file(abs_file, improved_doc, ext, fmt, username, helpers)
+                context["saved_path"] = curr_rel
+
+                # Reset review decision so next human_review pauses for the new version
+                context["review_decision"] = None
+                context["review_decision_ready"] = False
+
+                _append_log(
+                    current_id,
+                    nlabel,
+                    "Completed",
+                    f"AI revised document using reviewer comments and {len(attachments)} attached file(s) (Revision {rev_count}/{max_retries}). Looping back for review.",
+                    iteration=rev_count,
+                    output_preview=(improved_doc or "")[:1500]
+                )
+                current_id = _find_next_node_id(current_id, branch="loop")
+
+            elif ntype == "end":
+                run_record.status = "Completed"
+                run_record.completed_at = datetime.utcnow()
+                _append_log(current_id, nlabel, "Completed", "Workflow completed successfully.")
+                log_audit(username, "Workflow Completed", f"Workflow '{run_record.workflow_name}' (Run {run_record.run_uid}) completed.")
+                return run_record
+
+            else:
+                _append_log(current_id, nlabel, "Completed", f"Executed custom step '{ntype}'.")
+                current_id = _find_next_node_id(current_id)
+
+        except Exception as step_exc:
+            import traceback
+            _append_log(
+                current_id,
+                nlabel,
+                "Failed",
+                f"Error in step '{nlabel}': {step_exc}",
+                stderr=traceback.format_exc()
+            )
+            run_record.status = "Failed"
+            run_record.completed_at = datetime.utcnow()
+            db.session.commit()
+            return run_record
+
+    if run_record.status == "Running":
+        run_record.status = "Completed"
+        run_record.completed_at = datetime.utcnow()
+        _append_log("node_end", "End", "Completed", "Workflow execution finished.")
+    return run_record

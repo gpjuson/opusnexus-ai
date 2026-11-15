@@ -10,6 +10,9 @@ services:
     volumes:
       - ./instance:/app/instance
       - ./sources:/app/sources
-      # Optional: Mount your source code for hot-reloading (if you change CMD to use flask run)
-      # - .:/app
+      - ./server_documents:/app/server_documents
+      - ./static:/app/static
+      - ./app.py:/app/app.py
+      - ./workflow_engine.py:/app/workflow_engine.py
+      - ./cli.py:/app/cli.py
       - ~/.config/gcloud:/root/.config/gcloud

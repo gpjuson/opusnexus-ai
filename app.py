@@ -474,6 +474,34 @@ class AiUsageLog(db.Model):
     projected_cost_usd = db.Column(db.Float, nullable=True)
     details = db.Column(db.String(255), nullable=True)
 
+class WorkflowDefinition(db.Model):
+    __tablename__ = 'workflow_definition'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(150), unique=True, nullable=False, index=True)
+    description = db.Column(db.String(500), nullable=True, default='')
+    meta_prompt = db.Column(db.Text, nullable=True, default='')
+    config_json = db.Column(db.Text, nullable=False, default='{}')
+    created_by = db.Column(db.String(100), nullable=True, default='admin')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    is_enabled = db.Column(db.Boolean, default=True)
+
+class WorkflowRun(db.Model):
+    __tablename__ = 'workflow_run'
+    id = db.Column(db.Integer, primary_key=True)
+    run_uid = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    workflow_id = db.Column(db.Integer, db.ForeignKey('workflow_definition.id', ondelete='SET NULL'), nullable=True)
+    workflow_name = db.Column(db.String(150), nullable=False)
+    status = db.Column(db.String(40), default='Running', index=True)  # Running, WaitingApproval, Completed, Failed
+    triggered_by = db.Column(db.String(100), nullable=False, default='admin')
+    trigger_source = db.Column(db.String(30), default='UI')  # UI, CLI, REST_API
+    current_node_id = db.Column(db.String(100), nullable=True)
+    context_json = db.Column(db.Text, default='{}')
+    logs_json = db.Column(db.Text, default='[]')
+    review_token = db.Column(db.String(100), unique=True, nullable=True, index=True)
+    started_at = db.Column(db.DateTime, default=datetime.utcnow)
+    completed_at = db.Column(db.DateTime, nullable=True)
+
 # Currency exchange rates relative to USD
 CURRENCY_RATES = {
     'USD': {'symbol': '$', 'rate': 1.0, 'name': 'US Dollar'},
@@ -1197,6 +1225,7 @@ with app.app_context():
         # Dashboard & Workspace Features
         ('Nexus Studio', 'Access to Nexus Studio (Document & Code Analysis)'),
         ('Bulk Upload', 'Access to Bulk Processor Operations'),
+        ('Workflow Manager', 'Access to Workflow Manager & Automation Engine'),
         ('File Explorer', 'Access to Server File Explorer'),
         ('Admin Panel', 'Access to System Administration'),
         ('AI Usage & Meter', 'Access to AI Token and Cost Usage Meter'),
@@ -1270,7 +1299,7 @@ with app.app_context():
         db.session.add_all([developer_role, analyst_role, admin_role])
         db.session.commit()
         
-        for fname in ('Nexus Studio', 'File Explorer', 'My Preferences', 'AI Usage & Meter') + file_explorer_perm_names:
+        for fname in ('Nexus Studio', 'Workflow Manager', 'File Explorer', 'My Preferences', 'AI Usage & Meter') + file_explorer_perm_names:
             feat = Feature.query.filter_by(name=fname).first()
             if feat:
                 db.session.add(RoleFeatures(role_id=developer_role.id, feature_id=feat.id, access_level='write'))
@@ -1297,11 +1326,11 @@ with app.app_context():
                     db.session.add(RoleFeatures(role_id=admin_role.id, feature_id=feat.id, access_level='write'))
             db.session.commit()
 
-        # If 'My Preferences' or 'AI Usage & Meter' was newly seeded, grant it to Developer and Analyst roles by default
-        for rname in ('Developer', 'Analyst'):
+        # If 'My Preferences', 'AI Usage & Meter', or 'Workflow Manager' was newly seeded, grant it to Developer and Analyst roles by default
+        for rname in ('Developer', 'Analyst', 'Nexus Studio'):
             r_obj = Role.query.filter_by(name=rname).first()
             if r_obj:
-                for fname in ('My Preferences', 'AI Usage & Meter'):
+                for fname in ('My Preferences', 'AI Usage & Meter', 'Workflow Manager'):
                     if fname in newly_seeded_features:
                         feat = Feature.query.filter_by(name=fname).first()
                         if feat and not RoleFeatures.query.filter_by(role_id=r_obj.id, feature_id=feat.id).first():
@@ -1337,6 +1366,24 @@ with app.app_context():
     for u_obj in User.query.all():
         if u_obj.username:
             os.makedirs(os.path.join(base_docs_dir, u_obj.username), exist_ok=True)
+
+    # Seed default workflows if table is empty
+    try:
+        from workflow_engine import DEFAULT_WORKFLOWS
+        if WorkflowDefinition.query.count() == 0:
+            for wf_tpl in DEFAULT_WORKFLOWS:
+                db.session.add(WorkflowDefinition(
+                    name=wf_tpl["name"],
+                    description=wf_tpl["description"],
+                    meta_prompt=wf_tpl["meta_prompt"],
+                    config_json=json.dumps(wf_tpl["config"]),
+                    created_by="admin",
+                    is_enabled=True
+                ))
+            db.session.commit()
+    except Exception as wf_seed_err:
+        print(f"Warning: Could not seed default workflows: {wf_seed_err}")
+        db.session.rollback()
 
 def load_config_properties(filepath="config.properties"):
     props = {}
@@ -1570,6 +1617,7 @@ def log_user_access():
 DASHBOARD_FEATURE_NAMES = [
     'Nexus Studio',
     'Bulk Upload',
+    'Workflow Manager',
     'File Explorer',
     'Admin Panel',
     'AI Usage & Meter'
@@ -3263,8 +3311,8 @@ def parse_document():
 
 @app.route('/api/convert', methods=['POST'])
 def convert_code():
-    if 'username' in session and not has_feature_access(['Nexus Studio', 'Bulk Upload'], require_write=True):
-        return jsonify({"error": "Forbidden: Read-only access to Nexus Studio / Bulk Processor"}), 403
+    if 'username' in session and not has_feature_access(['Nexus Studio', 'Bulk Upload', 'Workflow Manager'], require_write=True):
+        return jsonify({"error": "Forbidden: Read-only access to Nexus Studio / Bulk Processor / Workflow Manager"}), 403
     data = request.json
     session_user = session.get('username')
     username = session_user if session_user else (data.get('username') or 'default_user')
@@ -3876,7 +3924,35 @@ def convert_code():
                     total_tokens = getattr(usage_meta, 'total_token_count', input_tokens + output_tokens)
     except Exception as e:
         if "credentials" in str(e).lower() or "defaultcredentialserror" in str(e).lower() or "urlopen error" in str(e).lower() or "connection" in str(e).lower():
-            output = f"<h2>Functional Specification Document</h2>\n<p>Generated solution description for {action}.</p>\n===AI_NOTES_SPLIT===\nLocal mock run details:\n- Fallback activated."
+            act_low = (action or "").lower()
+            if "python" in act_low:
+                output = (
+                    f"# Generated {action} by {author_name} on {current_dt}\n"
+                    f"def execute_converted_program():\n"
+                    f"    print('OpusNexus converted program executed successfully')\n"
+                    f"    return True\n\n"
+                    f"if __name__ == '__main__':\n"
+                    f"    execute_converted_program()\n"
+                    f"===AI_NOTES_SPLIT===\nLocal mock run details:\n- Python fallback activated."
+                )
+            elif "java" in act_low:
+                output = (
+                    f"// Generated {action} by {author_name} on {current_dt}\n"
+                    f"public class CustVipExtract {{\n"
+                    f"    public static void main(String[] args) {{\n"
+                    f"        System.out.println(\"OpusNexus converted program executed successfully\");\n"
+                    f"    }}\n"
+                    f"}}\n"
+                    f"===AI_NOTES_SPLIT===\nLocal mock run details:\n- Java fallback activated."
+                )
+            elif "shell" in act_low or act_low.endswith("sh"):
+                output = (
+                    f"#!/bin/sh\n# Generated {action} by {author_name} on {current_dt}\n"
+                    f"echo \"OpusNexus converted script executed\"\n"
+                    f"===AI_NOTES_SPLIT===\nLocal mock run details:\n- Shell fallback activated."
+                )
+            else:
+                output = f"<h2>Functional Specification Document</h2>\n<p>Generated solution description for {action}.</p>\n===AI_NOTES_SPLIT===\nLocal mock run details:\n- Fallback activated."
         else:
             return jsonify({"error": str(e)}), 500
 
@@ -5134,6 +5210,1029 @@ def bulk_task_action():
             "is_running": state['is_running'],
             "is_paused": state['is_paused']
         })
+
+
+# ===========================================================================
+# OPUS NEXUS SECURITY: BASIC AUTHENTICATION & KNOWN USER VERIFICATION
+# (Used by CLI, REST API v1, and Workflow Engine)
+# ===========================================================================
+
+def authenticate_user_credentials(username, password, source="API"):
+    """Validate username and password against OpusNexus User table, enforcing
+    known-user check, enabled status, max failed login attempts, and password expiry.
+    Returns (user_obj, error_message, status_code)."""
+    if not username or password is None:
+        return None, "Authentication required: provide valid Basic Auth credentials (username and password).", 401
+
+    user = User.query.filter_by(username=username.strip()).first()
+    if not user:
+        log_audit(username, f"{source} Auth Failed", "Unknown user")
+        return None, f"Authentication failed: unknown user '{username}'. Only registered OpusNexus users are allowed.", 401
+
+    if user.is_enabled is False:
+        log_audit(user.username, f"{source} Auth Blocked", "Account is disabled")
+        return None, "Account is disabled. Please contact an administrator.", 403
+
+    settings = GlobalSettings.query.first()
+    max_attempts = settings.max_failed_login_attempts if (settings and settings.max_failed_login_attempts) else 5
+
+    if (user.failed_login_attempts or 0) >= max_attempts:
+        log_audit(user.username, f"{source} Auth Blocked", f"Account locked ({user.failed_login_attempts} failed attempts)")
+        return None, f"Account locked due to {user.failed_login_attempts} failed login attempts.", 403
+
+    if not check_password_hash(user.password_hash, password):
+        user.failed_login_attempts = (user.failed_login_attempts or 0) + 1
+        db.session.commit()
+        log_audit(user.username, f"{source} Auth Failed", f"Invalid password ({user.failed_login_attempts}/{max_attempts})")
+        return None, "Invalid credentials.", 401
+
+    exp_months = settings.password_expiration_months if settings else 6
+    if user.password_changed_at:
+        exp_date = user.password_changed_at + timedelta(days=exp_months * 30)
+        if datetime.utcnow() > exp_date:
+            log_audit(user.username, f"{source} Auth Failed", "Password expired")
+            return None, "Password expired. Please reset your password or contact an administrator.", 403
+
+    if user.failed_login_attempts:
+        user.failed_login_attempts = 0
+        db.session.commit()
+
+    get_user_dir(user.username)
+    return user, None, 200
+
+
+def authenticate_api_or_session(required_features=None, require_write=False):
+    """Authenticate an incoming HTTP request using either:
+    1) HTTP Basic Auth header (`Authorization: Basic base64(user:pass)`),
+    2) Custom headers (`X-OpusNexus-User` and `X-OpusNexus-Password`),
+    3) Active logged-in Flask session (`session['username']`).
+    Also checks Role Feature permissions if `required_features` is specified.
+    Returns (user_obj, error_response_or_None)."""
+    user = None
+
+    # 1. Check HTTP Basic Auth
+    auth = request.authorization
+    if auth and auth.username is not None:
+        user, err_msg, code = authenticate_user_credentials(auth.username, auth.password or "", source="REST_API")
+        if not user:
+            resp = jsonify({"status": "error", "error": err_msg})
+            resp.status_code = code
+            if code == 401:
+                resp.headers["WWW-Authenticate"] = 'Basic realm="OpusNexus AI REST API"'
+            return None, resp
+
+    # 2. Check custom headers
+    if not user:
+        hdr_user = request.headers.get("X-OpusNexus-User")
+        hdr_pass = request.headers.get("X-OpusNexus-Password")
+        if hdr_user is not None:
+            user, err_msg, code = authenticate_user_credentials(hdr_user, hdr_pass or "", source="REST_API")
+            if not user:
+                return None, (jsonify({"status": "error", "error": err_msg}), code)
+
+    # 3. Check active web session
+    if not user and "username" in session:
+        s_user = User.query.filter_by(username=session["username"]).first()
+        if s_user and s_user.is_enabled is not False:
+            user = s_user
+
+    if not user:
+        resp = jsonify({
+            "status": "error",
+            "error": "Unauthorized: Basic Authentication required. Only known OpusNexus users are allowed."
+        })
+        resp.status_code = 401
+        resp.headers["WWW-Authenticate"] = 'Basic realm="OpusNexus AI REST API"'
+        return None, resp
+
+    # Check feature permissions if requested
+    if required_features:
+        if isinstance(required_features, str):
+            required_features = [required_features]
+        perms, _ = get_user_feature_permissions(user)
+        is_admin = any(r.name == "Admin" for r in user.roles) or user.username == "admin"
+        if not is_admin:
+            allowed_levels = ("write",) if require_write else ("read", "write")
+            if not any(perms.get(fn) in allowed_levels for fn in required_features):
+                return None, (jsonify({
+                    "status": "error",
+                    "error": f"Forbidden: User '{user.username}' lacks {'write' if require_write else 'read'} permission for {', '.join(required_features)}."
+                }), 403)
+
+    return user, None
+
+
+def _get_workflow_helpers():
+    return {
+        "FormatConfig": FormatConfig,
+        "get_user_dir": get_user_dir,
+        "get_secure_path": get_secure_path,
+        "is_document_artefact": is_document_artefact,
+        "resolve_template_file": resolve_template_file,
+        "docx_template_for": docx_template_for,
+        "build_docx_from_template": build_docx_from_template,
+        "build_xlsx_from_content": build_xlsx_from_content,
+        "html_or_text_to_markdown": html_or_text_to_markdown,
+        "log_audit": log_audit,
+    }
+
+
+def _serialize_workflow_def(wf):
+    try:
+        cfg = json.loads(wf.config_json or "{}")
+    except Exception:
+        cfg = {"version": "1.0", "nodes": [], "edges": []}
+    return {
+        "id": wf.id,
+        "name": wf.name,
+        "description": wf.description or "",
+        "meta_prompt": wf.meta_prompt or "",
+        "config": cfg,
+        "created_by": wf.created_by or "admin",
+        "created_at": wf.created_at.strftime("%Y-%m-%d %H:%M:%S") if wf.created_at else "",
+        "updated_at": wf.updated_at.strftime("%Y-%m-%d %H:%M:%S") if wf.updated_at else "",
+        "is_enabled": bool(wf.is_enabled),
+    }
+
+
+def _serialize_workflow_run(run_rec, include_output=False):
+    try:
+        ctx = json.loads(run_rec.context_json or "{}")
+    except Exception:
+        ctx = {}
+    try:
+        logs = json.loads(run_rec.logs_json or "[]")
+    except Exception:
+        logs = []
+
+    total_elapsed_ms = ctx.get("total_elapsed_ms")
+    if total_elapsed_ms is None:
+        total_elapsed_ms = round(sum(float(lg.get("elapsed_ms") or 0.0) for lg in logs), 1)
+    total_elapsed_display = ctx.get("total_elapsed_display") or (
+        f"{int(round(total_elapsed_ms))} ms" if total_elapsed_ms < 1000.0 else f"{total_elapsed_ms / 1000.0:.2f}s"
+    )
+
+    ctx_summary = {
+        "filename": ctx.get("filename") or "",
+        "artefact_name": ctx.get("artefact_name") or "",
+        "artefact_kind": ctx.get("artefact_kind") or "",
+        "output_ext": ctx.get("output_ext") or "",
+        "pickup_origin": ctx.get("pickup_origin") or "",
+        "staged_input_files": ctx.get("staged_input_files") or [],
+        "saved_path": ctx.get("saved_path") or ctx.get("current_file_rel") or "",
+        "produced_files": ctx.get("produced_files") or [],
+        "compile_status": ctx.get("compile_status") or "",
+        "compile_success": ctx.get("compile_success"),
+        "compile_retry_count": ctx.get("compile_retry_count") or 0,
+        "doc_revision_count": ctx.get("doc_revision_count") or 0,
+        "git_status": ctx.get("git_status") or "",
+        "review_url": ctx.get("review_url") or "",
+        "review_decision": ctx.get("review_decision") or "",
+        "review_comments": ctx.get("review_comments") or "",
+        "download_ready": bool(ctx.get("download_ready")),
+        "auto_download": bool(ctx.get("auto_download")),
+        "total_tokens": ctx.get("total_tokens") or 0,
+        "total_elapsed_ms": total_elapsed_ms,
+        "total_elapsed_display": total_elapsed_display,
+    }
+    if include_output:
+        ctx_summary["output_text"] = ctx.get("output_text") or ""
+
+    return {
+        "id": run_rec.id,
+        "run_uid": run_rec.run_uid,
+        "workflow_id": run_rec.workflow_id,
+        "workflow_name": run_rec.workflow_name,
+        "status": run_rec.status,
+        "triggered_by": run_rec.triggered_by,
+        "trigger_source": run_rec.trigger_source,
+        "current_node_id": run_rec.current_node_id,
+        "review_token": run_rec.review_token,
+        "review_url": f"/review.html?token={run_rec.review_token}" if run_rec.review_token else "",
+        "download_url": f"/api/workflows/runs/{run_rec.run_uid}/download",
+        "context": ctx_summary,
+        "logs": logs,
+        "started_at": run_rec.started_at.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] + " UTC" if run_rec.started_at else "",
+        "completed_at": run_rec.completed_at.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] + " UTC" if run_rec.completed_at else "",
+        "total_elapsed_ms": total_elapsed_ms,
+        "total_elapsed_display": total_elapsed_display,
+    }
+
+
+# ===========================================================================
+# REST API v1 (Nexus Studio, Bulk Processor, and Workflow Execution)
+# Secured with OpusNexus Basic Authentication
+# ===========================================================================
+
+@app.route('/api/v1/artefacts', methods=['GET'])
+def api_v1_list_artefacts():
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    formats = FormatConfig.query.filter_by(enabled=True).order_by(FormatConfig.name).all()
+    return jsonify({
+        "status": "success",
+        "user": user.username,
+        "artefacts": [
+            {
+                "id": f.id,
+                "name": f.name,
+                "usage": f.usage,
+                "type": f.type,
+                "default_ai_model": f.default_ai_model or "",
+                "default_output_type": f.default_output_type or "html",
+                "default_output_filename": f.default_output_filename or "",
+                "target_language": f.target_language or "",
+                "enable_dlp": bool(f.enable_dlp),
+                "template_path": f.template_path or "",
+            }
+            for f in formats
+        ]
+    })
+
+
+@app.route('/api/v1/models', methods=['GET'])
+def api_v1_list_models():
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    active_provider = AiProvider.query.filter_by(is_active=True).first()
+    q = ModelConfig.query.filter_by(enabled=True)
+    if active_provider:
+        q = q.filter_by(provider_id=active_provider.id)
+    models = q.order_by(ModelConfig.name).all()
+    return jsonify({
+        "status": "success",
+        "user": user.username,
+        "models": [
+            {
+                "id": m.id,
+                "name": m.name,
+                "thinking_level": m.thinking_level or "Medium",
+                "is_default": bool(m.is_default),
+                "description": m.description or "",
+            }
+            for m in models
+        ]
+    })
+
+
+@app.route('/api/v1/workflows', methods=['GET'])
+def api_v1_list_workflows():
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    wfs = WorkflowDefinition.query.filter_by(is_enabled=True).order_by(WorkflowDefinition.id).all()
+    return jsonify({
+        "status": "success",
+        "user": user.username,
+        "workflows": [_serialize_workflow_def(w) for w in wfs]
+    })
+
+
+@app.route('/api/v1/convert', methods=['POST'])
+@app.route('/api/v1/studio/convert', methods=['POST'])
+def api_v1_studio_convert():
+    """REST API endpoint to perform an operation in Nexus Studio (convert a program
+    or produce a document). Supports JSON payload or multipart/form-data file upload."""
+    user, err_resp = authenticate_api_or_session(
+        required_features=['Nexus Studio', 'Bulk Upload', 'Workflow Manager'],
+        require_write=True
+    )
+    if err_resp:
+        return err_resp
+
+    if request.content_type and 'multipart/form-data' in request.content_type.lower():
+        data = request.form.to_dict()
+        uploaded_file = request.files.get('file')
+        if uploaded_file:
+            raw_bytes = uploaded_file.read()
+            fname = uploaded_file.filename or 'uploaded_input'
+            extracted_imgs = []
+            parsed = process_file_bytes(raw_bytes, fname, depth=0, extracted_images=extracted_imgs)
+            data['code'] = parsed or raw_bytes.decode('utf-8', errors='ignore')
+            data['source_name'] = fname
+    else:
+        data = request.get_json(silent=True) or {}
+
+    artefact_name = (data.get('artefact') or data.get('action') or data.get('format') or '').strip()
+    if not artefact_name:
+        return jsonify({"status": "error", "error": "Parameter 'artefact' (or 'action') is required."}), 400
+
+    fmt = FormatConfig.query.filter_by(name=artefact_name).first()
+    if not fmt:
+        return jsonify({"status": "error", "error": f"Artefact Type '{artefact_name}' not found."}), 404
+
+    source_text = data.get('code') or ''
+    input_file_path = data.get('input_file_path') or ''
+    source_name = data.get('source_name') or (os.path.basename(input_file_path) if input_file_path else 'api_input')
+
+    if not source_text and not input_file_path:
+        return jsonify({"status": "error", "error": "Either 'code', 'input_file_path', or an uploaded 'file' must be provided."}), 400
+
+    # Check if caller also requested a workflow to run on the artefact
+    workflow_ref = data.get('workflow') or data.get('workflow_id') or data.get('workflow_name')
+    if workflow_ref:
+        return _trigger_workflow_for_user(user, workflow_ref, data, trigger_source="REST_API")
+
+    model_val = data.get('model') or fmt.default_ai_model or 'Auto'
+    model_id = data.get('model_id')
+    if not model_id and str(model_val).isdigit():
+        model_id = int(model_val)
+        m_cfg = db.session.get(ModelConfig, model_id)
+        if m_cfg:
+            model_val = m_cfg.name
+
+    output_type = (data.get('output_type') or fmt.default_output_type or 'html').lower().lstrip('.')
+    output_file_path = data.get('output_file_path') or ''
+    extra_refs = data.get('source_references') or []
+    source_refs = list(fmt.default_references or []) + (extra_refs if isinstance(extra_refs, list) else [])
+
+    payload = {
+        "username": user.username,
+        "module": "REST API (Nexus Studio)",
+        "code": source_text,
+        "input_file_path": input_file_path,
+        "source_name": source_name,
+        "action": fmt.name,
+        "model": model_val,
+        "model_id": model_id,
+        "instructions": data.get('instructions') or '',
+        "language": data.get('language') if data.get('language') is not None else (fmt.target_language or ''),
+        "source_references": source_refs,
+        "enableDlp": bool(fmt.enable_dlp),
+        "output_file_path": output_file_path,
+    }
+    if data.get('thinking_level'):
+        payload['thinking_level'] = data.get('thinking_level')
+
+    with app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess['username'] = user.username
+            sess['fullname'] = user.fullname or user.username
+            sess['roles'] = [r.name for r in user.roles]
+            perms, flist = get_user_feature_permissions(user)
+            sess['features'] = flist
+            sess['feature_permissions'] = perms
+        resp = client.post('/api/convert', json=payload)
+        result = resp.get_json(silent=True) or {}
+
+    if resp.status_code != 200 or result.get('error'):
+        return jsonify({
+            "status": "error",
+            "error": result.get('error') or f"Conversion failed with HTTP {resp.status_code}"
+        }), resp.status_code if resp.status_code != 200 else 400
+
+    converted_output = result.get('output_text') or ''
+    rec_filename = result.get('recommended_filename') or f"{fmt.name}_{source_name}"
+    if not rec_filename.lower().endswith(f".{output_type}"):
+        rec_filename = f"{rec_filename}.{output_type}"
+
+    # If client requested direct binary file download (e.g. docx / xlsx)
+    if str(data.get('download', '')).lower() in ('true', '1', 'yes'):
+        if output_type == 'docx':
+            tpl = docx_template_for(resolve_template_file(fmt.template_path))
+            docx_bytes = build_docx_from_template(
+                converted_output, tpl, title=os.path.splitext(rec_filename)[0], author=user.fullname or user.username
+            )
+            return send_file(
+                io.BytesIO(docx_bytes),
+                as_attachment=True,
+                download_name=rec_filename,
+                mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            )
+        elif output_type == 'xlsx':
+            xlsx_bytes = build_xlsx_from_content(converted_output)
+            return send_file(
+                io.BytesIO(xlsx_bytes),
+                as_attachment=True,
+                download_name=rec_filename,
+                mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            )
+        elif output_type in ('md', 'markdown'):
+            md_bytes = html_or_text_to_markdown(converted_output).encode('utf-8')
+            return send_file(io.BytesIO(md_bytes), as_attachment=True, download_name=rec_filename, mimetype='text/markdown')
+        else:
+            raw_bytes = converted_output.encode('utf-8')
+            return send_file(io.BytesIO(raw_bytes), as_attachment=True, download_name=rec_filename, mimetype='text/plain')
+
+    return jsonify({
+        "status": "success",
+        "user": user.username,
+        "artefact": fmt.name,
+        "output_type": output_type,
+        "recommended_filename": rec_filename,
+        "saved_file_path": result.get('saved_file_path') or output_file_path or None,
+        "output": converted_output,
+        "notes": result.get('ai_notes') or "",
+        "usage": result.get('usage')
+    })
+
+
+@app.route('/api/v1/bulk/convert', methods=['POST'])
+def api_v1_bulk_convert():
+    """REST API endpoint to perform Bulk Processor operations on multiple files or server paths."""
+    user, err_resp = authenticate_api_or_session(
+        required_features=['Bulk Upload', 'Nexus Studio', 'Workflow Manager'],
+        require_write=True
+    )
+    if err_resp:
+        return err_resp
+
+    data = request.get_json(silent=True) or {}
+    items = data.get('items') or data.get('files') or []
+    default_artefact = data.get('artefact') or data.get('targetFormat') or 'L3 Java'
+    default_model = data.get('model') or 'Auto'
+    default_server_folder = data.get('server_folder') or data.get('serverFolder') or 'bulk_outputs'
+    default_output_type = data.get('output_type') or data.get('outputType') or ''
+    instructions = data.get('instructions') or ''
+
+    if not items or not isinstance(items, list):
+        return jsonify({"status": "error", "error": "Provide a non-empty 'items' list of files/sources to process."}), 400
+
+    results = []
+    with app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess['username'] = user.username
+            sess['fullname'] = user.fullname or user.username
+            sess['roles'] = [r.name for r in user.roles]
+            perms, flist = get_user_feature_permissions(user)
+            sess['features'] = flist
+            sess['feature_permissions'] = perms
+
+        for idx, item in enumerate(items):
+            if isinstance(item, str):
+                item = {"input_file_path": item, "name": os.path.basename(item)}
+            artefact = item.get('artefact') or item.get('targetFormat') or default_artefact
+            fmt = FormatConfig.query.filter_by(name=artefact).first()
+            out_ext = (item.get('output_type') or default_output_type or (fmt.default_output_type if fmt else 'html')).lstrip('.')
+            src_name = item.get('name') or item.get('source_name') or os.path.basename(item.get('input_file_path') or f'item_{idx+1}')
+            server_folder = (item.get('server_folder') or default_server_folder).strip('/')
+            out_rel = f"{server_folder}/{os.path.splitext(src_name)[0]}_{artefact}.{out_ext}" if server_folder else ""
+
+            payload = {
+                "username": user.username,
+                "module": "REST API (Bulk Processor)",
+                "code": item.get('code') or '',
+                "input_file_path": item.get('input_file_path') or '',
+                "source_name": src_name,
+                "action": artefact,
+                "model": item.get('model') or default_model,
+                "instructions": item.get('instructions') or instructions,
+                "output_file_path": out_rel
+            }
+            resp = client.post('/api/convert', json=payload)
+            r_json = resp.get_json(silent=True) or {}
+            if resp.status_code == 200 and not r_json.get('error'):
+                results.append({
+                    "index": idx,
+                    "source_name": src_name,
+                    "artefact": artefact,
+                    "status": "Done",
+                    "saved_file_path": r_json.get('saved_file_path') or out_rel,
+                    "recommended_filename": r_json.get('recommended_filename'),
+                    "output": r_json.get('output_text') if data.get('include_output', True) else None,
+                    "usage": r_json.get('usage')
+                })
+            else:
+                results.append({
+                    "index": idx,
+                    "source_name": src_name,
+                    "artefact": artefact,
+                    "status": "Error",
+                    "error": r_json.get('error') or f"HTTP {resp.status_code}"
+                })
+
+    return jsonify({
+        "status": "success",
+        "user": user.username,
+        "processed_count": len(results),
+        "results": results
+    })
+
+
+# ===========================================================================
+# WORKFLOW MANAGER & NATIVE WORKFLOW ENGINE ENDPOINTS
+# ===========================================================================
+
+def _resolve_workflow_by_ref(workflow_ref):
+    if workflow_ref is None:
+        return None
+    ref_str = str(workflow_ref).strip()
+    if ref_str.isdigit():
+        wf = db.session.get(WorkflowDefinition, int(ref_str))
+        if wf:
+            return wf
+    wf = WorkflowDefinition.query.filter(db.func.lower(WorkflowDefinition.name) == ref_str.lower()).first()
+    if wf:
+        return wf
+    return WorkflowDefinition.query.filter(WorkflowDefinition.name.ilike(f"%{ref_str}%")).first()
+
+
+def _trigger_workflow_for_user(user, workflow_ref, data, trigger_source="UI"):
+    import time
+    from workflow_engine import execute_workflow_run
+
+    wf = _resolve_workflow_by_ref(workflow_ref)
+    if not wf:
+        return jsonify({"status": "error", "error": f"Workflow '{workflow_ref}' not found."}), 404
+
+    try:
+        wf_config = json.loads(wf.config_json or "{}")
+    except Exception as e:
+        return jsonify({"status": "error", "error": f"Invalid workflow configuration JSON: {e}"}), 400
+
+    run_uid = f"wfrun_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+    review_token = uuid.uuid4().hex
+    host_url = request.host_url.rstrip("/") if request else "http://localhost:8080"
+
+    initial_context = {
+        "host_url": host_url,
+        "input_code": data.get("code") or "",
+        "input_file_path": data.get("input_file_path") or "",
+        "input_files": data.get("input_files") or [],
+        "source_name": data.get("source_name") or "",
+        "source_references": data.get("source_references") or [],
+        "overrides": {
+            "artefact": data.get("artefact") or data.get("action") or "",
+            "engine": data.get("engine") or "",
+            "model": data.get("model") or "",
+            "instructions": data.get("instructions") or "",
+            "output_type": data.get("output_type") or "",
+            "upload_folder": data.get("upload_folder") or "",
+            "target_folder": data.get("target_folder") or "",
+            "compile_script": data.get("compile_script") or "",
+            "repo_script": data.get("repo_script") or "",
+            "repo_url": data.get("repo_url") or "",
+            "recipient": data.get("recipient") or data.get("email") or "",
+        }
+    }
+    # Clean empty override strings so node defaults apply unless explicitly overridden
+    initial_context["overrides"] = {k: v for k, v in initial_context["overrides"].items() if v != ""}
+
+    run_rec = WorkflowRun(
+        run_uid=run_uid,
+        workflow_id=wf.id,
+        workflow_name=wf.name,
+        status="Running",
+        triggered_by=user.username,
+        trigger_source=trigger_source,
+        current_node_id="node_start",
+        context_json=json.dumps(initial_context),
+        logs_json="[]",
+        review_token=review_token,
+        started_at=datetime.utcnow()
+    )
+    db.session.add(run_rec)
+    db.session.commit()
+
+    log_audit(user.username, f"Trigger Workflow ({trigger_source})", f"Started workflow '{wf.name}' (Run {run_uid})")
+
+    async_run = bool(data.get("async_run"))
+    if async_run:
+        initial_payload = _serialize_workflow_run(run_rec, include_output=True)
+
+        def _bg_workflow_worker(target_uid, cfg_dict):
+            with app.app_context():
+                try:
+                    rec = WorkflowRun.query.filter_by(run_uid=target_uid).first()
+                    if not rec:
+                        return
+                    hlp = _get_workflow_helpers()
+                    execute_workflow_run(app, db, rec, cfg_dict, hlp, visual_pacing=True)
+                except Exception as bg_err:
+                    print(f"[Workflow Background Error] {bg_err}")
+
+        t = threading.Thread(target=_bg_workflow_worker, args=(run_uid, wf_config), daemon=True)
+        t.start()
+        return jsonify({
+            "status": "success",
+            "async": True,
+            "run": initial_payload
+        })
+
+    helpers = _get_workflow_helpers()
+    run_rec = execute_workflow_run(app, db, run_rec, wf_config, helpers)
+
+    return jsonify({
+        "status": "success",
+        "run": _serialize_workflow_run(run_rec, include_output=True)
+    })
+
+
+@app.route('/api/v1/workflows/execute', methods=['POST'])
+@app.route('/api/v1/workflows/<workflow_ref>/execute', methods=['POST'])
+@app.route('/api/v1/workflows/<workflow_ref>/run', methods=['POST'])
+def api_v1_execute_workflow(workflow_ref=None):
+    """REST API endpoint to execute a workflow by ID or name with Basic Authentication."""
+    user, err_resp = authenticate_api_or_session(
+        required_features=['Workflow Manager', 'Nexus Studio', 'Bulk Upload'],
+        require_write=True
+    )
+    if err_resp:
+        return err_resp
+
+    if request.content_type and 'multipart/form-data' in request.content_type.lower():
+        data = request.form.to_dict()
+        uploaded_files = request.files.getlist('file') or request.files.getlist('files')
+        input_files = []
+        for uf in uploaded_files:
+            raw_b = uf.read()
+            fn = uf.filename or 'uploaded_file'
+            parsed = process_file_bytes(raw_b, fn, depth=0, extracted_images=[])
+            input_files.append({
+                "name": fn,
+                "content": parsed or raw_b.decode('utf-8', errors='ignore')
+            })
+        if input_files:
+            data['input_files'] = input_files
+            data['source_name'] = input_files[0]['name']
+    else:
+        data = request.get_json(silent=True) or {}
+
+    wf_ref = workflow_ref or data.get('workflow') or data.get('workflow_id') or data.get('workflow_name')
+    if not wf_ref:
+        return jsonify({"status": "error", "error": "Specify 'workflow' (name or ID) to execute."}), 400
+
+    source = data.get("trigger_source") or "REST_API"
+    return _trigger_workflow_for_user(user, wf_ref, data, trigger_source=source)
+
+
+@app.route('/api/v1/workflows/runs/<run_uid>', methods=['GET'])
+def api_v1_get_workflow_run(run_uid):
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    run_rec = WorkflowRun.query.filter_by(run_uid=run_uid).first()
+    if not run_rec:
+        return jsonify({"status": "error", "error": f"Workflow run '{run_uid}' not found."}), 404
+    return jsonify({
+        "status": "success",
+        "run": _serialize_workflow_run(run_rec, include_output=True)
+    })
+
+
+@app.route('/api/workflows', methods=['GET', 'POST'])
+def manage_workflows():
+    require_w = (request.method == 'POST')
+    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=require_w)
+    if err_resp:
+        return err_resp
+
+    if request.method == 'GET':
+        wfs = WorkflowDefinition.query.order_by(WorkflowDefinition.id).all()
+        return jsonify([_serialize_workflow_def(w) for w in wfs])
+
+    data = request.get_json(silent=True) or {}
+    wf_id = data.get('id')
+    name = (data.get('name') or '').strip()
+    description = (data.get('description') or '').strip()
+    meta_prompt = (data.get('meta_prompt') or '').strip()
+    config = data.get('config') or {"version": "1.0", "nodes": [], "edges": []}
+
+    if not name:
+        return jsonify({"error": "Workflow name is required."}), 400
+
+    if isinstance(config, str):
+        try:
+            config = json.loads(config)
+        except Exception as e:
+            return jsonify({"error": f"Invalid config JSON: {e}"}), 400
+
+    if wf_id:
+        wf = db.session.get(WorkflowDefinition, int(wf_id))
+        if not wf:
+            return jsonify({"error": "Workflow not found."}), 404
+        existing_name = WorkflowDefinition.query.filter(
+            WorkflowDefinition.name == name,
+            WorkflowDefinition.id != wf.id
+        ).first()
+        if existing_name:
+            return jsonify({"error": f"Another workflow named '{name}' already exists."}), 400
+        wf.name = name
+        wf.description = description
+        wf.meta_prompt = meta_prompt
+        wf.config_json = json.dumps(config)
+        wf.updated_at = datetime.utcnow()
+        action_label = "Update Workflow"
+    else:
+        existing_name = WorkflowDefinition.query.filter_by(name=name).first()
+        if existing_name:
+            wf = existing_name
+            wf.description = description or wf.description
+            wf.meta_prompt = meta_prompt or wf.meta_prompt
+            wf.config_json = json.dumps(config)
+            wf.updated_at = datetime.utcnow()
+            action_label = "Update Workflow"
+        else:
+            wf = WorkflowDefinition(
+                name=name,
+                description=description,
+                meta_prompt=meta_prompt,
+                config_json=json.dumps(config),
+                created_by=user.username,
+                is_enabled=True
+            )
+            db.session.add(wf)
+            action_label = "Create Workflow"
+
+    db.session.commit()
+    log_audit(user.username, action_label, f"Workflow '{wf.name}' (ID {wf.id}) saved.")
+    return jsonify({"status": "success", "workflow": _serialize_workflow_def(wf)})
+
+
+@app.route('/api/workflows/<int:wf_id>', methods=['DELETE'])
+def delete_workflow(wf_id):
+    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=True)
+    if err_resp:
+        return err_resp
+    wf = db.session.get(WorkflowDefinition, wf_id)
+    if not wf:
+        return jsonify({"error": "Workflow not found."}), 404
+    wname = wf.name
+    db.session.delete(wf)
+    db.session.commit()
+    log_audit(user.username, "Delete Workflow", f"Deleted workflow '{wname}' (ID {wf_id})")
+    return jsonify({"status": "success"})
+
+
+@app.route('/api/workflows/generate_from_prompt', methods=['POST'])
+def generate_workflow_from_prompt():
+    """Chat-to-Workflow Builder: Parses a user's single meta-prompt (and optional
+    current workflow config) using AI in the background and returns a structured
+    JSON workflow configuration for rendering the interactive flowchart."""
+    from workflow_engine import build_ai_workflow_prompt, parse_meta_prompt_fallback
+
+    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=True)
+    if err_resp:
+        return err_resp
+
+    data = request.get_json(silent=True) or {}
+    meta_prompt = (data.get('meta_prompt') or '').strip()
+    current_config = data.get('current_config')
+
+    if not meta_prompt:
+        return jsonify({"error": "Please provide a meta-prompt describing your workflow."}), 400
+
+    formats = [f.name for f in FormatConfig.query.filter_by(enabled=True).order_by(FormatConfig.name).all()]
+    ai_prompt = build_ai_workflow_prompt(meta_prompt, formats, current_config=current_config)
+
+    generated_name = data.get('name') or "AI Generated Workflow"
+    generated_desc = "Generated from user meta-prompt"
+    generated_cfg = None
+
+    try:
+        with app.test_client() as client:
+            with client.session_transaction() as sess:
+                sess['username'] = user.username
+                sess['roles'] = [r.name for r in user.roles]
+            resp = client.post('/api/convert', json={
+                "username": user.username,
+                "module": "Workflow Manager (Chat-to-Workflow)",
+                "code": ai_prompt,
+                "source_name": "meta_prompt.txt",
+                "action": "Review only",
+                "model": data.get("model") or "Auto",
+                "instructions": "Output ONLY valid JSON representing the workflow definition (`name`, `description`, `config`). Do not wrap in HTML."
+            })
+            res_json = resp.get_json(silent=True) or {}
+            raw_out = (res_json.get("output_text") or "").strip()
+
+            # Try to extract JSON object if LLM returned valid workflow JSON
+            m_json = re.search(r"\{[\s\S]*\}", raw_out)
+            if m_json:
+                parsed_obj = json.loads(m_json.group(0))
+                if isinstance(parsed_obj, dict) and "config" in parsed_obj and isinstance(parsed_obj["config"].get("nodes"), list):
+                    generated_cfg = parsed_obj["config"]
+                    generated_name = parsed_obj.get("name") or generated_name
+                    generated_desc = parsed_obj.get("description") or generated_desc
+                elif isinstance(parsed_obj, dict) and isinstance(parsed_obj.get("nodes"), list):
+                    generated_cfg = parsed_obj
+    except Exception as e:
+        print(f"[Chat-to-Workflow] Falling back to deterministic parser: {e}")
+
+    if not generated_cfg or not generated_cfg.get("nodes"):
+        generated_cfg = parse_meta_prompt_fallback(meta_prompt, available_formats=formats)
+
+    log_audit(user.username, "Chat-to-Workflow Generation", f"Generated workflow flowchart from meta-prompt ({len(generated_cfg.get('nodes', []))} nodes)")
+    return jsonify({
+        "status": "success",
+        "name": generated_name,
+        "description": generated_desc,
+        "meta_prompt": meta_prompt,
+        "config": generated_cfg
+    })
+
+
+@app.route('/api/workflows/<int:wf_id>/run', methods=['POST'])
+def run_workflow_endpoint(wf_id):
+    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=True)
+    if err_resp:
+        return err_resp
+    data = request.get_json(silent=True) or {}
+    return _trigger_workflow_for_user(user, wf_id, data, trigger_source="UI")
+
+
+@app.route('/api/workflows/runs', methods=['GET'])
+def list_workflow_runs():
+    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=False)
+    if err_resp:
+        return err_resp
+    wf_id = request.args.get('workflow_id')
+    q = WorkflowRun.query
+    if wf_id and str(wf_id).isdigit():
+        q = q.filter_by(workflow_id=int(wf_id))
+    if not is_current_user_admin():
+        q = q.filter_by(triggered_by=user.username)
+    runs = q.order_by(WorkflowRun.started_at.desc()).limit(50).all()
+    return jsonify([_serialize_workflow_run(r, include_output=False) for r in runs])
+
+
+@app.route('/api/workflows/runs/<run_uid>', methods=['GET'])
+def get_workflow_run_detail(run_uid):
+    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=False)
+    if err_resp:
+        return err_resp
+    run_rec = WorkflowRun.query.filter_by(run_uid=run_uid).first()
+    if not run_rec:
+        return jsonify({"error": "Workflow run not found."}), 404
+    return jsonify(_serialize_workflow_run(run_rec, include_output=True))
+
+
+@app.route('/api/workflows/runs/<run_uid>/download', methods=['GET'])
+def download_workflow_run_artefact(run_uid):
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    run_rec = WorkflowRun.query.filter_by(run_uid=run_uid).first()
+    if not run_rec:
+        return jsonify({"error": "Workflow run not found."}), 404
+
+    ctx = json.loads(run_rec.context_json or "{}")
+    rel_path = ctx.get("saved_path") or ctx.get("current_file_rel") or ""
+    user_dir = get_user_dir(run_rec.triggered_by or user.username)
+    if rel_path:
+        abs_path = os.path.join(user_dir, rel_path)
+        if os.path.isfile(abs_path):
+            return send_file(abs_path, as_attachment=True, download_name=os.path.basename(abs_path))
+
+    # Fallback to inline output_text if file not on disk
+    out_text = ctx.get("output_text") or ""
+    fname = ctx.get("filename") or f"{run_rec.run_uid}.txt"
+    return send_file(
+        io.BytesIO(out_text.encode("utf-8")),
+        as_attachment=True,
+        download_name=fname,
+        mimetype="text/plain"
+    )
+
+
+@app.route('/api/workflows/outbox', methods=['GET'])
+def get_workflow_outbox():
+    from workflow_engine import OUTBOX_MESSAGES
+    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=False)
+    if err_resp:
+        return err_resp
+    return jsonify(OUTBOX_MESSAGES[:40])
+
+
+# ===========================================================================
+# HUMAN DOCUMENT REVIEW & APPROVAL ENDPOINTS (/review.html & /api/review/<token>)
+# ===========================================================================
+
+@app.route('/review.html')
+def serve_review_page():
+    return app.send_static_file('review.html')
+
+
+@app.route('/api/review/<token>', methods=['GET'])
+def get_review_document(token):
+    run_rec = WorkflowRun.query.filter_by(review_token=token).first()
+    if not run_rec:
+        return jsonify({"error": "Invalid or expired document review link."}), 404
+
+    ctx = json.loads(run_rec.context_json or "{}")
+    logs = json.loads(run_rec.logs_json or "[]")
+    return jsonify({
+        "run_uid": run_rec.run_uid,
+        "workflow_name": run_rec.workflow_name,
+        "status": run_rec.status,
+        "triggered_by": run_rec.triggered_by,
+        "filename": ctx.get("filename") or "Generated_Document.docx",
+        "artefact_name": ctx.get("artefact_name") or "Document",
+        "output_ext": ctx.get("output_ext") or "docx",
+        "output_text": ctx.get("output_text") or "",
+        "saved_path": ctx.get("saved_path") or ctx.get("current_file_rel") or "",
+        "approved_folder": ctx.get("approved_folder") or "approved_documents",
+        "doc_revision_count": ctx.get("doc_revision_count") or 0,
+        "review_decision": ctx.get("review_decision") or "",
+        "review_comments": ctx.get("review_comments") or "",
+        "download_url": f"/api/review/{token}/download",
+        "logs": logs
+    })
+
+
+@app.route('/api/review/<token>/download', methods=['GET'])
+def download_review_document(token):
+    run_rec = WorkflowRun.query.filter_by(review_token=token).first()
+    if not run_rec:
+        return jsonify({"error": "Invalid review token."}), 404
+
+    ctx = json.loads(run_rec.context_json or "{}")
+    rel_path = ctx.get("saved_path") or ctx.get("current_file_rel") or ""
+    user_dir = get_user_dir(run_rec.triggered_by or "admin")
+    if rel_path:
+        abs_path = os.path.join(user_dir, rel_path)
+        if os.path.isfile(abs_path):
+            return send_file(abs_path, as_attachment=True, download_name=os.path.basename(abs_path))
+
+    out_text = ctx.get("output_text") or ""
+    fname = ctx.get("filename") or "Review_Document.html"
+    return send_file(
+        io.BytesIO(out_text.encode("utf-8")),
+        as_attachment=True,
+        download_name=fname,
+        mimetype="text/html"
+    )
+
+
+@app.route('/api/review/<token>/decision', methods=['POST'])
+def submit_review_decision(token):
+    """Handle reviewer approval or rejection (with comments + attached documents)
+    and automatically resume the paused workflow."""
+    from workflow_engine import execute_workflow_run
+
+    run_rec = WorkflowRun.query.filter_by(review_token=token).first()
+    if not run_rec:
+        return jsonify({"error": "Invalid or expired review token."}), 404
+
+    wf = db.session.get(WorkflowDefinition, run_rec.workflow_id) if run_rec.workflow_id else None
+    if not wf:
+        wf = WorkflowDefinition.query.filter_by(name=run_rec.workflow_name).first()
+    if not wf:
+        return jsonify({"error": "Associated workflow definition no longer exists."}), 404
+
+    if request.content_type and 'multipart/form-data' in request.content_type.lower():
+        decision = (request.form.get('decision') or '').strip().lower()
+        comments = (request.form.get('comments') or '').strip()
+        target_folder = (request.form.get('target_folder') or '').strip()
+        uploaded_files = request.files.getlist('attachments')
+    else:
+        data = request.get_json(silent=True) or {}
+        decision = (data.get('decision') or '').strip().lower()
+        comments = (data.get('comments') or '').strip()
+        target_folder = (data.get('target_folder') or '').strip()
+        uploaded_files = []
+
+    if decision not in ('approved', 'approve', 'rejected', 'reject', 'revise'):
+        return jsonify({"error": "Decision must be 'approved' or 'rejected'."}), 400
+
+    norm_decision = 'approved' if decision in ('approved', 'approve') else 'rejected'
+
+    ctx = json.loads(run_rec.context_json or "{}")
+    user_dir = get_user_dir(run_rec.triggered_by or "admin")
+
+    # Process any attached files uploaded by the reviewer
+    attachment_records = []
+    if uploaded_files:
+        att_dir = os.path.join(user_dir, "workflow_workspace", run_rec.run_uid, "review_attachments")
+        os.makedirs(att_dir, exist_ok=True)
+        for uf in uploaded_files:
+            if not uf or not uf.filename:
+                continue
+            raw_b = uf.read()
+            fn = os.path.basename(uf.filename)
+            att_abs = os.path.join(att_dir, fn)
+            with open(att_abs, "wb") as f:
+                f.write(raw_b)
+            parsed_text = process_file_bytes(raw_b, fn, depth=0, extracted_images=[])
+            attachment_records.append({
+                "name": fn,
+                "path": os.path.relpath(att_abs, user_dir).replace("\\", "/"),
+                "content": parsed_text or raw_b.decode("utf-8", errors="ignore")
+            })
+
+    ctx["review_decision"] = norm_decision
+    ctx["review_comments"] = comments
+    ctx["review_attachments"] = attachment_records
+    ctx["review_decision_ready"] = True
+    if target_folder:
+        ctx.setdefault("overrides", {})["target_folder"] = target_folder
+
+    run_rec.context_json = json.dumps(ctx)
+    run_rec.status = "Running"
+    db.session.commit()
+
+    wf_config = json.loads(wf.config_json or "{}")
+    resume_node = run_rec.current_node_id or "node_human_review"
+    helpers = _get_workflow_helpers()
+    run_rec = execute_workflow_run(app, db, run_rec, wf_config, helpers, resume_from_node_id=resume_node)
+
+    return jsonify({
+        "status": "success",
+        "decision": norm_decision,
+        "run": _serialize_workflow_run(run_rec, include_output=True)
+    })
 
 
 @app.route('/')

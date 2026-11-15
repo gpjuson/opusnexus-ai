@@ -1,0 +1,1 @@
+Retention policy: keep VIP logs for 7 years.

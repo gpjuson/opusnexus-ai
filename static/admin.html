@@ -1213,7 +1213,7 @@
             const perms = (role && role.feature_permissions) ? role.feature_permissions : {};
             const roleFeats = (role && Array.isArray(role.features)) ? role.features : [];
 
-            const dashboardOrder = ['Nexus Studio', 'Bulk Upload', 'File Explorer', 'Admin Panel', 'AI Usage & Meter'];
+            const dashboardOrder = ['Nexus Studio', 'Bulk Upload', 'Workflow Manager', 'File Explorer', 'Admin Panel', 'AI Usage & Meter'];
             const adminOrder = ['My Preferences', 'User Management', 'Role Management', 'Artefact Types', 'AI Models', 'AI Providers', 'DLP Patterns', 'Languages', 'Policies & Quotas', 'Audit Logs'];
 
             const dashFeatures = featuresList.filter(f => f.category === 'dashboard' || dashboardOrder.includes(f.name))

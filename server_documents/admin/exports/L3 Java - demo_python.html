@@ -1,0 +1,53 @@
+package com.temenos.banking.utility;
+
+/**
+ * Utility service for demonstrating a simple greeting message within the Temenos Transact environment.
+ * This class directly translates the 'print' functionality from the source Python script,
+ * preserving the exact message content as per the conversion requirements.
+ *
+ * @author Administrator
+ * @date 2026-11-15 07:18:55
+ */
+public class GreetingService {
+
+    /**
+     * Defines the greeting message as a constant.
+     * This string directly corresponds to the output of the source Python script.
+     */
+    private static final String GREETING_MESSAGE = "Hello there! I'm a python script";
+
+    /**
+     * Prints the predefined greeting message to the console.
+     * This method is a direct functional translation of the {@code print()} statement
+     * found in the original Python script.
+     *
+     * In a production Temenos Transact environment, it is best practice to use a structured
+     * logging mechanism (e.g., T24Logger, SLF4J with Logback) instead of direct
+     * {@code System.out.println} calls. This ensures proper log management, auditing,
+     * and separation of concerns. For the purpose of direct functional translation,
+     * {@code System.out.println} is used to mimic the console output of the source script.
+     */
+    public void printSourceGreeting() {
+        // No complex business logic, conditional branches, or error handling in the source script.
+        // Therefore, the Java equivalent directly performs the print operation without additional
+        // application-level checks, focusing solely on preserving the core functionality.
+        System.out.println(GREETING_MESSAGE);
+    }
+
+    /**
+     * Main method to demonstrate the execution of the {@code GreetingService}.
+     * This method allows the class to be run as a standalone Java application for development
+     * and testing purposes. When integrated into a Temenos Transact solution, the
+     * {@code printSourceGreeting()} method would typically be invoked by a Temenos service,
+     * component, or API hook, rather than through this {@code main} method.
+     *
+     * @param args Command line arguments (not used in this demonstration).
+     */
+    public static void main(String[] args) {
+        // Instantiate the service to access its methods.
+        GreetingService service = new GreetingService();
+
+        // Invoke the method that encapsulates the translated business logic.
+        service.printSourceGreeting();
+    }
+}

@@ -60,6 +60,43 @@
             background: #fff8e1;
             border-left-color: #e8a200;
         }
+        table.guide-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 14px 0 22px;
+            font-size: 13.5px;
+        }
+        table.guide-table th, table.guide-table td {
+            border: 1px solid #d8dee9;
+            padding: 8px 12px;
+            text-align: left;
+            vertical-align: top;
+        }
+        table.guide-table th {
+            background: #f0f4f9;
+            color: #003554;
+            font-weight: 700;
+        }
+        pre.code-block {
+            background: #0f172a;
+            color: #e2e8f0;
+            padding: 14px 16px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 12.5px;
+            line-height: 1.5;
+            margin: 10px 0 18px;
+        }
+        .method-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 700;
+            font-family: monospace;
+        }
+        .method-get { background: #e0f2fe; color: #0369a1; }
+        .method-post { background: #dcfce7; color: #15803d; }
     </style>
 </head>
 <body>
@@ -74,6 +111,13 @@
                 <li><a href="#dashboard">Dashboard &amp; Navigation Bar</a></li>
                 <li><a href="#nexus-studio">Using Nexus Studio</a></li>
                 <li><a href="#bulk-processor">Using the Bulk Processor</a></li>
+                <li><a href="#workflow-manager">Using the Workflow Manager &amp; Document Review Portal</a>
+                    <ul>
+                        <li><a href="#workflow-meta-prompt">Chat-to-Workflow Meta-Prompt Builder</a></li>
+                        <li><a href="#workflow-nodes">Flowchart Steps, IF Conditions &amp; Loops</a></li>
+                        <li><a href="#workflow-doc-review">Human Document Review &amp; Approval Loop</a></li>
+                    </ul>
+                </li>
                 <li><a href="#file-explorer">Using the File Explorer</a></li>
                 <li><a href="#system-administrator">Using System Administration</a>
                     <ul>
@@ -86,7 +130,8 @@
                         <li><a href="#settings">Languages &amp; Policies &amp; Quotas</a></li>
                     </ul>
                 </li>
-                <li><a href="#cli-execution">Command-Line Execution (CLI &amp; Workflow Automation)</a></li>
+                <li><a href="#cli-execution">Command-Line Interface (CLI) Reference &amp; Parameters</a></li>
+                <li><a href="#rest-api-reference">REST API v1 Reference, Methods &amp; Sample Payloads</a></li>
             </ul>
         </div>
 
@@ -119,6 +164,7 @@
             <ul>
                 <li><strong>Nexus Studio:</strong> Interactive workspace for AI-powered document generation, analysis, and source code conversion.</li>
                 <li><strong>Bulk Processor:</strong> Batch queueing and execution engine for converting or analyzing multiple files and folders simultaneously.</li>
+                <li><strong>Workflow Manager:</strong> Native visual workflow builder and automation engine with Chat-to-Workflow meta-prompt generation, interactive flowcharts, IF conditions, AI compile-and-fix loops, GitHub/repository push scripts, email notifications, and human document approval loops.</li>
                 <li><strong>File Explorer:</strong> Server workspace file and folder manager.</li>
                 <li><strong>System Administration:</strong> Accessible to all users for managing personal preferences (<strong>My Preferences</strong>) and viewing token/cost metrics (<strong>AI Usage &amp; Meter</strong>), as well as system-wide administration tabs for authorized administrators.</li>
                 <li><strong>User Guide:</strong> Opens this reference guide in a new browser tab.</li>
@@ -226,6 +272,115 @@
             </ul>
         </section>
 
+        <section id="workflow-manager">
+            <h2>Using the Workflow Manager</h2>
+            <p>The <strong>Workflow Manager</strong> is a native, visual automation engine built directly into OpusNexus AI. Accessible from the main Dashboard (and governed by the <strong>Workflow Manager</strong> role permission), it enables you to design, visualize, save, and execute end-to-end pipelines that combine AI conversion with post-processing steps such as automated code compilation, AI self-healing fix loops, Git/repository pushes, email notifications, and human-in-the-loop document review.</p>
+
+            <h3 id="workflow-meta-prompt" style="margin-top: 20px; color: var(--brand-color);">1. Chat-to-Workflow Meta-Prompt Builder</h3>
+            <p>Instead of manually wiring complex nodes, you can describe your workflow in plain English using a single <strong>Meta-Prompt</strong>:</p>
+            <ul>
+                <li><strong>Load a Preset or Saved Workflow:</strong> Select from the built-in templates (<em>Unified Code &amp; Document Pipeline</em>, <em>Source Code Compile &amp; Self-Heal Pipeline</em>, or <em>Document Generation &amp; Human Review Pipeline</em>) or any previously saved workflow in the top dropdown.</li>
+                <li><strong>Write or Edit the Meta-Prompt:</strong> In the <strong>Chat-to-Workflow Meta-Prompt Builder</strong> panel on the left, describe what you want the pipeline to do (for example: <em>"Upload files to server folder 'workflow_inputs', convert using Bulk Processor to L3 Java, compile with 'javac {file}', if compile fails loop AI fix up to 3 times, if compile succeeds move to 'compiled_ready', push to GitHub, and email dev@company.com"</em>).</li>
+                <li><strong>Parse &amp; Render Flowchart:</strong> Click <strong>Generate Flowchart from Meta-Prompt</strong>. OpusNexus parses your intent in the background, generates the structured workflow JSON configuration (<code>nodes</code> and <code>edges</code> with conditional branches and loops), and immediately renders an interactive SVG flowchart in the center canvas.</li>
+                <li><strong>Save, Retrieve &amp; Edit:</strong> Both the <strong>Meta-Prompt</strong> and the generated <strong>Workflow JSON</strong> are saved together when you click <strong>Save Workflow</strong>. You can retrieve any saved workflow later, edit its meta-prompt or click any node in the flowchart to fine-tune its parameters (target artefact, scripts, folder paths, email recipients, or max retries), or inspect the raw JSON via <strong>Advanced JSON Config</strong>.</li>
+            </ul>
+
+            <h3 id="workflow-nodes" style="margin-top: 20px; color: var(--brand-color);">2. Flowchart Steps, IF Conditions &amp; Loops</h3>
+            <p>The visual flowchart canvas highlights standard action steps, diamond/amber <strong>IF conditions</strong>, and dashed <strong>AI feedback loops</strong>. Clicking any node opens the <strong>Step Inspector</strong> where you can configure its parameters:</p>
+            <table class="guide-table">
+                <thead>
+                    <tr>
+                        <th>Node Type</th>
+                        <th>Description &amp; Configurable Parameters</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>upload</code><br><strong>Upload to Server Folder</strong></td>
+                        <td>Picks up input document(s) or source code file(s) and stages them into a designated server folder (<code>server_folder</code>, e.g., <code>workflow_inputs</code>). It picks up files in the following order:
+                            <ol style="margin:4px 0 0 18px; padding:0;">
+                                <li><strong>At Run Time:</strong> Local file(s), server path, or inline code supplied in the <strong>Run Workflow</strong> dialog, CLI (<code>-i</code> / <code>--server-path</code> / <code>--code</code>), or REST API.</li>
+                                <li><strong>Configured on the Upload Step:</strong> Local file(s) attached directly inside the <strong>Upload Input</strong> step inspector (<code>source_files</code>) or a configured <strong>Source Server File / Folder Path</strong> (<code>source_path</code>, selectable via the built-in Server Workspace dropdown).</li>
+                                <li><strong>Target Folder Fallback:</strong> Any existing files already placed inside the configured <code>server_folder</code> (e.g., uploaded via <strong>File Explorer</strong>).</li>
+                            </ol>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><code>convert</code><br><strong>Trigger Conversion</strong></td>
+                        <td>Runs <strong>Nexus Studio</strong> (<code>engine: "studio"</code>) or <strong>Bulk Processor</strong> (<code>engine: "bulk"</code>) using the selected <strong>Artefact Type</strong> (<code>artefact_type</code>), optional AI model override (<code>model</code>), output extension (<code>output_type</code>), and additional instructions.</td>
+                    </tr>
+                    <tr>
+                        <td><code>download</code><br><strong>Download / Stage Artefact</strong></td>
+                        <td>Stages the converted output file in the run workspace and makes it available for immediate download or downstream pipeline steps.</td>
+                    </tr>
+                    <tr>
+                        <td><code>condition</code><br><strong>IF Condition Branch</strong></td>
+                        <td>Evaluates a runtime condition and routes execution along the <code>yes</code> or <code>no</code> branch:
+                            <ul>
+                                <li><code>artefact_kind</code>: Checks whether the produced output is <code>code</code> (Source Code) or <code>document</code> (Document).</li>
+                                <li><code>compile_success</code>: Checks whether the compile script exited with return code <code>0</code> (<code>true</code>) or non-zero (<code>false</code>).</li>
+                                <li><code>review_approved</code>: Checks whether the human reviewer approved (<code>true</code>) or rejected (<code>false</code>) the document.</li>
+                            </ul>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><code>compile</code><br><strong>Execute Compile Script</strong></td>
+                        <td>Executes a shell script (Linux/macOS <code>sh</code>) or Windows command (<code>cmd</code> / PowerShell) to compile or syntax-check the converted source code. Supports placeholders:
+                            <ul>
+                                <li><code>{file}</code>: Full path to the generated source file.</li>
+                                <li><code>{filename}</code>: Base filename of the generated source file.</li>
+                                <li><code>{dir}</code>: Working directory containing the generated file.</li>
+                            </ul>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><code>ai_fix_loop</code><br><strong>AI Analyze &amp; Fix Loop</strong></td>
+                        <td>Triggered when compilation fails. Sends the compiler's <code>stdout</code>/<code>stderr</code> diagnostics and the source code back to the AI model to automatically fix the syntax/compilation errors, overwrites the file, and loops back to the <code>compile</code> node (up to <code>max_retries</code>, default <code>3</code>).</td>
+                    </tr>
+                    <tr>
+                        <td><code>move_file</code><br><strong>Move to Server Folder</strong></td>
+                        <td>Copies/moves the verified artefact into a target server folder inside your workspace (<code>target_folder</code>, e.g., <code>compiled_ready</code> or <code>approved_docs</code>).</td>
+                    </tr>
+                    <tr>
+                        <td><code>repo_push</code><br><strong>Move / Push to GitHub</strong></td>
+                        <td>Executes a shell/batch script (<code>script</code>) to commit and push all compiled source files to GitHub or another Git repository. Supports placeholders <code>{file}</code>, <code>{filename}</code>, <code>{dir}</code>, <code>{repo_url}</code>, and <code>{branch}</code>.</td>
+                    </tr>
+                    <tr>
+                        <td><code>email</code><br><strong>Send Email Notification</strong></td>
+                        <td>Sends an email to the developer or reviewer (<code>to</code>, <code>subject</code>, <code>include_review_url</code>) via SMTP (if configured via <code>SMTP_HOST</code>) and logs every message to the built-in <strong>Workflow Email Outbox</strong> so links can be inspected directly in the UI.</td>
+                    </tr>
+                    <tr>
+                        <td><code>doc_review</code><br><strong>Human Document Review</strong></td>
+                        <td>Pauses the workflow run in <code>waiting_review</code> status and generates a unique Document Review URL (<code>/review.html?token=...</code>) emailed to the reviewer.</td>
+                    </tr>
+                    <tr>
+                        <td><code>ai_doc_improve</code><br><strong>AI Document Revision Loop</strong></td>
+                        <td>Triggered when a reviewer rejects a document. Feeds the reviewer's comments and any attached reference files back to the AI to revise the document, then loops back to email the reviewer an updated review link.</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h3 id="workflow-doc-review" style="margin-top: 20px; color: var(--brand-color);">3. Human Document Review &amp; Approval Loop</h3>
+            <p>When a workflow reaches a <strong>Document Review</strong> step (or emails a document review link), the recipient opens <code>/review.html?token=&lt;review_token&gt;</code> (also accessible directly from the <strong>Run Monitor &amp; Logs</strong> panel or the <strong>Email Outbox</strong> button in Workflow Manager):</p>
+            <ul>
+                <li><strong>Live Document Preview:</strong> The review page renders the generated document directly in the browser (or displays previous reviewer comments and current revision count).</li>
+                <li><strong>If the Reviewer is Happy (Approve):</strong>
+                    <ul>
+                        <li>Specify the <strong>Target Server Folder</strong> (e.g., <code>approved_docs</code>) where the final approved document should be stored on the server.</li>
+                        <li>Optionally check <strong>Also download a copy to my local Downloads folder</strong> to immediately download the file locally upon approval.</li>
+                        <li>Click <strong>Approve &amp; Store Document</strong>. The workflow automatically resumes, moves the document into the specified server folder, and marks the workflow run <code>completed</code>.</li>
+                    </ul>
+                </li>
+                <li><strong>If the Reviewer is Unhappy (Request AI Revision):</strong>
+                    <ul>
+                        <li>Enter detailed feedback in the <strong>Reviewer Comments / Instructions for AI</strong> box explaining what needs to be added, corrected, or restructured.</li>
+                        <li>Optionally attach one or more <strong>Additional Reference Documents</strong> (specs, templates, data tables, notes) using the file picker.</li>
+                        <li>Click <strong>Submit Feedback &amp; Trigger AI Revision</strong>. The workflow automatically invokes the AI with the current document, the reviewer's comments, and the newly attached files, produces an improved version of the document, and loops back to the review state for final sign-off.</li>
+                    </ul>
+                </li>
+            </ul>
+        </section>
+
         <section id="file-explorer">
             <h2>Using the File Explorer</h2>
             <p>The <strong>File Explorer</strong> provides a two-pane interface to manage your personal server workspace directory.</p>
@@ -288,7 +443,7 @@
             <h3 id="admin-management">Administrative Management Tabs (Authorized Roles)</h3>
             <ul>
                 <li><strong>User Management:</strong> Create, edit, enable/disable, search, sort, and delete user accounts. View account creation date, last login, last password change, assigned roles, and failed login counts. Click <strong>Reset Logins</strong> to unlock an account that has exceeded the maximum failed login attempts.</li>
-                <li><strong>Role Management:</strong> Create and edit roles with granular feature permissions (<em>Nexus Studio</em>, <em>Bulk Upload</em>, <em>File Explorer</em>, <em>Admin Panel</em>, <em>User Management</em>, <em>Role Management</em>, <em>Artefact Types</em>, <em>Personas</em>, <em>AI Models</em>, <em>DLP Patterns</em>, <em>Settings</em>, <em>Audit Logs</em>, and <em>AI Usage &amp; Meter</em>).</li>
+                <li><strong>Role Management:</strong> Create and edit roles with granular feature permissions (<em>Nexus Studio</em>, <em>Bulk Upload</em>, <em>Workflow Manager</em>, <em>File Explorer</em>, <em>Admin Panel</em>, <em>User Management</em>, <em>Role Management</em>, <em>Artefact Types</em>, <em>AI Models</em>, <em>AI Providers</em>, <em>DLP Patterns</em>, <em>Languages</em>, <em>Policies &amp; Quotas</em>, <em>Audit Logs</em>, and <em>AI Usage &amp; Meter</em>).</li>
                 <li><strong>Artefact Types:</strong> Configure input and target formats used by Nexus Studio and the Bulk Processor:
                     <ul>
                         <li><strong>Usage &amp; Type:</strong> Set whether the format is used for <em>Input Only</em>, <em>Target Only</em>, or <em>Both</em>, and classify it as <em>Source Code</em>, <em>Document</em>, or <em>Both</em>.</li>
@@ -391,30 +546,500 @@
         </section>
 
         <section id="cli-execution">
-            <h2>Command-Line Execution (CLI &amp; Workflow Automation)</h2>
-            <p>OpusNexus AI includes a command-line interface (<code>cli.py</code>) so workflow orchestration software (such as Jenkins, GitHub Actions, Apache Airflow, cron jobs, or shell scripts) can trigger conversions directly from a terminal while automatically using the <strong>Artefact Type</strong> settings configured in System Administration (guardrails, output template, DLP, default AI model, target language, default output type, output filename pattern, and default references).</p>
+            <h2>Command-Line Interface (CLI) Reference &amp; Parameters</h2>
+            <p>OpusNexus AI includes a full-featured Command-Line Interface (<code>cli.py</code>) designed for developers, CI/CD pipelines (Jenkins, GitHub Actions, GitLab CI, Azure DevOps), and enterprise schedulers (Apache Airflow, Control-M, cron). The CLI can execute both direct <strong>Artefact Conversions</strong> (applying all configured guardrails, templates, DLP rules, default AI models, and reference files) and end-to-end <strong>Workflows</strong> defined in the Workflow Manager.</p>
+
+            <div class="callout">
+                <strong>Security &amp; Basic Authentication Mandatory:</strong> Both the CLI and REST API enforce OpusNexus security policies. Only known, active (enabled) OpusNexus users with valid credentials can execute CLI commands or API calls. Failed attempts are tracked against the system's <em>Max Failed Login Attempts</em> lockout policy, and all executions are recorded in <strong>Audit Logs</strong> and <strong>AI Usage &amp; Meter</strong> under the authenticated user.
+            </div>
+
+            <h3 style="margin-top: 18px; color: var(--brand-color);">1. Providing Authentication Credentials</h3>
+            <p>You can supply your OpusNexus username and password via CLI flags or environment variables (recommended for CI/CD secrets):</p>
+            <pre class="code-block"># Option A: Pass credentials directly via -u / --user and -p / --password
+./venv/bin/python3 cli.py -u admin -p "YourPassword" --list-artefacts
+
+# Option B: Export environment variables (recommended for scripts &amp; CI/CD)
+export OPUSNEXUS_USER="admin"
+export OPUSNEXUS_PASSWORD="YourPassword"
+./venv/bin/python3 cli.py --list-workflows --json</pre>
+
+            <h3 style="margin-top: 18px; color: var(--brand-color);">2. Complete CLI Parameters Reference</h3>
+            <table class="guide-table">
+                <thead>
+                    <tr>
+                        <th>Parameter / Flag</th>
+                        <th>Required</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>-u</code>, <code>--user &lt;USERNAME&gt;</code></td>
+                        <td><strong>Yes</strong> (or <code>OPUSNEXUS_USER</code>)</td>
+                        <td>OpusNexus username for Basic Authentication and Audit / AI Usage attribution.</td>
+                    </tr>
+                    <tr>
+                        <td><code>-p</code>, <code>--password &lt;PASSWORD&gt;</code></td>
+                        <td><strong>Yes</strong> (or <code>OPUSNEXUS_PASSWORD</code>)</td>
+                        <td>OpusNexus password for Basic Authentication.</td>
+                    </tr>
+                    <tr>
+                        <td><code>-f</code>, <code>--artefact &lt;NAME&gt;</code></td>
+                        <td>Required for direct conversion</td>
+                        <td>Name of the configured <strong>Artefact Type</strong> (case-insensitive, e.g., <code>"L3 Java"</code>, <code>"Python"</code>, <code>"FSD"</code>, <code>"BRD"</code>). Optional when <code>-w / --workflow</code> is used (if provided with <code>--workflow</code>, it overrides the workflow's default target artefact).</td>
+                    </tr>
+                    <tr>
+                        <td><code>-w</code>, <code>--workflow &lt;NAME_OR_ID&gt;</code></td>
+                        <td>Required for workflow run</td>
+                        <td>Name or numeric ID of a saved <strong>Workflow</strong> in Workflow Manager (e.g., <code>"Source Code Compile &amp; Self-Heal Pipeline"</code> or <code>1</code>). Executes the full multi-step pipeline (upload, convert, compile/AI-fix loop or human document review, folder move, repo push, email).</td>
+                    </tr>
+                    <tr>
+                        <td><code>-i</code>, <code>--input &lt;PATH&gt;</code></td>
+                        <td>Yes (or <code>--code</code>)</td>
+                        <td>Path to the input source code or document file (supports text, <code>.docx</code>, <code>.xlsx</code>, <code>.pdf</code>, etc.), or <code>-</code> to read from standard input (<code>stdin</code>).</td>
+                    </tr>
+                    <tr>
+                        <td><code>--code &lt;STRING&gt;</code></td>
+                        <td>Alternative to <code>-i</code></td>
+                        <td>Inline source code or text passed directly on the command line instead of reading from a file.</td>
+                    </tr>
+                    <tr>
+                        <td><code>-o</code>, <code>--output &lt;PATH&gt;</code></td>
+                        <td>Optional</td>
+                        <td>Destination file path for the generated output (or final workflow artefact). Supports rich rendering based on extension (<code>.docx</code>, <code>.xlsx</code>, <code>.md</code>, <code>.html</code>, <code>.txt</code>, <code>.py</code>, <code>.java</code>, etc.). If omitted, the filename is automatically derived from the Artefact Type's <strong>Default Output Filename</strong> pattern (e.g., <code>[input_filename]_FSD</code>).</td>
+                    </tr>
+                    <tr>
+                        <td><code>--stdout</code></td>
+                        <td>Optional</td>
+                        <td>Print the converted output text directly to <code>stdout</code> instead of writing a file on disk.</td>
+                    </tr>
+                    <tr>
+                        <td><code>--output-type &lt;EXT&gt;</code></td>
+                        <td>Optional</td>
+                        <td>Explicit output extension override (e.g., <code>.docx</code>, <code>.xlsx</code>, <code>.md</code>, <code>.html</code>, <code>.txt</code>, <code>.java</code>, <code>.py</code>). Defaults to the extension of <code>--output</code> or the Artefact Type's configured <strong>Default Output Type</strong>.</td>
+                    </tr>
+                    <tr>
+                        <td><code>-m</code>, <code>--model &lt;MODEL_ID&gt;</code></td>
+                        <td>Optional</td>
+                        <td>Override the Artefact Type's default AI Model (e.g., <code>gemini-3.1-pro-preview</code>, <code>gemini-2.5-pro</code>, <code>gemini-2.5-flash</code>).</td>
+                    </tr>
+                    <tr>
+                        <td><code>--thinking-level &lt;LEVEL&gt;</code></td>
+                        <td>Optional</td>
+                        <td>Reasoning budget for Gemini 3 models: <code>minimal</code>, <code>low</code>, <code>medium</code>, or <code>high</code> (default: <code>high</code>).</td>
+                    </tr>
+                    <tr>
+                        <td><code>--instructions &lt;TEXT&gt;</code></td>
+                        <td>Optional</td>
+                        <td>Additional custom refinement instructions or context appended to the conversion prompt.</td>
+                    </tr>
+                    <tr>
+                        <td><code>--language &lt;LANG&gt;</code></td>
+                        <td>Optional</td>
+                        <td>Override the Artefact Type's configured target output natural language (e.g., <code>English</code>, <code>Japanese</code>, <code>Spanish</code>).</td>
+                    </tr>
+                    <tr>
+                        <td><code>-r</code>, <code>--reference &lt;PATH&gt;</code></td>
+                        <td>Optional (Repeatable)</td>
+                        <td>Attach one or more local reference files (e.g., <code>-r ref1.md -r spec.docx</code>) in addition to the Artefact Type's configured Default References.</td>
+                    </tr>
+                    <tr>
+                        <td><code>--compile-script &lt;CMD&gt;</code></td>
+                        <td>Optional (Workflow)</td>
+                        <td>Override the compile command used by the workflow's <code>compile</code> node (e.g., <code>"python3 -m py_compile {file}"</code> or <code>"javac {file}"</code>).</td>
+                    </tr>
+                    <tr>
+                        <td><code>--repo-script &lt;CMD&gt;</code></td>
+                        <td>Optional (Workflow)</td>
+                        <td>Override the Git/repository push script used by the workflow's <code>repo_push</code> node.</td>
+                    </tr>
+                    <tr>
+                        <td><code>--email &lt;ADDRESS&gt;</code></td>
+                        <td>Optional (Workflow)</td>
+                        <td>Override the notification/reviewer email recipient address in the workflow's <code>email</code> nodes.</td>
+                    </tr>
+                    <tr>
+                        <td><code>--api-url &lt;BASE_URL&gt;</code></td>
+                        <td>Optional</td>
+                        <td>Execute against a running remote or local OpusNexus HTTP server (e.g., <code>http://localhost:5002</code>) via the REST API using HTTP Basic Auth instead of direct local DB execution. (Can also be set via <code>OPUSNEXUS_API_URL</code>.)</td>
+                    </tr>
+                    <tr>
+                        <td><code>--list-artefacts</code></td>
+                        <td>Discovery Flag</td>
+                        <td>List all active Artefact Types and their default configurations, then exit.</td>
+                    </tr>
+                    <tr>
+                        <td><code>--list-models</code></td>
+                        <td>Discovery Flag</td>
+                        <td>List all active AI Models and token pricing, then exit.</td>
+                    </tr>
+                    <tr>
+                        <td><code>--list-workflows</code></td>
+                        <td>Discovery Flag</td>
+                        <td>List all saved Workflows (ID, Name, Description, Default Artefact), then exit.</td>
+                    </tr>
+                    <tr>
+                        <td><code>--json</code></td>
+                        <td>Optional</td>
+                        <td>Emit structured JSON output to <code>stdout</code> (ideal for programmatic parsing in CI/CD pipelines). Returns exit code <code>0</code> on success or non-zero on error.</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h3 style="margin-top: 18px; color: var(--brand-color);">3. Common CLI Examples</h3>
+            <pre class="code-block"># 1. Discover available Artefact Types, AI Models, and Workflows
+./venv/bin/python3 cli.py -u admin -p admin123 --list-artefacts --json
+./venv/bin/python3 cli.py -u admin -p admin123 --list-models --json
+./venv/bin/python3 cli.py -u admin -p admin123 --list-workflows --json
+
+# 2. Direct Artefact Conversion (Code or Document)
+./venv/bin/python3 cli.py -u admin -p admin123 \
+  --artefact "Python" \
+  --input legacy/ACCOUNT.b \
+  --output build/account.py \
+  --instructions "Use dataclasses and type hints" \
+  --json
+
+# 3. Direct Document Generation to Word (.docx) with an extra Reference File
+./venv/bin/python3 cli.py -u admin -p admin123 \
+  --artefact "FSD" \
+  --input legacy/LOAN.b \
+  --output docs/Loan_FSD.docx \
+  -r docs/coding_standards.md
+
+# 4. Execute a Full Workflow (Convert -> Compile -> AI Self-Heal Loop -> Move -> Repo Push -> Email)
+./venv/bin/python3 cli.py -u admin -p admin123 \
+  --workflow "Source Code Compile &amp; Self-Heal Pipeline" \
+  --artefact "Python" \
+  --input legacy/PAYMENT.b \
+  --compile-script "python3 -m py_compile {file}" \
+  --email "developer@company.com" \
+  --output build/payment_verified.py \
+  --json
+
+# 5. Execute via Remote OpusNexus Server REST API (--api-url)
+./venv/bin/python3 cli.py -u admin -p admin123 \
+  --api-url http://localhost:5002 \
+  --workflow 1 \
+  --artefact "FSD" \
+  --input legacy/CUSTOMER.b \
+  --email "reviewer@company.com" \
+  --json</pre>
+        </section>
+
+        <section id="rest-api-reference">
+            <h2>REST API v1 Reference, Methods &amp; Sample Payloads</h2>
+            <p>OpusNexus AI exposes a versioned REST API under <code>/api/v1/...</code> that mirrors and extends the CLI capabilities. External applications, CI/CD runners, enterprise service buses, and custom integrations can invoke Nexus Studio conversions, Bulk Processor batches, and Workflow Manager pipelines over standard HTTP/JSON or <code>multipart/form-data</code>.</p>
+
+            <h3 style="margin-top: 18px; color: var(--brand-color);">1. Authentication (HTTP Basic Auth)</h3>
+            <p>All <code>/api/v1/*</code> endpoints require authentication from a known, active OpusNexus user. You can authenticate using standard <strong>HTTP Basic Authentication</strong> (recommended) or custom headers:</p>
             <ul>
-                <li><strong>List Available Artefacts &amp; Models:</strong>
-                    <pre style="background:#f4f6f9; padding:10px; border-radius:6px; overflow-x:auto; font-size:12px;">./venv/bin/python cli.py --list-artefacts --json
-./venv/bin/python cli.py --list-models --json</pre>
-                </li>
-                <li><strong>Trigger a Conversion from a File or Standard Input:</strong>
-                    <pre style="background:#f4f6f9; padding:10px; border-radius:6px; overflow-x:auto; font-size:12px;">./venv/bin/python cli.py --artefact "L3 Java" --input src/PROGRAM.b --output out/Program.java
-./venv/bin/python cli.py --artefact "FSD" --input spec.docx --output out/FSD.docx -r standards.md
-./venv/bin/python cli.py --artefact "InfoBasic" --code "DISPLAY 'HELLO'" --stdout --json</pre>
-                </li>
-                <li><strong>Key Options:</strong>
-                    <ul>
-                        <li><code>-f / --artefact</code>: Name of the configured Artefact Type (mandatory for conversions).</li>
-                        <li><code>-i / --input</code> (or <code>--code</code>): Input file path (use <code>-</code> for stdin) or inline text.</li>
-                        <li><code>-o / --output</code> (or <code>--stdout</code>): Destination file path (supports <code>.docx</code>, <code>.xlsx</code>, <code>.md</code>, <code>.html</code>, <code>.txt</code>, etc.). If omitted, a filename is generated from the Artefact Type's <strong>Default Output Filename</strong> pattern.</li>
-                        <li><code>-r / --reference</code>: Attach one or more additional reference files (repeatable), combined with the Artefact Type's Default References.</li>
-                        <li><code>-m / --model</code>, <code>--thinking-level</code>, <code>--language</code>, <code>--output-type</code>, <code>--instructions</code>: Optional overrides for the Artefact Type's defaults.</li>
-                        <li><code>-u / --user</code>: Username recorded in <strong>Audit Logs</strong> and <strong>AI Usage &amp; Meter</strong> (defaults to <code>cli</code>).</li>
-                        <li><code>--json</code>: Outputs machine-readable JSON (including token/cost usage) and exits with code <code>0</code> on success or non-zero on error.</li>
-                    </ul>
-                </li>
+                <li><strong>Standard HTTP Basic Auth Header:</strong> <code>Authorization: Basic &lt;base64(username:password)&gt;</code> (in <code>curl</code>, simply use <code>-u username:password</code>).</li>
+                <li><strong>Alternative Custom Headers:</strong> <code>X-OpusNexus-User: &lt;username&gt;</code> and <code>X-OpusNexus-Password: &lt;password&gt;</code>.</li>
             </ul>
+            <p>If credentials are missing, invalid, or belong to a disabled/locked account, the API returns <code>401 Unauthorized</code> with <code>{"error": "...", "status": "unauthorized"}</code> and a <code>WWW-Authenticate: Basic realm="OpusNexus API"</code> header.</p>
+
+            <h3 style="margin-top: 18px; color: var(--brand-color);">2. Summary of REST API Endpoints</h3>
+            <table class="guide-table">
+                <thead>
+                    <tr>
+                        <th>Method</th>
+                        <th>Endpoint</th>
+                        <th>Purpose</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><span class="method-badge method-get">GET</span></td>
+                        <td><code>/api/v1/artefacts</code></td>
+                        <td>List all active Artefact Types and their default settings (kind, default model, output type, output filename pattern, language).</td>
+                    </tr>
+                    <tr>
+                        <td><span class="method-badge method-get">GET</span></td>
+                        <td><code>/api/v1/models</code></td>
+                        <td>List all active AI Models and their input/output token pricing.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="method-badge method-get">GET</span></td>
+                        <td><code>/api/v1/workflows</code></td>
+                        <td>List all saved Workflow definitions (including ID, name, meta-prompt, default artefact, and flowchart config).</td>
+                    </tr>
+                    <tr>
+                        <td><span class="method-badge method-post">POST</span></td>
+                        <td><code>/api/v1/studio/convert</code><br><span style="font-size:11px; color:var(--text-muted);">(Alias: <code>/api/v1/convert</code>)</span></td>
+                        <td>Perform a single-file or inline-code conversion using the Nexus Studio engine. Optionally trigger a workflow by including <code>"workflow"</code> in the payload, or download a binary file directly with <code>"download": true</code>.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="method-badge method-post">POST</span></td>
+                        <td><code>/api/v1/bulk/convert</code></td>
+                        <td>Perform a multi-file batch conversion using the Bulk Processor engine and optionally save all converted artefacts directly into a server workspace folder.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="method-badge method-post">POST</span></td>
+                        <td><code>/api/v1/workflows/execute</code><br><span style="font-size:11px; color:var(--text-muted);">(or <code>/api/v1/workflows/&lt;id_or_name&gt;/execute</code>)</span></td>
+                        <td>Execute a saved Workflow (upload to server folder, convert via Studio/Bulk, compile &amp; AI self-heal loop, move file, push to GitHub, email, or pause for human Document Review).</td>
+                    </tr>
+                    <tr>
+                        <td><span class="method-badge method-get">GET</span></td>
+                        <td><code>/api/v1/workflows/runs/&lt;run_uid&gt;</code></td>
+                        <td>Retrieve real-time status, step-by-step logs, output preview, and review status for a specific workflow run.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="method-badge method-get">GET</span></td>
+                        <td><code>/api/review/&lt;token&gt;</code></td>
+                        <td>Fetch document content and review metadata for a human-in-the-loop Document Review token.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="method-badge method-post">POST</span></td>
+                        <td><code>/api/review/&lt;token&gt;/decision</code></td>
+                        <td>Submit a reviewer decision (<code>approve</code> to store in server folder, or <code>reject</code> with comments and attached reference files to trigger the AI document revision loop).</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h3 style="margin-top: 18px; color: var(--brand-color);">3. Endpoint Details &amp; Sample Payloads</h3>
+
+            <h4>A. Discovery Endpoints (<code>GET /api/v1/artefacts</code>, <code>/api/v1/models</code>, <code>/api/v1/workflows</code>)</h4>
+            <pre class="code-block">curl -s -u admin:admin123 http://localhost:5002/api/v1/artefacts
+curl -s -u admin:admin123 http://localhost:5002/api/v1/models
+curl -s -u admin:admin123 http://localhost:5002/api/v1/workflows</pre>
+            <p><strong>Sample Response (<code>GET /api/v1/artefacts</code>):</strong></p>
+            <pre class="code-block">{
+  "status": "success",
+  "user": "admin",
+  "artefacts": [
+    {
+      "name": "Python",
+      "kind": "code",
+      "default_model": "gemini-2.5-pro",
+      "default_output_type": ".py",
+      "output_filename": "[input_filename]_converted",
+      "language": "English"
+    },
+    {
+      "name": "FSD",
+      "kind": "document",
+      "default_model": "gemini-2.5-pro",
+      "default_output_type": ".docx",
+      "output_filename": "[input_filename]_FSD",
+      "language": "English"
+    }
+  ]
+}</pre>
+
+            <h4>B. Nexus Studio Conversion (<code>POST /api/v1/studio/convert</code> or <code>POST /api/v1/convert</code>)</h4>
+            <p>Accepts either <code>application/json</code> or <code>multipart/form-data</code> (when uploading local files via <code>file</code> and <code>references</code>).</p>
+            <p><strong>Sample Request (JSON Payload):</strong></p>
+            <pre class="code-block">curl -s -u admin:admin123 \
+  -X POST http://localhost:5002/api/v1/studio/convert \
+  -H "Content-Type: application/json" \
+  -d '{
+    "artefact": "Python",
+    "filename": "CALC_INTEREST.b",
+    "code": "SUBROUTINE CALC.INTEREST\n   CRT \"INTEREST CALCULATED\"\nRETURN\nEND",
+    "model": "gemini-2.5-pro",
+    "thinking_level": "high",
+    "output_type": ".py",
+    "language": "English",
+    "instructions": "Include docstrings and logging.",
+    "save_to_server_folder": "studio_outputs",
+    "download": false
+  }'</pre>
+            <p><strong>Sample Request (Multipart File Upload):</strong></p>
+            <pre class="code-block">curl -s -u admin:admin123 \
+  -X POST http://localhost:5002/api/v1/studio/convert \
+  -F "artefact=FSD" \
+  -F "file=@/path/to/LOAN_MODULE.b" \
+  -F "references=@/path/to/bank_glossary.md" \
+  -F "output_type=.docx" \
+  -F "save_to_server_folder=fsd_docs"</pre>
+            <p><strong>Sample Response (<code>200 OK</code>):</strong></p>
+            <pre class="code-block">{
+  "status": "success",
+  "engine": "studio",
+  "user": "admin",
+  "artefact": "Python",
+  "artefact_kind": "code",
+  "model": "gemini-2.5-pro",
+  "language": "English",
+  "input_filename": "CALC_INTEREST.b",
+  "output_filename": "CALC_INTEREST_converted.py",
+  "output_type": ".py",
+  "saved_server_path": "studio_outputs/CALC_INTEREST_converted.py",
+  "result": "def main():\n    print(\"INTEREST CALCULATED\")\n\nif __name__ == \"__main__\":\n    main()\n",
+  "usage": {
+    "prompt_tokens": 312,
+    "completion_tokens": 94,
+    "total_tokens": 406,
+    "estimated_cost_usd": 0.00133
+  }
+}</pre>
+            <p style="font-size: 13px; color: var(--text-muted);"><em>Tip:</em> Set <code>"download": true</code> in the request to receive the generated file stream directly as an HTTP attachment (including binary <code>.docx</code> and <code>.xlsx</code> files).</p>
+
+            <h4>C. Bulk Processor Batch Conversion (<code>POST /api/v1/bulk/convert</code>)</h4>
+            <p>Processes multiple files in a single call and optionally saves all outputs to a server workspace folder.</p>
+            <p><strong>Sample Request (JSON Payload):</strong></p>
+            <pre class="code-block">curl -s -u admin:admin123 \
+  -X POST http://localhost:5002/api/v1/bulk/convert \
+  -H "Content-Type: application/json" \
+  -d '{
+    "artefact": "Python",
+    "model": "gemini-2.5-flash",
+    "output_type": ".py",
+    "instructions": "Convert to Python 3.11 module",
+    "save_to_server_folder": "bulk_outputs",
+    "files": [
+      {
+        "filename": "MOD_A.b",
+        "code": "CRT \"MODULE A\""
+      },
+      {
+        "filename": "MOD_B.b",
+        "code": "CRT \"MODULE B\""
+      }
+    ]
+  }'</pre>
+            <p><strong>Sample Response (<code>200 OK</code>):</strong></p>
+            <pre class="code-block">{
+  "status": "success",
+  "engine": "bulk",
+  "user": "admin",
+  "artefact": "Python",
+  "model": "gemini-2.5-flash",
+  "total_files": 2,
+  "results": [
+    {
+      "input_filename": "MOD_A.b",
+      "output_filename": "MOD_A_converted.py",
+      "saved_server_path": "bulk_outputs/MOD_A_converted.py",
+      "status": "success",
+      "result": "def main():\n    print(\"MODULE A\")\n...",
+      "usage": {
+        "prompt_tokens": 180,
+        "completion_tokens": 45,
+        "total_tokens": 225,
+        "estimated_cost_usd": 0.00017
+      }
+    },
+    {
+      "input_filename": "MOD_B.b",
+      "output_filename": "MOD_B_converted.py",
+      "saved_server_path": "bulk_outputs/MOD_B_converted.py",
+      "status": "success",
+      "result": "def main():\n    print(\"MODULE B\")\n...",
+      "usage": {
+        "prompt_tokens": 180,
+        "completion_tokens": 45,
+        "total_tokens": 225,
+        "estimated_cost_usd": 0.00017
+      }
+    }
+  ],
+  "total_usage": {
+    "prompt_tokens": 360,
+    "completion_tokens": 90,
+    "total_tokens": 450,
+    "estimated_cost_usd": 0.00034
+  }
+}</pre>
+
+            <h4>D. Execute a Workflow via REST API (<code>POST /api/v1/workflows/execute</code>)</h4>
+            <p>Triggers any saved workflow by name or numeric ID (via <code>POST /api/v1/workflows/execute</code> with <code>"workflow"</code> in the body, or via <code>POST /api/v1/workflows/&lt;workflow_id_or_name&gt;/execute</code>). You can also pass runtime overrides for the target <code>artefact</code>, <code>model</code>, <code>compile_script</code>, <code>repo_script</code>, or <code>email</code>.</p>
+            <p><strong>Sample Request (Code Compile &amp; Self-Heal Workflow):</strong></p>
+            <pre class="code-block">curl -s -u admin:admin123 \
+  -X POST http://localhost:5002/api/v1/workflows/execute \
+  -H "Content-Type: application/json" \
+  -d '{
+    "workflow": "Source Code Compile &amp; Self-Heal Pipeline",
+    "artefact": "Python",
+    "files": [
+      {
+        "filename": "BATCH_EOD.b",
+        "content": "PROGRAM BATCH.EOD\n  CRT \"EOD COMPLETE\"\nEND"
+      }
+    ],
+    "overrides": {
+      "compile_script": "python3 -m py_compile {file}",
+      "email": "developer@company.com"
+    }
+  }'</pre>
+            <p><strong>Sample Response (<code>200 OK</code> — Code Compiled, Moved &amp; Emailed):</strong></p>
+            <pre class="code-block">{
+  "status": "success",
+  "run_uid": "a84c61bc99ef",
+  "workflow_id": 2,
+  "workflow_name": "Source Code Compile &amp; Self-Heal Pipeline",
+  "workflow_status": "completed",
+  "artefact_kind": "code",
+  "output_filename": "BATCH_EOD_converted.py",
+  "output_text": "def main():\n    print(\"EOD COMPLETE\")\n\nif __name__ == \"__main__\":\n    main()\n",
+  "compile_attempts": 1,
+  "review_status": "not_required",
+  "review_token": null,
+  "review_url": null,
+  "logs": [
+    {
+      "time": "2026-11-15T02:20:01.102410",
+      "node_id": "n_upload",
+      "step": "Upload Input(s) to Server Folder",
+      "status": "success",
+      "detail": "Uploaded 1 file(s) to server folder 'workflow_inputs': BATCH_EOD.b"
+    },
+    {
+      "time": "2026-11-15T02:20:01.512044",
+      "node_id": "n_convert",
+      "step": "Trigger Conversion (Nexus Studio / Bulk)",
+      "status": "success",
+      "detail": "Converted via studio to 'Python' (code) -> BATCH_EOD_converted.py"
+    },
+    {
+      "time": "2026-11-15T02:20:01.589112",
+      "node_id": "n_compile",
+      "step": "Execute Compile Script (Attempt #1)",
+      "status": "success",
+      "detail": "Command: python3 -m py_compile '/.../BATCH_EOD_converted.py'\nReturn Code: 0"
+    },
+    {
+      "time": "2026-11-15T02:20:01.592001",
+      "node_id": "n_move_ok",
+      "step": "Move to Folder",
+      "status": "success",
+      "detail": "Stored artefact in server folder: compiled_ready/BATCH_EOD_converted.py"
+    }
+  ]
+}</pre>
+
+            <p><strong>Sample Response when Workflow Produces a Document (<code>waiting_review</code>):</strong></p>
+            <p>When a workflow converts a document and reaches the <strong>Human Document Review</strong> node, the API returns <code>"workflow_status": "waiting_review"</code> along with the <code>review_token</code> and <code>review_url</code>:</p>
+            <pre class="code-block">{
+  "status": "success",
+  "run_uid": "f2190bc3410a",
+  "workflow_id": 3,
+  "workflow_name": "Document Generation &amp; Human Review Pipeline",
+  "workflow_status": "waiting_review",
+  "artefact_kind": "document",
+  "output_filename": "LOAN_SPEC_FSD.md",
+  "review_status": "pending",
+  "review_token": "8e3b9f12c47d4e9a8123ab9012ef3456",
+  "review_url": "http://localhost:5002/review.html?token=8e3b9f12c47d4e9a8123ab9012ef3456"
+}</pre>
+
+            <h4>E. Human Document Review Decision API (<code>POST /api/review/&lt;token&gt;/decision</code>)</h4>
+            <p>Reviewers can approve or reject the document via the browser UI (<code>/review.html?token=...</code>) or programmatically via the REST API:</p>
+            <pre class="code-block"># Option 1: Approve the document and store it in a server folder
+curl -s -X POST http://localhost:5002/api/review/8e3b9f12c47d4e9a8123ab9012ef3456/decision \
+  -H "Content-Type: application/json" \
+  -d '{
+    "decision": "approve",
+    "target_folder": "approved_docs",
+    "comments": "Reviewed and approved for release."
+  }'
+
+# Option 2: Reject with comments &amp; attached reference files to trigger AI Document Revision loop
+curl -s -X POST http://localhost:5002/api/review/8e3b9f12c47d4e9a8123ab9012ef3456/decision \
+  -F "decision=reject" \
+  -F "comments=Please add an Error Handling table and incorporate the attached SLA requirements." \
+  -F "files=@/path/to/sla_requirements.md"</pre>
         </section>
         
     </div>
