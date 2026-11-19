@@ -519,7 +519,13 @@ CURRENCY_RATES = {
 
 def get_model_token_rates(model_name):
     m = (model_name or '').lower()
-    if 'flash' in m:
+    if 'nova-micro' in m:
+        return 0.035, 0.14
+    elif 'nova-lite' in m:
+        return 0.06, 0.24
+    elif 'nova-pro' in m:
+        return 0.80, 3.20
+    elif 'flash' in m:
         return 0.075, 0.30
     elif 'pro' in m or 'opus' in m:
         return 1.25, 5.00
@@ -978,6 +984,7 @@ PROVIDER_DEFAULT_LIMITS = {
     'gemini':  {'hourly': 1_000_000, 'weekly': 50_000_000},
     'chatgpt': {'hourly': 1_000_000, 'weekly': 50_000_000},
     'claude':  {'hourly': 1_000_000, 'weekly': 50_000_000},
+    'bedrock': {'hourly': 2_000_000, 'weekly': 100_000_000},
     'ollama':  {'hourly': 10_000_000, 'weekly': 500_000_000},
     'vllm':    {'hourly': 10_000_000, 'weekly': 500_000_000},
 }
@@ -1040,6 +1047,95 @@ def post_json_with_thinking_fallback(url, headers, payload_with_thinking, payloa
             raise
         print(f"Thinking parameters rejected by provider (HTTP 400); retrying without them.")
     return _post(payload_plain), False
+
+def invoke_aws_bedrock_converse(model_id, prompt, extracted_images=None, thinking_level='Medium', api_key='', org_id='', base_url=''):
+    """Invoke AWS Bedrock using the unified Converse API via boto3.
+    - Uses EC2 IAM Role automatically when api_key is blank.
+    - Supports optional ACCESS_KEY_ID:SECRET_ACCESS_KEY[:SESSION_TOKEN] in api_key.
+    - Uses org_id (if set) as the AWS region (defaults to AWS_REGION or ap-south-1).
+    """
+    import boto3
+    from botocore.config import Config as BotoConfig
+
+    region = (org_id or '').strip()
+    if not region and base_url and not base_url.startswith(('http://', 'https://')):
+        region = base_url.strip()
+    if not region:
+        region = os.environ.get('AWS_REGION', os.environ.get('AWS_DEFAULT_REGION', 'ap-south-1'))
+
+    client_kwargs = {
+        'service_name': 'bedrock-runtime',
+        'region_name': region,
+        'config': BotoConfig(read_timeout=600, connect_timeout=30, retries={'max_attempts': 2})
+    }
+    if base_url and base_url.startswith(('http://', 'https://')):
+        client_kwargs['endpoint_url'] = base_url.strip()
+
+    raw_key = (api_key or '').strip()
+    if raw_key and ':' in raw_key:
+        parts = raw_key.split(':', 2)
+        client_kwargs['aws_access_key_id'] = parts[0].strip()
+        client_kwargs['aws_secret_access_key'] = parts[1].strip()
+        if len(parts) == 3 and parts[2].strip():
+            client_kwargs['aws_session_token'] = parts[2].strip()
+
+    client = boto3.client(**client_kwargs)
+
+    content_blocks = [{"text": prompt}]
+    if extracted_images:
+        mime_to_fmt = {
+            'image/png': 'png',
+            'image/jpeg': 'jpeg',
+            'image/gif': 'gif',
+            'image/webp': 'webp',
+        }
+        for img in extracted_images[:10]:
+            fmt = mime_to_fmt.get(img.get('mime_type'))
+            if fmt and img.get('data_b64'):
+                content_blocks.append({
+                    "image": {
+                        "format": fmt,
+                        "source": {"bytes": base64.b64decode(img['data_b64'])}
+                    }
+                })
+
+    messages = [{"role": "user", "content": content_blocks}]
+    thinking_applied = False
+    m_low = (model_id or '').lower()
+    budget = CLAUDE_THINKING_BUDGET.get(normalize_thinking_level(thinking_level), 6000)
+
+    if any(k in m_low for k in ('claude-3-7', 'claude-4', 'sonnet-4', 'opus-4')):
+        try:
+            resp = client.converse(
+                modelId=model_id,
+                messages=messages,
+                inferenceConfig={"maxTokens": budget + 8192},
+                additionalModelRequestFields={
+                    "thinking": {"type": "enabled", "budget_tokens": budget}
+                }
+            )
+            thinking_applied = True
+        except Exception as e:
+            print(f"Bedrock thinking params not supported by {model_id} ({e}); retrying standard converse.")
+            resp = client.converse(
+                modelId=model_id,
+                messages=messages,
+                inferenceConfig={"maxTokens": 8192}
+            )
+    else:
+        resp = client.converse(
+            modelId=model_id,
+            messages=messages,
+            inferenceConfig={"maxTokens": 8192}
+        )
+
+    out_blocks = resp.get('output', {}).get('message', {}).get('content', [])
+    output_text = "".join(b.get('text', '') for b in out_blocks if 'text' in b)
+    usage = resp.get('usage', {})
+    in_tok = int(usage.get('inputTokens', 0))
+    out_tok = int(usage.get('outputTokens', 0))
+    tot_tok = int(usage.get('totalTokens', in_tok + out_tok))
+    return output_text, in_tok, out_tok, tot_tok, thinking_applied
 
 def html_or_text_to_markdown(content):
     if not content:
@@ -3737,7 +3833,7 @@ def convert_code():
             
         provider_type = active_provider.provider_type if active_provider else 'gemini'
         raw_api_key = (active_provider.api_key if active_provider and active_provider.api_key else "").strip()
-        api_key = raw_api_key if provider_type in ('ollama', 'vllm') else (raw_api_key or GEMINI_API_KEY)
+        api_key = raw_api_key if provider_type in ('ollama', 'vllm', 'bedrock') else (raw_api_key or GEMINI_API_KEY)
         org_id = active_provider.org_id if active_provider else ""
         base_url = active_provider.base_url if active_provider else ""
         
@@ -3863,6 +3959,16 @@ def convert_code():
             input_tokens = usage.get('input_tokens', 0)
             output_tokens = usage.get('output_tokens', 0)  # includes thinking tokens
             total_tokens = input_tokens + output_tokens
+        elif provider_type == 'bedrock':
+            output, input_tokens, output_tokens, total_tokens, thinking_applied = invoke_aws_bedrock_converse(
+                model_id=model_choice,
+                prompt=prompt,
+                extracted_images=extracted_images,
+                thinking_level=thinking_level,
+                api_key=api_key,
+                org_id=org_id,
+                base_url=base_url
+            )
         else:
             if api_key:
                 import urllib.request
@@ -4612,6 +4718,14 @@ def analyze_instructions():
             with urllib.request.urlopen(req) as response:
                 result = json.loads(response.read().decode('utf-8'))
                 output = result['content'][0]['text']
+        elif provider_type == 'bedrock':
+            output, _, _, _, _ = invoke_aws_bedrock_converse(
+                model_id=model_choice,
+                prompt=prompt,
+                api_key=(active_provider.api_key or "").strip(),
+                org_id=(active_provider.org_id or "").strip(),
+                base_url=(active_provider.base_url or "").strip()
+            )
         else:
             output = ""
             

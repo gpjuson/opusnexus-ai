@@ -2012,6 +2012,7 @@
                     <label style="font-size: 12px; font-weight: bold;">Provider Type</label>
                     <select id="aiProviderType" class="text-input" onchange="updateAiProviderHints()">
                         <option value="gemini">Gemini</option>
+                        <option value="bedrock">AWS Bedrock</option>
                         <option value="chatgpt">ChatGPT</option>
                         <option value="claude">Claude</option>
                         <option value="copilot">Copilot</option>
@@ -8526,16 +8527,24 @@
             const ptype = document.getElementById('aiProviderType').value;
             const baseUrlEl = document.getElementById('aiProviderBaseUrl');
             const apiKeyEl = document.getElementById('aiProviderApiKey');
+            const orgIdEl = document.getElementById('aiProviderOrgId');
             if (!baseUrlEl || !apiKeyEl) return;
-            if (ptype === 'ollama') {
+            if (ptype === 'bedrock') {
+                apiKeyEl.placeholder = 'Leave blank to use EC2 IAM Role (or ACCESS_KEY:SECRET_KEY)';
+                if (orgIdEl) orgIdEl.placeholder = 'AWS Region (e.g. ap-south-1 or us-east-1)';
+                baseUrlEl.placeholder = 'Optional custom Bedrock endpoint URL';
+            } else if (ptype === 'ollama') {
                 baseUrlEl.placeholder = 'http://localhost:11434 (or http://host.docker.internal:11434)';
                 apiKeyEl.placeholder = 'Optional for local Ollama';
+                if (orgIdEl) orgIdEl.placeholder = 'Org ID (optional)';
             } else if (ptype === 'vllm') {
                 baseUrlEl.placeholder = 'http://localhost:8000/v1 (or http://host.docker.internal:8000/v1)';
                 apiKeyEl.placeholder = 'Optional API Key for vLLM';
+                if (orgIdEl) orgIdEl.placeholder = 'Org ID (optional)';
             } else {
                 baseUrlEl.placeholder = 'Custom Base URL (optional)';
                 apiKeyEl.placeholder = 'API Key (optional)';
+                if (orgIdEl) orgIdEl.placeholder = 'Org ID (optional)';
             }
         }
 
