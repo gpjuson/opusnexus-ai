@@ -8,7 +8,24 @@ set -euo pipefail
 # ==============================================================================
 
 REGION="${AWS_REGION:-ap-south-1}"
-INSTANCE_ID="${1:-i-0db0a65b4f898056c}"
+INSTANCE_ID="${1:-}"
+
+if [[ -z "${INSTANCE_ID}" ]]; then
+  INSTANCE_ID=$(aws ec2 describe-instances \
+    --region "${REGION}" \
+    --filters "Name=tag:Name,Values=*Opus*,*opus*,*Nexus*,*nexus*" "Name=instance-state-name,Values=running" \
+    --query "Reservations[].Instances[] | sort_by(@, &LaunchTime)[-1].InstanceId" \
+    --output text 2>/dev/null || true)
+fi
+
+if [[ -z "${INSTANCE_ID}" || "${INSTANCE_ID}" == "None" ]]; then
+  # Fallback: pick the most recently launched running instance in the region
+  INSTANCE_ID=$(aws ec2 describe-instances \
+    --region "${REGION}" \
+    --filters "Name=instance-state-name,Values=running" \
+    --query "Reservations[].Instances[] | sort_by(@, &LaunchTime)[-1].InstanceId" \
+    --output text)
+fi
 
 echo "============================================================"
 echo " Setting up AWS API Gateway HTTPS Endpoint for OpusNexus AI"
