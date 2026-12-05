@@ -79,6 +79,21 @@ limit_req_zone \$binary_remote_addr zone=opus_login_limit:10m rate=10r/m;
 limit_req_zone \$binary_remote_addr zone=opus_api_limit:10m rate=20r/s;
 EOF
 
+# Initialize IP allowlist (allows internal corporate CIDRs + any custom public IPs)
+chmod +x "${APP_DIR}/manage_ip_allowlist.sh"
+if [[ ! -f /etc/nginx/conf.d/opusnexus_allowlist.conf ]]; then
+    touch /etc/nginx/opusnexus_allowed_ips.txt
+    cat >/etc/nginx/conf.d/opusnexus_allowlist.conf <<EOF
+geo \$opus_allowed_ip {
+    default 0;
+    127.0.0.1/32 1;
+    10.0.0.0/8 1;
+    172.16.0.0/12 1;
+    192.168.0.0/16 1;
+}
+EOF
+fi
+
 cat >/etc/nginx/sites-available/opusnexus <<EOF
 server {
     listen 80 default_server;
@@ -88,6 +103,17 @@ server {
     server_tokens off;
     http2 off;
     client_max_body_size 150M;
+
+    # Extract real client IP forwarded by AWS API Gateway / NLB
+    set_real_ip_from 10.0.0.0/8;
+    set_real_ip_from 172.16.0.0/12;
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
+
+    # Block all non-allowlisted public IPs immediately
+    if (\$opus_allowed_ip = 0) {
+        return 403;
+    }
 
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
