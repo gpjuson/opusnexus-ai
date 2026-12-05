@@ -284,10 +284,6 @@
                 <div class="artefact-explorer" id="artefactExplorerPanel">
                     <div class="artefact-explorer-header">
                         <span>Artefacts (<span id="artefactCount">0</span>)</span>
-                        <label style="display:inline-flex; align-items:center; gap:5px; font-weight:500; cursor:pointer;">
-                            <input type="checkbox" id="selectAllArtefactsChk" checked onchange="toggleAllArtefacts(this.checked)" style="accent-color:var(--primary);">
-                            Select All
-                        </label>
                     </div>
                     <div class="artefact-explorer-list" id="artefactExplorerList">
                         <div style="font-size:12px; color:var(--muted); padding:10px;">Loading artefacts...</div>
@@ -310,7 +306,7 @@
                 </div>
                 <div style="padding: 18px;">
                     <div id="selectedFilesSummary" style="font-size:12px; color:#334155; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:8px 12px; margin-bottom:12px;">
-                        Applying decision to <strong id="selectedFilesCount">0</strong> selected file(s): <span id="selectedFilesNames" style="color:#006494; font-weight:600;">None</span>
+                        Reviewing Artefact: <span id="selectedFilesNames" style="color:#006494; font-weight:600;">None</span>
                     </div>
                     <div id="decisionBanner" style="display:none; padding:12px; border-radius:8px; margin-bottom:14px; font-size:13px;"></div>
 
@@ -330,7 +326,7 @@
                         </label>
                         <button type="button" id="approveBtn" class="btn btn-success" style="width:100%;" onclick="submitDecision('approved')">
                             <span class="material-symbols-outlined" style="font-size:18px;">task_alt</span>
-                            Approve Selected Artefact(s)
+                            Approve Artefact
                         </button>
                     </div>
 
@@ -351,7 +347,7 @@
                         </div>
                         <button type="button" id="rejectBtn" class="btn btn-warning" style="width:100%;" onclick="submitDecision('rejected')">
                             <span class="material-symbols-outlined" style="font-size:18px;">edit_note</span>
-                            Save Feedback for Selected Artefact(s)
+                            Save Feedback for Artefact
                         </button>
                     </div>
 
@@ -360,12 +356,12 @@
                         <div id="reviewProgressText" style="font-size:12px; color:#334155; margin-bottom:10px; font-weight:600;">
                             0 / 0 artefacts reviewed
                         </div>
-                        <button type="button" id="resumeWorkflowBtn" class="btn btn-primary" style="width:100%;" onclick="submitAndResumeWorkflow()" disabled>
+                        <button type="button" id="resumeWorkflowBtn" class="btn btn-primary" style="width:100%;" onclick="submitAndResumeWorkflow()">
                             <span class="material-symbols-outlined" style="font-size:18px;">play_arrow</span>
                             Submit Review &amp; Resume Workflow
                         </button>
                         <div id="resumeWorkflowHint" style="font-size:11px; color:var(--muted); margin-top:6px;">
-                            Approve or save feedback for all artefacts to enable resuming the workflow.
+                            Review artefacts individually, or click above to resume with only approved/marked items.
                         </div>
                     </div>
                 </div>
@@ -390,24 +386,16 @@
         const reviewToken = params.get('token') || '';
         let reviewFiles = [];
         let activeFileIndex = 0;
-        let selectedFilePaths = new Set();
 
         function escapeHtml(s) {
             return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
 
         function updateSelectedSummary() {
-            const countEl = document.getElementById('selectedFilesCount');
             const namesEl = document.getElementById('selectedFilesNames');
-            if (countEl) countEl.innerText = selectedFilePaths.size;
+            const activeFile = reviewFiles[activeFileIndex];
             if (namesEl) {
-                const selectedNames = reviewFiles.filter(f => selectedFilePaths.has(f.path)).map(f => f.name);
-                namesEl.innerText = selectedNames.length ? selectedNames.join(', ') : 'None';
-            }
-            const allChk = document.getElementById('selectAllArtefactsChk');
-            if (allChk && reviewFiles.length > 0) {
-                allChk.checked = selectedFilePaths.size === reviewFiles.length;
-                allChk.indeterminate = selectedFilePaths.size > 0 && selectedFilePaths.size < reviewFiles.length;
+                namesEl.innerText = activeFile ? activeFile.name : 'None';
             }
             updateResumeControls();
         }
@@ -426,38 +414,24 @@
 
             progEl.innerText = `${reviewed} / ${total} artefact(s) reviewed (${approved} Approved, ${needsRev} Needs Revision, ${pending} Pending)`;
 
-            if (total === 0 || pending > 0) {
-                btnEl.disabled = true;
+            btnEl.disabled = (total === 0);
+            if (total === 0) {
                 btnEl.className = 'btn btn-primary';
                 btnEl.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;">play_arrow</span> Submit Review &amp; Resume Workflow`;
-                if (hintEl) hintEl.innerText = 'Approve or save feedback for all artefacts to enable resuming the workflow.';
+                if (hintEl) hintEl.innerText = 'No artefacts loaded.';
             } else if (needsRev > 0) {
-                btnEl.disabled = false;
                 btnEl.className = 'btn btn-warning';
-                btnEl.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;">autorenew</span> Submit Feedback &amp; Redo Selected (${needsRev})`;
-                if (hintEl) hintEl.innerText = 'Resumes workflow on the retry/redo branch to revise the marked artefact(s).';
-            } else {
-                btnEl.disabled = false;
+                btnEl.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;">autorenew</span> Submit Feedback &amp; Redo Marked (${needsRev})`;
+                if (hintEl) hintEl.innerText = `Only the ${needsRev} artefact(s) marked Needs Revision will be revised upon resumption.`;
+            } else if (approved > 0) {
                 btnEl.className = 'btn btn-success';
-                btnEl.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;">task_alt</span> Submit Approval &amp; Resume Workflow`;
-                if (hintEl) hintEl.innerText = 'All artefacts approved! Resumes workflow as successful/positive.';
+                btnEl.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;">task_alt</span> Submit Approval &amp; Resume Workflow (${approved})`;
+                if (hintEl) hintEl.innerText = `Only the ${approved} approved artefact(s) will be stored upon resumption.`;
+            } else {
+                btnEl.className = 'btn btn-secondary';
+                btnEl.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;">skip_next</span> Skip Review &amp; Resume Workflow`;
+                if (hintEl) hintEl.innerText = 'No artefacts approved or marked for change — nothing will be processed upon resumption.';
             }
-        }
-
-        function toggleAllArtefacts(checked) {
-            selectedFilePaths.clear();
-            if (checked) {
-                reviewFiles.forEach(f => { if (f.path) selectedFilePaths.add(f.path); });
-            }
-            renderArtefactExplorer();
-            updateSelectedSummary();
-        }
-
-        function toggleArtefactSelection(path, checked, evt) {
-            if (evt) evt.stopPropagation();
-            if (checked) selectedFilePaths.add(path);
-            else selectedFilePaths.delete(path);
-            updateSelectedSummary();
         }
 
         function selectArtefactForPreview(idx) {
@@ -487,12 +461,10 @@
             }
             listEl.innerHTML = reviewFiles.map((f, idx) => {
                 const isActive = idx === activeFileIndex;
-                const isChecked = f.path ? selectedFilePaths.has(f.path) : true;
                 const stColor = f.status === 'Approved' ? '#1b7e3c' : (f.status === 'Needs Revision' ? '#b45309' : (f.status === 'Revised' ? '#006494' : '#64748b'));
                 const stBg = f.status === 'Approved' ? '#d4edda' : (f.status === 'Needs Revision' ? '#ffe8cc' : (f.status === 'Revised' ? '#e8f0fe' : '#f1f5f9'));
                 return `
                     <div class="artefact-item ${isActive ? 'active' : ''}" onclick="selectArtefactForPreview(${idx})">
-                        <input type="checkbox" ${isChecked ? 'checked' : ''} onclick="toggleArtefactSelection('${escapeHtml(f.path)}', this.checked, event)" style="margin-top:3px; accent-color:var(--primary); cursor:pointer;">
                         <div style="flex:1; min-width:0;">
                             <div style="font-size:12.5px; font-weight:600; color:#1a1c1e; word-break:break-word;">${escapeHtml(f.name)}</div>
                             <span style="display:inline-block; margin-top:3px; padding:1px 6px; border-radius:999px; font-size:10px; font-weight:600; background:${stBg}; color:${stColor};">${escapeHtml(f.status || 'Pending')}</span>
@@ -531,14 +503,7 @@
                 badge.innerText = data.status;
                 badge.className = 'badge ' + (data.status === 'Completed' ? 'badge-completed' : (data.status === 'WaitingApproval' ? 'badge-waiting' : 'badge-running'));
 
-                reviewFiles = Array.isArray(data.files) ? data.files : [];
-                // Keep only paths that still exist, or default-select only the first pending file (not all files)
-                const validPaths = new Set(reviewFiles.map(f => f.path).filter(Boolean));
-                selectedFilePaths = new Set(Array.from(selectedFilePaths).filter(p => validPaths.has(p)));
-                if (selectedFilePaths.size === 0 && reviewFiles.length > 0) {
-                    const firstPending = reviewFiles.find(f => f.path && f.status !== 'Approved') || reviewFiles.find(f => f.path);
-                    if (firstPending) selectedFilePaths.add(firstPending.path);
-                }
+            reviewFiles = Array.isArray(data.files) ? data.files : [];
                 if (activeFileIndex >= reviewFiles.length) activeFileIndex = 0;
 
                 if (reviewFiles.length > 0) {
@@ -577,13 +542,15 @@
             const targetFolder = document.getElementById('approveServerFolder').value.trim() || 'approved_documents';
             const filesInput = document.getElementById('reviewAttachments');
 
-            if (reviewFiles.some(f => f.path) && selectedFilePaths.size === 0) {
-                alert('Please select at least one file/artefact in the left panel to apply your decision.');
+            const activeFile = reviewFiles[activeFileIndex];
+            if (!activeFile) {
+                alert('Please select an artefact from the list on the left.');
                 return;
             }
+            const targetPaths = activeFile.path ? [activeFile.path] : [];
 
             if (decision === 'rejected' && !comments && (!filesInput.files || filesInput.files.length === 0)) {
-                alert('Please enter your review comments or attach reference document(s) so the AI knows how to improve the document.');
+                alert('Please enter your review comments or attach reference document(s) so the AI knows how to improve this artefact.');
                 return;
             }
 
@@ -593,8 +560,8 @@
             banner.style.background = '#e8f0fe';
             banner.style.color = '#004085';
             banner.innerText = decision === 'approved'
-                ? `Approving ${selectedFilePaths.size || 1} selected file(s) and storing in server folder...`
-                : `Submitting feedback & attachments for ${selectedFilePaths.size || 1} selected file(s) — AI is revising...`;
+                ? `Marking '${activeFile.name}' as Approved...`
+                : `Saving feedback for '${activeFile.name}'...`;
 
             try {
                 const formData = new FormData();
@@ -602,7 +569,7 @@
                 formData.append('comments', comments);
                 formData.append('target_folder', targetFolder);
                 formData.append('defer_resume', 'true');
-                formData.append('selected_files', JSON.stringify(Array.from(selectedFilePaths)));
+                formData.append('selected_files', JSON.stringify(targetPaths));
                 if (filesInput && filesInput.files) {
                     for (let i = 0; i < filesInput.files.length; i++) {
                         formData.append('attachments', filesInput.files[i]);
@@ -617,21 +584,18 @@
                 if (!res.ok || result.error) {
                     banner.style.background = '#f8d7da';
                     banner.style.color = '#721c24';
-                    banner.innerText = 'Error: ' + (result.error || 'Failed to process review decision.');
+                    banner.innerText = 'Error: ' + (result.error || 'Failed to save artefact decision.');
                     return;
                 }
 
                 if (decision === 'approved') {
                     banner.style.background = '#d4edda';
                     banner.style.color = '#155724';
-                    banner.innerHTML = `<strong>Approved ${selectedFilePaths.size || 1} selected artefact(s).</strong> ${result.all_reviewed ? 'All artefacts reviewed — click <em>Submit Approval &amp; Resume Workflow</em> below.' : `${result.pending_count} artefact(s) still pending review.`}`;
-                    if (document.getElementById('autoDownloadOnApprove').checked) {
-                        window.location.href = `/api/review/${encodeURIComponent(reviewToken)}/download`;
-                    }
+                    banner.innerHTML = `<strong>Approved '${escapeHtml(activeFile.name)}'.</strong> Click <em>Submit Approval &amp; Resume Workflow</em> below when ready to apply.`;
                 } else {
                     banner.style.background = '#fff3cd';
                     banner.style.color = '#856404';
-                    banner.innerHTML = `<strong>Saved feedback for ${selectedFilePaths.size || 1} selected artefact(s).</strong> ${result.all_reviewed ? 'All artefacts reviewed — click <em>Submit Feedback &amp; Redo Selected</em> below.' : `${result.pending_count} artefact(s) still pending review.`}`;
+                    banner.innerHTML = `<strong>Saved feedback for '${escapeHtml(activeFile.name)}'.</strong> Changes will run when you click <em>Submit Feedback &amp; Redo Marked</em> below.`;
                     document.getElementById('reviewComments').value = '';
                     if (filesInput) filesInput.value = '';
                 }
@@ -665,7 +629,7 @@
                 const res = await fetch(`/api/review/${encodeURIComponent(reviewToken)}/resume`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({})
+                    body: JSON.stringify({ async_run: window.parent && window.parent !== window })
                 });
                 const result = await res.json();
                 if (!res.ok || result.error) {
@@ -683,6 +647,14 @@
                     banner.style.background = '#fff3cd';
                     banner.style.color = '#856404';
                     banner.innerHTML = `<strong>AI Revision Complete!</strong> The marked artefact(s) have been revised and are ready for re-review.`;
+                }
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({
+                        type: 'opusnexus_review_resumed',
+                        decision: result.decision,
+                        run: result.run || null
+                    }, window.location.origin);
+                    return;
                 }
                 await loadReviewData();
             } catch (e) {

@@ -2105,6 +2105,21 @@ const WorkflowManager = (() => {
                     renderActiveRunDetails();
                 }
             });
+            window.addEventListener('message', async (evt) => {
+                if (evt.origin !== window.location.origin) return;
+                if (!evt.data || evt.data.type !== 'opusnexus_review_resumed') return;
+                if (dlg.open) dlg.close();
+                if (evt.data.run) {
+                    activeRun = evt.data.run;
+                    renderFlowchart();
+                    renderActiveRunDetails();
+                    if (activeRun.status === 'Running' && activeRun.run_uid) {
+                        startRunPolling(activeRun.run_uid);
+                    } else if (activeRun.status === 'Completed' && activeRun.context && activeRun.context.auto_download) {
+                        window.location.href = activeRun.download_url;
+                    }
+                }
+            });
         }
         dlg.showModal();
     }

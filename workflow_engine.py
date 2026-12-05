@@ -1278,6 +1278,10 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 current_id = _find_next_node_id(current_id, branch="loop")
 
             elif ntype == "move_file":
+                if context.get("review_skipped"):
+                    _append_log(current_id, nlabel, "Completed", "Skipped storing files (no artefacts were approved or marked for change).")
+                    current_id = _find_next_node_id(current_id)
+                    continue
                 target_folder, dest_dir = _resolve_user_folder(
                     overrides.get("target_folder") or ncfg.get("target_folder"),
                     "approved_outputs"

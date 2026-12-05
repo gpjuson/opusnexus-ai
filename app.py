@@ -1692,7 +1692,8 @@ def ensure_all_user_home_dirs():
 def get_secure_path(username, rel_path, allow_base_root=False):
     if has_request_context():
         api_user = getattr(g, 'authenticated_user', None)
-        session_or_api_user = session.get('username') or (api_user.username if api_user else None)
+        wf_run_user = getattr(g, '_workflow_run_user', None)
+        session_or_api_user = session.get('username') or (api_user.username if api_user else None) or wf_run_user
         if not session_or_api_user:
             raise PermissionError("Not authenticated.")
         auth_user = _validate_safe_username(session_or_api_user)
@@ -6772,23 +6773,6 @@ def submit_review_decision(token):
     remaining_unapproved = [p for p in produced_list if statuses.get(p) != "Approved"]
 
     if defer_resume:
-        if norm_decision == "approved":
-            dest_folder_rel = target_folder or ctx.get("approved_folder") or "approved_documents"
-            try:
-                dest_dir = get_secure_path(run_rec.triggered_by or "admin", dest_folder_rel.strip("/"))
-            except Exception:
-                dest_dir = os.path.join(user_dir, "approved_documents")
-            os.makedirs(dest_dir, exist_ok=True)
-            stored_rels = []
-            for rel_item in (ctx["selected_review_files"] or ([ctx.get("current_file_rel")] if ctx.get("current_file_rel") else [])):
-                src_abs = os.path.join(user_dir, rel_item)
-                dest_abs = os.path.join(dest_dir, os.path.basename(rel_item))
-                if os.path.isfile(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
-                    shutil.copy2(src_abs, dest_abs)
-                stored_rels.append(os.path.relpath(dest_abs, user_dir).replace("\\", "/"))
-            if stored_rels:
-                ctx["saved_path"] = stored_rels[-1]
-
         pending_count = sum(1 for p in produced_list if statuses.get(p) not in ("Approved", "Needs Revision"))
         all_reviewed = (pending_count == 0) if produced_list else True
         run_rec.context_json = json.dumps(ctx)
@@ -6850,6 +6834,31 @@ def submit_review_decision(token):
 
     wf_config = json.loads(wf.config_json or "{}")
     resume_node = run_rec.current_node_id or "node_human_review"
+    data = request.get_json(silent=True) or {}
+    if data.get("async_run"):
+        initial_payload = _serialize_workflow_run(run_rec, include_output=True)
+
+        def _bg_resume_worker(target_uid, cfg_dict, start_node):
+            with app.app_context():
+                try:
+                    rec = WorkflowRun.query.filter_by(run_uid=target_uid).first()
+                    if not rec:
+                        return
+                    hlp = _get_workflow_helpers()
+                    execute_workflow_run(app, db, rec, cfg_dict, hlp, resume_from_node_id=start_node, visual_pacing=True)
+                except Exception as bg_err:
+                    print(f"[Workflow Resume Background Error] {bg_err}")
+
+        t = threading.Thread(target=_bg_resume_worker, args=(run_rec.run_uid, wf_config, resume_node), daemon=True)
+        t.start()
+        return jsonify({
+            "status": "success",
+            "async": True,
+            "decision": final_decision,
+            "run": initial_payload
+        })
+
+    g._workflow_run_user = run_rec.triggered_by or "admin"
     helpers = _get_workflow_helpers()
     run_rec = execute_workflow_run(app, db, run_rec, wf_config, helpers, resume_from_node_id=resume_node)
 
@@ -6880,13 +6889,19 @@ def resume_review_workflow(token):
     statuses = ctx.get("review_file_statuses") or {}
 
     needs_revision = [p for p in produced_list if statuses.get(p) == "Needs Revision"]
+    approved_files = [p for p in produced_list if statuses.get(p) == "Approved"]
     if needs_revision:
         final_decision = "rejected"
+        ctx["review_skipped"] = False
         ctx["selected_review_files"] = needs_revision
+    elif approved_files:
+        final_decision = "approved"
+        ctx["review_skipped"] = False
+        ctx["selected_review_files"] = approved_files
     else:
         final_decision = "approved"
-        if produced_list:
-            ctx["selected_review_files"] = produced_list
+        ctx["review_skipped"] = True
+        ctx["selected_review_files"] = []
 
     ctx["review_decision"] = final_decision
     ctx["review_decision_ready"] = True
@@ -6896,6 +6911,31 @@ def resume_review_workflow(token):
 
     wf_config = json.loads(wf.config_json or "{}")
     resume_node = run_rec.current_node_id or "node_human_review"
+    data = request.get_json(silent=True) or {}
+    if data.get("async_run"):
+        initial_payload = _serialize_workflow_run(run_rec, include_output=True)
+
+        def _bg_resume_worker(target_uid, cfg_dict, start_node):
+            with app.app_context():
+                try:
+                    rec = WorkflowRun.query.filter_by(run_uid=target_uid).first()
+                    if not rec:
+                        return
+                    hlp = _get_workflow_helpers()
+                    execute_workflow_run(app, db, rec, cfg_dict, hlp, resume_from_node_id=start_node, visual_pacing=True)
+                except Exception as bg_err:
+                    print(f"[Workflow Resume Background Error] {bg_err}")
+
+        t = threading.Thread(target=_bg_resume_worker, args=(run_rec.run_uid, wf_config, resume_node), daemon=True)
+        t.start()
+        return jsonify({
+            "status": "success",
+            "async": True,
+            "decision": final_decision,
+            "run": initial_payload
+        })
+
+    g._workflow_run_user = run_rec.triggered_by or "admin"
     helpers = _get_workflow_helpers()
     run_rec = execute_workflow_run(app, db, run_rec, wf_config, helpers, resume_from_node_id=resume_node)
 
