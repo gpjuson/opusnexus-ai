@@ -142,7 +142,7 @@ th { background-color: #f3f4f9; font-weight: bold; }
 }
 
 .modal.modal-expanded #formatGuardrails {
-    min-height: 220px;
+    min-height: 460px;
 }
 
 /* Mobile Responsiveness */

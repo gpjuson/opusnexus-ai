@@ -1171,6 +1171,30 @@ def invoke_aws_bedrock_converse(model_id, prompt, extracted_images=None, thinkin
     tot_tok = int(usage.get('totalTokens', in_tok + out_tok))
     return output_text, in_tok, out_tok, tot_tok, thinking_applied
 
+def _prepare_text_output_for_save(content, file_path):
+    """Wrap plain-text/code saved as .html in <pre> so browsers preserve newlines, and normalize text outputs to CRLF for Windows."""
+    if content is None:
+        return ""
+    text = str(content)
+    lower_path = (file_path or "").lower()
+
+    if lower_path.endswith(('.html', '.htm')):
+        import re
+        import html as html_lib
+        if not re.search(r'<(?:!doctype|html|head|body|div|p|h[1-6]|table|pre|br|ul|ol|section|article|main)\b', text, re.IGNORECASE):
+            escaped = html_lib.escape(text)
+            text = (
+                "<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"></head>\n"
+                "<body><pre style=\"white-space: pre-wrap; word-wrap: break-word; "
+                "font-family: Consolas, 'Courier New', monospace; font-size: 13px; line-height: 1.5; margin: 16px;\">"
+                f"{escaped}</pre></body>\n</html>\n"
+            )
+
+    # Normalize to CR/LF for Windows compatibility (skip Unix shell scripts)
+    if not lower_path.endswith(('.sh', '.bash', '.zsh')):
+        text = text.replace('\r\n', '\n').replace('\r', '\n').replace('\n', '\r\n')
+    return text
+
 def html_or_text_to_markdown(content):
     if not content:
         return ""
@@ -2567,7 +2591,7 @@ def manage_formats():
         fmt.guardrails = data.get('guardrails', fmt.guardrails if format_id else '')
         fmt.default_output_filename = data.get('default_output_filename', fmt.default_output_filename if format_id else '')
         fmt.target_language = data.get('target_language', fmt.target_language if format_id else '').strip()
-        out_type = (data.get('default_output_type') or (fmt.default_output_type if format_id else 'html')).strip().lower()
+        out_type = (data.get('default_output_type') or (fmt.default_output_type if format_id else 'html')).strip().lower().lstrip('.') or 'html'
         if out_type not in ['html', 'pdf', 'txt', 'csv', 'docx', 'xlsx']:
             out_type = 'html'
         fmt.default_output_type = out_type
@@ -3421,8 +3445,9 @@ def file_explorer():
                     with open(target_path, 'wb') as f:
                         f.write(base64.b64decode(content))
                 else:
-                    with open(target_path, 'w', encoding='utf-8') as f:
-                        f.write(content)
+                    text_to_write = _prepare_text_output_for_save(content, target_path)
+                    with open(target_path, 'w', encoding='utf-8', newline='') as f:
+                        f.write(text_to_write)
             else:
                 return jsonify({"error": "Invalid action"}), 400
             return jsonify({"status": "success"})
@@ -4318,8 +4343,9 @@ def convert_code():
                 with open(secure_out_path, 'wb') as f:
                     f.write(xlsx_bytes)
             else:
-                with open(secure_out_path, 'w', encoding='utf-8') as f:
-                    f.write(save_content)
+                text_to_write = _prepare_text_output_for_save(save_content, secure_out_path)
+                with open(secure_out_path, 'w', encoding='utf-8', newline='') as f:
+                    f.write(text_to_write)
             output_file_path = os.path.relpath(secure_out_path, get_user_dir(username)).replace('\\', '/')
         except Exception as e:
             return jsonify({"error": f"Failed to save output document: {str(e)}"}), 500
@@ -5033,7 +5059,7 @@ def _merge_bulk_queue(state, incoming_queue, replace_all=False):
             new_task = dict(old)
             editable_fields = [
                 'name', 'type', 'aiModel', 'targetFormat', 'outputType',
-                'delivery', 'serverFolder', 'chatHistory', 'remarks',
+                'delivery', 'serverFolder', 'chatHistory', 'workflowId', 'workflowName', 'remarks',
                 'projTokens', 'projCost', 'projCurrency', 'projSymbol',
                 'uploadTime', 'uploadTimeISO', 'submittedBy'
             ]
@@ -5312,6 +5338,69 @@ def _run_bulk_worker(username):
                         target_task['descriptiveFixedExt'] = descriptive_fixed_ext
                         target_task['pendingDownload'] = True
 
+                # Trigger optional saved Workflow for this job (non-blocking)
+                wf_id_val = target_task.get('workflowId')
+                if wf_id_val:
+                    try:
+                        wf_def = _resolve_workflow_by_ref(wf_id_val)
+                        if wf_def:
+                            wf_cfg = json.loads(wf_def.config_json or "{}")
+                            run_uid = f"wfrun_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+                            review_token = uuid.uuid4().hex
+                            wf_ctx = {
+                                "host_url": "http://localhost:8080",
+                                "input_code": current_output or code,
+                                "input_file_path": output_path or (target_task.get('name', '') if target_task.get('type') == 'Server' else ''),
+                                "input_files": [],
+                                "source_name": target_task.get('name', ''),
+                                "source_references": [],
+                                "overrides": {k: v for k, v in {
+                                    "artefact": task_target_fmt,
+                                    "output_type": output_type,
+                                    "target_folder": server_folder,
+                                    "model": model_name,
+                                    "instructions": target_task.get('remarks') or '',
+                                }.items() if v}
+                            }
+                            run_rec = WorkflowRun(
+                                run_uid=run_uid,
+                                workflow_id=wf_def.id,
+                                workflow_name=wf_def.name,
+                                status="Running",
+                                triggered_by=username,
+                                trigger_source="Bulk Processor",
+                                current_node_id="node_start",
+                                context_json=json.dumps(wf_ctx),
+                                logs_json="[]",
+                                review_token=review_token,
+                                started_at=datetime.utcnow()
+                            )
+                            db.session.add(run_rec)
+                            db.session.commit()
+                            log_audit(username, "Trigger Workflow (Bulk Processor)", f"Started workflow '{wf_def.name}' (Run {run_uid}) for '{target_task.get('name', '')}'")
+
+                            with BULK_LOCK:
+                                target_task['workflowRunUid'] = run_uid
+                                target_task['workflowStatus'] = 'Running'
+                                target_task['workflowReviewToken'] = review_token
+
+                            def _bg_bulk_wf(target_uid, cfg_dict):
+                                with app.app_context():
+                                    try:
+                                        from workflow_engine import execute_workflow_run
+                                        rec = WorkflowRun.query.filter_by(run_uid=target_uid).first()
+                                        if not rec:
+                                            return
+                                        hlp = _get_workflow_helpers()
+                                        execute_workflow_run(app, db, rec, cfg_dict, hlp, visual_pacing=True)
+                                    except Exception as wf_err:
+                                        print(f"[Bulk Workflow Error] {wf_err}")
+
+                            threading.Thread(target=_bg_bulk_wf, args=(run_uid, wf_cfg), daemon=True).start()
+                    except Exception as wf_trigger_err:
+                        with BULK_LOCK:
+                            target_task['workflowStatus'] = f"Error: {wf_trigger_err}"
+
             except Exception as e:
                 with BULK_LOCK:
                     if state['stop_requested']:
@@ -5336,6 +5425,21 @@ def get_bulk_state():
         return err_resp
     username = auth_user_obj.username
     state = _get_user_bulk_state(username)
+    with BULK_LOCK:
+        run_uids = [
+            t['workflowRunUid'] for t in state['queue']
+            if t.get('workflowRunUid') and t.get('workflowStatus') not in ('Completed', 'Failed', 'Rejected')
+        ]
+    if run_uids:
+        runs = WorkflowRun.query.filter(WorkflowRun.run_uid.in_(run_uids)).all()
+        run_map = {r.run_uid: r for r in runs}
+        with BULK_LOCK:
+            for t in state['queue']:
+                uid = t.get('workflowRunUid')
+                if uid and uid in run_map:
+                    t['workflowStatus'] = run_map[uid].status
+                    if run_map[uid].review_token:
+                        t['workflowReviewToken'] = run_map[uid].review_token
     with BULK_LOCK:
         return jsonify({
             "queue": [_serialize_bulk_task(t) for t in state['queue']],
@@ -6148,7 +6252,8 @@ def api_v1_get_workflow_run(run_uid):
 @app.route('/api/workflows', methods=['GET', 'POST'])
 def manage_workflows():
     require_w = (request.method == 'POST')
-    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=require_w)
+    req_feats = ['Workflow Manager'] if require_w else ['Workflow Manager', 'Bulk Upload']
+    user, err_resp = authenticate_api_or_session(required_features=req_feats, require_write=require_w)
     if err_resp:
         return err_resp
 

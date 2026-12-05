@@ -1357,6 +1357,13 @@
                             <label style="font-size: 12px; font-weight: bold; color: #1a1c1e;">Chat History</label>
                             <select class="dropdown" id="bulkChatHistory"></select>
                         </div>
+                        <div class="config-group">
+                            <label style="font-size: 12px; font-weight: bold; color: #1a1c1e;">Trigger Workflow (Optional)</label>
+                            <select class="dropdown" id="bulkWorkflowId">
+                                <option value="">-- None (Standard Conversion Only) --</option>
+                            </select>
+                            <span style="font-size: 11px; color: var(--outline);">Automatically triggers the selected saved Workflow for each job.</span>
+                        </div>
                     </div>
 
                     <!-- Step 2: Input Sources -->
@@ -1470,7 +1477,7 @@
 
                 <!-- ═══ LEFT: Folder Tree ═══ -->
                 <div id="explorerTreePanel" style="
-                    width: 240px; min-width: 160px; max-width: 600px; flex: none; flex-shrink: 0;
+                    width: 240px; min-width: 160px; max-width: 700px; flex: none; flex-shrink: 0;
                     display: flex; flex-direction: column;
                     border-right: 1px solid #e0e2ec;
                     background: #f4f6fb;
@@ -1494,7 +1501,9 @@
                 </div>
 
                 <!-- Resizer Handle for File Explorer Tree Panel -->
-                <div id="explorerTreeResizer" title="Drag to resize folder panel" style="width: 5px; cursor: col-resize; flex-shrink: 0; background: transparent; transition: background 0.15s; z-index: 15;" onmouseover="this.style.background='var(--md-sys-color-primary)'" onmouseout="this.style.background='transparent'"></div>
+                <div id="explorerTreeResizer" title="Drag to resize folder panel" style="width: 10px; cursor: col-resize; flex-shrink: 0; background: transparent; transition: background 0.15s; z-index: 15; display: flex; align-items: center; justify-content: center;" onmouseover="this.style.background='rgba(0,100,148,0.12)'" onmouseout="this.style.background='transparent'">
+                    <div style="width: 2px; height: 36px; background: #c4c6cf; border-radius: 2px;"></div>
+                </div>
 
                 <!-- ═══ RIGHT: File Content Panel ═══ -->
                 <div style="flex:1; display:flex; flex-direction:column; overflow:hidden; min-width: 0;">
@@ -1953,6 +1962,12 @@
                     <select class="dropdown" id="bulkInfoChatHistory"></select>
                 </div>
                 <div class="config-group">
+                    <label style="font-size: 12px; font-weight: bold;">Trigger Workflow (Optional)</label>
+                    <select class="dropdown" id="bulkInfoWorkflowId">
+                        <option value="">-- None (Standard Conversion Only) --</option>
+                    </select>
+                </div>
+                <div class="config-group">
                     <label style="font-size: 12px; font-weight: bold;">Remarks</label>
                     <input type="text" id="bulkInfoRemarks" class="text-input" placeholder="Optional notes">
                 </div>
@@ -2212,6 +2227,13 @@
                     <input type="text" id="formatName" class="text-input" placeholder="e.g. L3 Java">
                 </div>
 
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Description</label>
+                    <textarea id="formatDescription" class="text-input" rows="3"
+                        placeholder="Short description of the format"
+                        style="resize: vertical; min-height: 64px; font-family: var(--font);"></textarea>
+                </div>
+
                 <div style="display: flex; gap: 16px;">
                     <div style="display: flex; flex-direction: column; gap: 4px; flex: 1;">
                         <label style="font-size: 12px; font-weight: bold;">Usage</label>
@@ -2248,15 +2270,9 @@
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Default Output Type</label>
-                    <select id="formatDefaultOutputType" class="dropdown">
-                        <option value="html">html</option>
-                        <option value="pdf">pdf</option>
-                        <option value="txt">txt</option>
-                        <option value="csv">csv</option>
-                        <option value="docx">docx</option>
-                        <option value="xlsx">xlsx</option>
-                    </select>
-                    <span style="font-size: 11px; color: var(--outline);">Default file type produced by Bulk Processor (html, pdf, txt, csv, docx, xlsx).</span>
+                    <input type="text" id="formatDefaultOutputType" class="text-input"
+                        placeholder="e.g. html, java, py, pdf, txt, csv, docx, xlsx">
+                    <span style="font-size: 11px; color: var(--outline);">Default file extension produced by Bulk Processor (any extension, e.g. html, java, py, pdf, txt, csv, docx, xlsx).</span>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
@@ -2281,9 +2297,9 @@
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Guardrails (Default Instructions)</label>
-                    <textarea id="formatGuardrails" class="text-input"
+                    <textarea id="formatGuardrails" class="text-input" rows="23"
                         placeholder="Free format text field for default instructions/guardrails..."
-                        style="resize: vertical; min-height: 70px; font-family: var(--font);"></textarea>
+                        style="resize: vertical; min-height: 380px; font-family: var(--font);"></textarea>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
@@ -2291,12 +2307,6 @@
                     <input type="text" id="formatDefaultOutputFilename" class="text-input"
                         placeholder="e.g. {TargetOutputFormat} - {SourceFileName}.{ext}">
                     <span style="font-size: 11px; color: var(--outline);">Placeholders: {TargetOutputFormat}, {SourceFileName}, {ext}, {Date}, {DateTime}. A literal extension (e.g. .tut) overrides the chosen output type.</span>
-                </div>
-
-                <div style="display: flex; flex-direction: column; gap: 4px;">
-                    <label style="font-size: 12px; font-weight: bold;">Description</label>
-                    <input type="text" id="formatDescription" class="text-input"
-                        placeholder="Short description of the format">
                 </div>
 
                 <div style="display: flex; gap: 16px; margin-top: 4px;">
@@ -2315,9 +2325,13 @@
     </div>
 
     <!-- Template Browser Modal -->
-    <div class="modal-overlay" id="templateBrowserModal" style="z-index: 2000;">
-        <div class="modal" style="width: 480px; max-height: 80vh; display: flex; flex-direction: column;">
-            <div class="modal-header">
+    <div class="modal-overlay" id="templateBrowserModal" style="z-index: 2000; display: none;">
+        <div class="modal" style="width: 820px; max-width: 95vw; height: 560px; max-height: 90vh; display: flex; flex-direction: column; padding: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #e0e2ec;">
+                <span style="display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 15px;">
+                    <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">folder_open</span>
+                    <span>Select Output Template</span>
+                </span>
                 <div class="modal-header-actions">
                     <button type="button" class="modal-size-btn" onclick="toggleModalSize('templateBrowserModal')" title="Expand to wider/bigger size" aria-label="Toggle modal size">
                         <span class="material-symbols-outlined">open_in_full</span>
@@ -2326,18 +2340,56 @@
                         <span class="material-symbols-outlined">close</span>
                     </button>
                 </div>
-                <h3>Select Template File</h3>
             </div>
-            <div id="templateBrowserSearchContainer" style="margin-top: 10px;">
-                <input type="text" id="templateBrowserSearch" class="text-input" placeholder="Search templates..." oninput="filterTemplates()">
+
+            <div style="display: flex; flex: 1; min-height: 0; gap: 16px; margin-top: 12px;">
+                <!-- Left Column: Folder Tree -->
+                <div style="width: 210px; border-right: 1px solid #e0e2ec; padding-right: 12px; overflow-y: auto;" id="templateBrowserTree">
+                    <span style="color:var(--outline); font-style:italic;">Loading tree...</span>
+                </div>
+
+                <!-- Right Column: Navigation & Content Table -->
+                <div style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
+                        <div style="display: flex; align-items: center; gap: 6px; flex: 1; overflow: hidden;">
+                            <button type="button" class="btn-secondary" onclick="templateBrowserGoUp()" style="padding: 4px 10px; font-size: 12px; display: flex; align-items: center; gap: 4px; flex-shrink: 0;" id="templateBrowserGoUpBtn">
+                                <span class="material-symbols-outlined" style="font-size: 16px;">arrow_upward</span> Up
+                            </button>
+                            <div style="font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: white; padding: 4px 10px; border-radius: 6px; border: 1px solid #c4c6cf; flex: 1;" id="templateBrowserBreadcrumb">
+                                /
+                            </div>
+                        </div>
+                        <input type="text" id="templateBrowserSearch" class="text-input" placeholder="Search..." oninput="renderTemplateBrowserFolder()" style="width: 170px; padding: 5px 10px; font-size: 12px; flex-shrink: 0;">
+                    </div>
+
+                    <div style="flex: 1; overflow-y: auto; border: 1px solid #e0e2ec; border-radius: 8px;">
+                        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+                            <thead>
+                                <tr style="border-bottom: 1px solid #e0e2ec; text-align: left; color: var(--outline); font-size: 11px; text-transform: uppercase;">
+                                    <th style="padding: 6px 8px;">Name</th>
+                                    <th style="padding: 6px 8px; width: 90px;">Type</th>
+                                    <th style="padding: 6px 8px; width: 80px; text-align: right;">Size</th>
+                                </tr>
+                            </thead>
+                            <tbody id="templateBrowserTableBody">
+                                <tr><td colspan="3" style="text-align: center; color: var(--outline); padding: 20px;">Loading templates...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
-            <div id="templateBrowserList" style="flex: 1; overflow-y: auto; margin-top: 10px; border: 1px solid #e0e2ec; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 4px; background: #fafbfc;">
-                <div class="empty-state">Loading templates...</div>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-top: 14px; align-items: center; flex-shrink: 0;">
-                <button class="btn-secondary" onclick="clearSelectedTemplate()" style="color: #ba1a1a;">Clear Selection</button>
-                <div style="display: flex; gap: 8px;">
-                    <button class="btn-secondary" onclick="document.getElementById('templateBrowserModal').style.display='none'">Cancel</button>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid #e0e2ec; margin-top: 12px; flex-shrink: 0;">
+                <div style="font-size: 12px; display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px;" id="templateBrowserSelectionStatus">
+                    <span class="material-symbols-outlined" style="font-size: 16px; color: var(--outline);">info</span>
+                    <span style="color: var(--outline);">No template selected</span>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button type="button" class="btn-secondary" onclick="clearSelectedTemplate()" style="color: #ba1a1a; font-size: 12px; padding: 6px 12px;">Clear Selection</button>
+                    <button type="button" class="btn-secondary" onclick="document.getElementById('templateBrowserModal').style.display='none'" style="font-size: 12px; padding: 6px 12px;">Cancel</button>
+                    <button type="button" class="btn-primary" id="templateBrowserConfirmBtn" onclick="confirmTemplateSelection()" style="font-size: 12px; padding: 6px 14px;" disabled>
+                        <span class="material-symbols-outlined" style="font-size: 16px;">check</span> Select Template
+                    </button>
                 </div>
             </div>
         </div>
@@ -2743,6 +2795,7 @@
                 window.addEventListener('storage', () => {
                     renderSavedChatsList();
                     populateBulkChatHistoryDropdown();
+                    populateBulkWorkflowDropdown();
                 });
             } catch (e) {
                 console.error("Initialization failed", e);
@@ -3429,6 +3482,7 @@
                     applyBulkReadOnlyUI();
                     populateDropdowns('all'); 
                     populateBulkChatHistoryDropdown();
+                    populateBulkWorkflowDropdown();
                     renderBulkTable();
                     pollBulkStateNow();
                 } else {
@@ -4864,6 +4918,32 @@
             }
         }
 
+        async function populateBulkWorkflowDropdown() {
+            const sel = document.getElementById('bulkWorkflowId');
+            const selInfo = document.getElementById('bulkInfoWorkflowId');
+            if (!sel && !selInfo) return;
+            try {
+                const res = await fetch('/api/workflows');
+                if (!res.ok) return;
+                const workflows = await res.json();
+                if (!Array.isArray(workflows)) return;
+                const currentVal = sel ? sel.value : '';
+                const options = '<option value="">-- None (Standard Conversion Only) --</option>' +
+                    workflows.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join('');
+                if (sel) {
+                    sel.innerHTML = options;
+                    if (workflows.some(w => String(w.id) === String(currentVal))) {
+                        sel.value = currentVal;
+                    }
+                }
+                if (selInfo) {
+                    selInfo.innerHTML = options;
+                }
+            } catch (e) {
+                console.warn('Could not load workflows for Bulk Processor:', e);
+            }
+        }
+
         function appendChatMessage(role, text) {
             const thread = document.getElementById('chatThread');
             const empty = document.getElementById('chatEmpty');
@@ -5343,6 +5423,9 @@
             const outputType = resolveBulkFormatOutputType(targetVal);
             const delivery = document.getElementById('bulkDeliveryType') ? document.getElementById('bulkDeliveryType').value : 'local';
             const chatHist = document.getElementById('bulkChatHistory') ? document.getElementById('bulkChatHistory').value : '';
+            const wfSel = document.getElementById('bulkWorkflowId');
+            const workflowId = wfSel ? wfSel.value : '';
+            const workflowName = (wfSel && workflowId && wfSel.selectedIndex >= 0) ? wfSel.options[wfSel.selectedIndex].text : '';
             const remarks = document.getElementById('bulkRemarks') ? document.getElementById('bulkRemarks').value : '';
             const modelInfo = resolveBulkFormatModel(targetVal);
             const aiModel = modelInfo.model;
@@ -5387,6 +5470,8 @@
                     outputType: outputType,
                     delivery: delivery,
                     chatHistory: chatHist,
+                    workflowId: workflowId,
+                    workflowName: workflowName,
                     remarks: remarks,
                     serverFolder: serverFolder,
                     status: 'Ready',
@@ -5454,6 +5539,14 @@
             const chatEl = document.getElementById('bulkInfoChatHistory');
             chatEl.innerHTML = document.getElementById('bulkChatHistory').innerHTML;
             if (job.chatHistory) chatEl.value = job.chatHistory;
+
+            // Workflow
+            const wfEl = document.getElementById('bulkInfoWorkflowId');
+            const mainWfEl = document.getElementById('bulkWorkflowId');
+            if (wfEl && mainWfEl) {
+                wfEl.innerHTML = mainWfEl.innerHTML;
+                wfEl.value = job.workflowId || '';
+            }
             
             // Remarks
             document.getElementById('bulkInfoRemarks').value = job.remarks || '';
@@ -5486,6 +5579,11 @@
                 job.serverFolder = '';
             }
             job.chatHistory = document.getElementById('bulkInfoChatHistory').value;
+            const wfInfoEl = document.getElementById('bulkInfoWorkflowId');
+            if (wfInfoEl) {
+                job.workflowId = wfInfoEl.value;
+                job.workflowName = (job.workflowId && wfInfoEl.selectedIndex >= 0) ? wfInfoEl.options[wfInfoEl.selectedIndex].text : '';
+            }
             job.remarks = document.getElementById('bulkInfoRemarks').value;
             
             saveBulkQueue();
@@ -6185,6 +6283,18 @@
                 const deliveryLabel = f.delivery === 'server' ? `Server: ${escapeHtml(f.serverFolder || '/')}` : 'Local';
                 const outputLabel = (f.outputType || 'html').toUpperCase();
                 const modelInfo = resolveBulkModel(f.aiModel);
+                let wfBadgeHtml = '';
+                if (f.workflowName) {
+                    const wfStatus = f.workflowStatus || 'Queued';
+                    if (wfStatus === 'WaitingApproval' && f.workflowReviewToken) {
+                        wfBadgeHtml = `<div style="margin-top:3px;"><a href="/review.html?token=${encodeURIComponent(f.workflowReviewToken)}" target="_blank" style="display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:600; color:#b06000; background:#fef7e0; border:1px solid #f9ab00; padding:1px 6px; border-radius:4px; text-decoration:none;" title="Interactive input / approval required"><span class="material-symbols-outlined" style="font-size:12px;">rate_review</span> WF: Input Required</a></div>`;
+                    } else if (f.workflowRunUid) {
+                        const wfColor = wfStatus === 'Completed' ? '#137333' : (wfStatus === 'Failed' || wfStatus === 'Rejected' ? '#b3261e' : '#1a73e8');
+                        wfBadgeHtml = `<div style="font-size:11px; color:${wfColor}; margin-top:2px;" title="Run ${escapeHtml(f.workflowRunUid)}">WF (${escapeHtml(f.workflowName)}): ${escapeHtml(wfStatus)}</div>`;
+                    } else {
+                        wfBadgeHtml = `<div style="font-size:11px; color:var(--md-sys-color-primary); margin-top:2px;">WF: ${escapeHtml(f.workflowName)}</div>`;
+                    }
+                }
 
                 const projCell = (f.projTokens === null || f.projTokens === undefined)
                     ? `<span style="color: var(--outline); font-size: 11px;">${['Done', 'Error', 'Issues'].includes(f.status) ? '—' : 'calculating…'}</span>`
@@ -6212,6 +6322,7 @@
                     <td style="white-space: nowrap; text-overflow: ellipsis; overflow: hidden; max-width: 150px;">
                         <div style="font-size:12px;">${escapeHtml(f.targetFormat || '-')}</div>
                         <div style="font-size: 11px; color: var(--outline); margin-top: 2px;" title="${escapeHtml(modelInfo.label)}">${outputLabel} · ${escapeHtml(modelInfo.label)}</div>
+                        ${wfBadgeHtml}
                     </td>
                     <td style="font-size:12px; white-space:nowrap;">${escapeHtml(f.uploadTime || '-')}</td>
                     <td><span class="badge ${badge}">${f.status}</span></td>
@@ -8187,7 +8298,7 @@
                 type: document.getElementById('formatType').value,
                 default_ai_model: document.getElementById('formatDefaultAiModel').value,
                 target_language: document.getElementById('formatTargetLanguage') ? document.getElementById('formatTargetLanguage').value.trim() : '',
-                default_output_type: document.getElementById('formatDefaultOutputType') ? document.getElementById('formatDefaultOutputType').value : 'html',
+                default_output_type: (document.getElementById('formatDefaultOutputType') ? document.getElementById('formatDefaultOutputType').value.trim().replace(/^\.+/, '') : '') || 'html',
                 template_path: document.getElementById('formatTemplatePath').value.trim(),
                 guardrails: document.getElementById('formatGuardrails').value.trim(),
                 default_output_filename: document.getElementById('formatDefaultOutputFilename').value.trim(),
@@ -8217,74 +8328,242 @@
         }
 
         let allTemplates = [];
+        let templateBrowserCurrentDir = ''; // '' means root (static/templates/)
+        let templateBrowserSelectedPath = '';
 
         async function openTemplateBrowser() {
             document.getElementById('templateBrowserModal').style.display = 'flex';
-            const listDiv = document.getElementById('templateBrowserList');
-            listDiv.innerHTML = '<div class="empty-state"><span class="spinner" style="display:inline-block; margin-right:8px; width:12px; height:12px; border:2px solid #ccc; border-top-color:#006494; border-radius:50%; animation:spin 0.7s linear infinite;"></span>Loading templates...</div>';
+            const tbody = document.getElementById('templateBrowserTableBody');
+            const treeDiv = document.getElementById('templateBrowserTree');
+            if (tbody) tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--outline); padding: 20px;">Loading templates...</td></tr>';
+            if (treeDiv) treeDiv.innerHTML = '<span style="color:var(--outline); font-style:italic;">Loading tree...</span>';
             document.getElementById('templateBrowserSearch').value = '';
-            
+            templateBrowserSelectedPath = document.getElementById('formatTemplatePath').value.trim() || '';
+            if (templateBrowserSelectedPath && templateBrowserSelectedPath.includes('/')) {
+                const parts = templateBrowserSelectedPath.split('/');
+                parts.pop();
+                templateBrowserCurrentDir = parts.join('/');
+            } else {
+                templateBrowserCurrentDir = '';
+            }
+            updateTemplateSelectionStatus();
+
             try {
                 const res = await fetch('/api/templates/list');
                 const data = await res.json();
                 if (data.error) {
-                    listDiv.innerHTML = `<div class="empty-state" style="color:#ba1a1a;">Error: ${escapeHtml(data.error)}</div>`;
+                    if (tbody) tbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: #ba1a1a; padding: 20px;">Error: ${escapeHtml(data.error)}</td></tr>`;
                     return;
                 }
-                allTemplates = data.files || [];
-                renderTemplateList(allTemplates);
+                allTemplates = (data.files || []).map(f => ({
+                    ...f,
+                    rel_path: (f.rel_path || '').replace(/\\/g, '/')
+                }));
+                renderTemplateBrowserTree();
+                renderTemplateBrowserFolder();
             } catch (err) {
-                listDiv.innerHTML = `<div class="empty-state" style="color:#ba1a1a;">Network error loading templates.</div>`;
+                if (tbody) tbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: #ba1a1a; padding: 20px;">Network error loading templates.</td></tr>`;
             }
         }
 
-        function renderTemplateList(files) {
-            const listDiv = document.getElementById('templateBrowserList');
-            if (files.length === 0) {
-                listDiv.innerHTML = '<div class="empty-state">No templates found in static/templates/</div>';
+        function buildTemplateFolderTree() {
+            const root = { name: 'templates', path: '', children: {} };
+            allTemplates.forEach(f => {
+                const parts = f.rel_path.split('/');
+                parts.pop(); // remove filename
+                let curr = root;
+                let acc = '';
+                parts.forEach(seg => {
+                    if (!seg) return;
+                    acc = acc ? (acc + '/' + seg) : seg;
+                    if (!curr.children[seg]) {
+                        curr.children[seg] = { name: seg, path: acc, children: {} };
+                    }
+                    curr = curr.children[seg];
+                });
+            });
+            return root;
+        }
+
+        function renderTemplateBrowserTree() {
+            const treeDiv = document.getElementById('templateBrowserTree');
+            if (!treeDiv) return;
+            treeDiv.innerHTML = '';
+            const root = buildTemplateFolderTree();
+
+            function buildNode(node, depth = 0) {
+                const wrapper = document.createElement('div');
+                const row = document.createElement('div');
+                row.style.display = 'flex';
+                row.style.alignItems = 'center';
+                row.style.gap = '4px';
+                row.style.cursor = 'pointer';
+                row.style.padding = '4px 6px';
+                row.style.paddingLeft = (6 + depth * 12) + 'px';
+                row.style.borderRadius = '4px';
+                row.style.fontSize = '12px';
+
+                const isCurrent = templateBrowserCurrentDir === node.path;
+                if (isCurrent) {
+                    row.style.background = '#e8f0fe';
+                    row.style.color = '#1a73e8';
+                    row.style.fontWeight = 'bold';
+                }
+                row.innerHTML = `
+                    <span class="material-symbols-outlined" style="font-size:16px; color:var(--md-sys-color-primary); flex-shrink:0;">folder</span>
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(node.name)}">${escapeHtml(node.name)}</span>
+                `;
+                row.onclick = (e) => {
+                    e.stopPropagation();
+                    templateBrowserCurrentDir = node.path;
+                    document.getElementById('templateBrowserSearch').value = '';
+                    renderTemplateBrowserTree();
+                    renderTemplateBrowserFolder();
+                };
+                wrapper.appendChild(row);
+
+                const childKeys = Object.keys(node.children).sort((a, b) => a.localeCompare(b));
+                childKeys.forEach(k => {
+                    wrapper.appendChild(buildNode(node.children[k], depth + 1));
+                });
+                return wrapper;
+            }
+
+            treeDiv.appendChild(buildNode(root, 0));
+        }
+
+        function renderTemplateBrowserFolder() {
+            const tbody = document.getElementById('templateBrowserTableBody');
+            const breadcrumb = document.getElementById('templateBrowserBreadcrumb');
+            const upBtn = document.getElementById('templateBrowserGoUpBtn');
+            const query = (document.getElementById('templateBrowserSearch')?.value || '').toLowerCase().trim();
+
+            if (breadcrumb) {
+                breadcrumb.innerText = templateBrowserCurrentDir ? ('/' + templateBrowserCurrentDir) : '/';
+            }
+            if (upBtn) {
+                upBtn.disabled = !templateBrowserCurrentDir;
+            }
+
+            if (!tbody) return;
+            if (allTemplates.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--outline); padding: 20px;">No templates found in static/templates/</td></tr>';
                 return;
             }
-            
-            listDiv.innerHTML = files.map(f => {
-                const pathParts = f.rel_path.split('/');
-                const displayName = pathParts.pop();
-                const dirPath = pathParts.join('/');
-                const dirLabel = dirPath ? `<span style="font-size: 10px; color: var(--outline); display: block; line-height: 1.2;">static/templates/${escapeHtml(dirPath)}/</span>` : '';
-                const escapedPath = f.rel_path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                
+
+            let folderItems = [];
+            let fileItems = [];
+
+            if (query) {
+                fileItems = allTemplates.filter(f => f.rel_path.toLowerCase().includes(query));
+            } else {
+                const prefix = templateBrowserCurrentDir ? (templateBrowserCurrentDir + '/') : '';
+                const seenFolders = new Set();
+                allTemplates.forEach(f => {
+                    if (!f.rel_path.startsWith(prefix)) return;
+                    const rest = f.rel_path.slice(prefix.length);
+                    if (rest.includes('/')) {
+                        const subFolderName = rest.split('/')[0];
+                        if (!seenFolders.has(subFolderName)) {
+                            seenFolders.add(subFolderName);
+                            folderItems.push({
+                                name: subFolderName,
+                                path: prefix + subFolderName
+                            });
+                        }
+                    } else {
+                        fileItems.push(f);
+                    }
+                });
+                folderItems.sort((a, b) => a.name.localeCompare(b.name));
+                fileItems.sort((a, b) => a.name.localeCompare(b.name));
+            }
+
+            if (folderItems.length === 0 && fileItems.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--outline); padding: 20px;">No matching templates in this folder</td></tr>';
+                return;
+            }
+
+            const folderRows = folderItems.map(dir => {
+                const escDir = dir.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                 return `
-                    <div class="template-item" onclick="selectTemplate('${escapedPath}')" style="padding: 10px 12px; border: 1px solid #eef1f6; border-radius: 6px; background: white; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background 0.15s, border-color 0.15s; text-align: left;">
-                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary); font-size: 20px;">description</span>
-                        <div style="flex: 1; min-width: 0;">
-                            ${dirLabel}
-                            <span style="font-weight: 500; font-size: 13px; color: var(--md-sys-color-on-surface); word-break: break-all;">${escapeHtml(displayName)}</span>
-                        </div>
-                        <span style="font-size: 11px; color: var(--outline); font-family: monospace;">${(f.size / 1024).toFixed(1)} KB</span>
-                    </div>
+                    <tr style="border-bottom: 1px solid #f0f2f5; cursor: pointer;"
+                        onclick="navigateTemplateFolder('${escDir}')"
+                        onmouseover="this.style.background='#f4f6fb'" onmouseout="this.style.background=''">
+                        <td style="padding: 7px 8px; display: flex; align-items: center; gap: 8px; font-weight: 500;">
+                            <span class="material-symbols-outlined" style="color: #5c7aff; font-size: 18px;">folder</span>
+                            <span>${escapeHtml(dir.name)}</span>
+                        </td>
+                        <td style="padding: 7px 8px; color: var(--outline); font-size: 12px;">Folder</td>
+                        <td style="padding: 7px 8px; text-align: right; color: var(--outline); font-size: 12px;">—</td>
+                    </tr>
                 `;
             }).join('');
-            
-            if (!document.getElementById('templateBrowserStyles')) {
-                const style = document.createElement('style');
-                style.id = 'templateBrowserStyles';
-                style.innerHTML = `
-                    .template-item:hover {
-                        background: #f0f4f8 !important;
-                        border-color: #d0e1fd !important;
-                    }
+
+            const fileRows = fileItems.map(f => {
+                const escPath = f.rel_path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                const isSelected = templateBrowserSelectedPath === f.rel_path;
+                const displayName = query ? f.rel_path : f.name;
+                return `
+                    <tr style="border-bottom: 1px solid #f0f2f5; cursor: pointer; background: ${isSelected ? '#e8f0fe' : ''};"
+                        onclick="highlightTemplate('${escPath}')"
+                        ondblclick="selectTemplate('${escPath}')"
+                        onmouseover="if('${escPath}' !== templateBrowserSelectedPath) this.style.background='#f4f6fb'"
+                        onmouseout="if('${escPath}' !== templateBrowserSelectedPath) this.style.background=''">
+                        <td style="padding: 7px 8px; display: flex; align-items: center; gap: 8px;">
+                            <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary); font-size: 18px;">description</span>
+                            <span style="word-break: break-all; font-weight: ${isSelected ? '600' : '400'};">${escapeHtml(displayName)}</span>
+                        </td>
+                        <td style="padding: 7px 8px; color: var(--outline); font-size: 12px;">File</td>
+                        <td style="padding: 7px 8px; text-align: right; color: var(--outline); font-size: 12px; font-family: monospace;">${(f.size / 1024).toFixed(1)} KB</td>
+                    </tr>
                 `;
-                document.head.appendChild(style);
+            }).join('');
+
+            tbody.innerHTML = folderRows + fileRows;
+        }
+
+        function navigateTemplateFolder(dirPath) {
+            templateBrowserCurrentDir = dirPath || '';
+            document.getElementById('templateBrowserSearch').value = '';
+            renderTemplateBrowserTree();
+            renderTemplateBrowserFolder();
+        }
+
+        function templateBrowserGoUp() {
+            if (!templateBrowserCurrentDir) return;
+            const parts = templateBrowserCurrentDir.split('/');
+            parts.pop();
+            navigateTemplateFolder(parts.join('/'));
+        }
+
+        function highlightTemplate(relPath) {
+            templateBrowserSelectedPath = relPath;
+            updateTemplateSelectionStatus();
+            renderTemplateBrowserFolder();
+        }
+
+        function updateTemplateSelectionStatus() {
+            const statusDiv = document.getElementById('templateBrowserSelectionStatus');
+            const confirmBtn = document.getElementById('templateBrowserConfirmBtn');
+            if (templateBrowserSelectedPath) {
+                if (statusDiv) {
+                    statusDiv.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color: var(--md-sys-color-primary);">description</span>
+                        <span style="font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(templateBrowserSelectedPath)}">${escapeHtml(templateBrowserSelectedPath)}</span>`;
+                }
+                if (confirmBtn) confirmBtn.disabled = false;
+            } else {
+                if (statusDiv) {
+                    statusDiv.innerHTML = `<span class="material-symbols-outlined" style="font-size: 16px; color: var(--outline);">info</span>
+                        <span style="color: var(--outline);">No template selected</span>`;
+                }
+                if (confirmBtn) confirmBtn.disabled = true;
             }
         }
 
-        function filterTemplates() {
-            const query = document.getElementById('templateBrowserSearch').value.toLowerCase().trim();
-            if (!query) {
-                renderTemplateList(allTemplates);
-                return;
-            }
-            const filtered = allTemplates.filter(f => f.rel_path.toLowerCase().includes(query));
-            renderTemplateList(filtered);
+        function confirmTemplateSelection() {
+            if (!templateBrowserSelectedPath) return;
+            selectTemplate(templateBrowserSelectedPath);
         }
 
         function selectTemplate(relPath) {
@@ -8293,6 +8572,7 @@
         }
 
         function clearSelectedTemplate() {
+            templateBrowserSelectedPath = '';
             document.getElementById('formatTemplatePath').value = '';
             document.getElementById('templateBrowserModal').style.display = 'none';
         }
@@ -9213,8 +9493,15 @@
 
         // --- RESIZABLE LEFT PANELS FOR BULK PROCESSOR & FILE EXPLORER ---
         (function initBulkAndExplorerLeftPaneResize() {
-            function attachHorizontalResizer(resizerId, paneId, minW, maxW) {
+            function attachHorizontalResizer(resizerId, paneId, minW, maxW, storageKey) {
                 let dragging = false, startX = 0, startW = 0;
+                if (storageKey) {
+                    const savedW = parseInt(localStorage.getItem(storageKey), 10);
+                    const paneEl = document.getElementById(paneId);
+                    if (paneEl && !isNaN(savedW) && savedW >= minW && savedW <= maxW) {
+                        paneEl.style.width = savedW + 'px';
+                    }
+                }
                 document.addEventListener('mousedown', e => {
                     const resizer = document.getElementById(resizerId);
                     const pane = document.getElementById(paneId);
@@ -9233,6 +9520,9 @@
                     if (!pane) return;
                     const newW = Math.min(maxW, Math.max(minW, startW + (e.clientX - startX)));
                     pane.style.width = newW + 'px';
+                    if (storageKey) {
+                        localStorage.setItem(storageKey, String(newW));
+                    }
                 });
 
                 document.addEventListener('mouseup', () => {
@@ -9243,8 +9533,8 @@
                 });
             }
 
-            attachHorizontalResizer('bulkLeftPaneResizer', 'bulkLeftPane', 240, 700);
-            attachHorizontalResizer('explorerTreeResizer', 'explorerTreePanel', 160, 600);
+            attachHorizontalResizer('bulkLeftPaneResizer', 'bulkLeftPane', 240, 700, 'bulkLeftPaneWidth');
+            attachHorizontalResizer('explorerTreeResizer', 'explorerTreePanel', 160, 700, 'explorerTreePanelWidth');
         })();
 
         // --- SINGLE EXECUTION FLOW ---
