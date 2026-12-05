@@ -101,7 +101,6 @@ server {
     server_name _;
 
     server_tokens off;
-    http2 off;
     client_max_body_size 150M;
 
     # Extract real client IP forwarded by AWS API Gateway / NLB
