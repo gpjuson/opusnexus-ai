@@ -26,6 +26,7 @@ import json
 import uuid
 import time
 import shutil
+import fnmatch
 import smtplib
 import subprocess
 from datetime import datetime
@@ -372,6 +373,10 @@ def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
     code_target_folder = folders[1] if len(folders) >= 2 else "compiled_builds"
     doc_target_folder = folders[2] if len(folders) >= 3 else "approved_documents"
 
+    # Detect file filter patterns like *.b, *.txt
+    file_patterns = re.findall(r"\*\.[A-Za-z0-9_]+", text)
+    detected_file_filter = ", ".join(dict.fromkeys(file_patterns)) if file_patterns else ""
+
     # Detect email addresses
     emails = re.findall(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", text)
     dev_email = emails[0] if emails else "developer@opusnexus.ai"
@@ -391,6 +396,8 @@ def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
         for n in cfg["nodes"]:
             if n["id"] == "node_upload":
                 n["config"]["server_folder"] = upload_folder
+                if detected_file_filter:
+                    n["config"]["file_filter"] = detected_file_filter
             elif n["id"] == "node_convert":
                 n["config"]["engine"] = engine
                 n["config"]["artefact"] = detected_artefact
@@ -416,6 +423,8 @@ def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
         for n in cfg["nodes"]:
             if n["id"] == "node_upload":
                 n["config"]["server_folder"] = upload_folder
+                if detected_file_filter:
+                    n["config"]["file_filter"] = detected_file_filter
             elif n["id"] == "node_convert":
                 n["config"]["engine"] = engine
                 n["config"]["artefact"] = detected_artefact if detected_artefact in ("BRD", "FSD") else "BRD"
@@ -435,6 +444,8 @@ def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
         for n in cfg["nodes"]:
             if n["id"] == "node_upload":
                 n["config"]["server_folder"] = upload_folder
+                if detected_file_filter:
+                    n["config"]["file_filter"] = detected_file_filter
             elif n["id"] == "node_convert":
                 n["config"]["engine"] = engine
                 n["config"]["artefact"] = detected_artefact
@@ -458,7 +469,7 @@ def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
     # Simple linear workflow fallback
     nodes = [
         {"id": "node_start", "type": "start", "label": "Start", "description": "Workflow start", "config": {}},
-        {"id": "node_upload", "type": "upload", "label": "Upload Input Files", "description": f"Save to {upload_folder}/", "config": {"server_folder": upload_folder}},
+        {"id": "node_upload", "type": "upload", "label": "Upload Input Files", "description": f"Save to {upload_folder}/", "config": {"server_folder": upload_folder, **({"file_filter": detected_file_filter} if detected_file_filter else {})}},
         {"id": "node_convert", "type": "convert", "label": f"Convert ({detected_artefact})", "description": f"Run {engine.title()} conversion", "config": {"engine": engine, "artefact": detected_artefact, "model": "Auto", "output_type": "auto", "instructions": text}},
         {"id": "node_download", "type": "download", "label": "Download / Export Artefact", "description": "Save and download generated output", "config": {"export_folder": "exports", "auto_download": True}},
         {"id": "node_end", "type": "end", "label": "Complete", "description": "Workflow finished", "config": {}}
@@ -881,6 +892,15 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     or ncfg.get("source_path")
                     or ""
                 ).strip()
+                file_filter = (overrides.get("file_filter") or ncfg.get("file_filter") or "").strip()
+
+                def _matches_file_filter(fname):
+                    if not file_filter or file_filter == "*":
+                        return True
+                    patterns = [p.strip() for p in re.split(r"[,;\s]+", file_filter) if p.strip()]
+                    if not patterns:
+                        return True
+                    return any(fnmatch.fnmatch(fname.lower(), p.lower()) for p in patterns)
 
                 saved_inputs = []
                 pickup_origin = ""
@@ -927,7 +947,7 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                         elif os.path.isdir(existing_abs):
                             for root, _, files in os.walk(existing_abs):
                                 for fn in sorted(files):
-                                    if fn.startswith("."):
+                                    if fn.startswith(".") or not _matches_file_filter(fn):
                                         continue
                                     full_f = os.path.join(root, fn)
                                     dest_abs = os.path.join(target_dir, fn)
@@ -941,7 +961,7 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     pickup_origin = f"existing files in server folder '{folder}/'"
                     if os.path.isdir(target_dir):
                         for fn in sorted(os.listdir(target_dir)):
-                            if fn.startswith("."):
+                            if fn.startswith(".") or not _matches_file_filter(fn):
                                 continue
                             full_f = os.path.join(target_dir, fn)
                             if os.path.isfile(full_f):
@@ -1058,14 +1078,19 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     ncfg.get("export_folder"),
                     "exports"
                 )
+                produced = context.get("produced_files") or []
                 curr_rel = context.get("current_file_rel") or ""
-                if curr_rel:
-                    src_abs = os.path.join(user_dir, curr_rel)
+                rels_to_export = produced if produced else ([curr_rel] if curr_rel else [])
+                if rels_to_export:
                     os.makedirs(dest_dir, exist_ok=True)
-                    dest_abs = os.path.join(dest_dir, os.path.basename(curr_rel))
-                    if os.path.exists(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
-                        shutil.copy2(src_abs, dest_abs)
-                    export_rel = os.path.relpath(dest_abs, user_dir).replace("\\", "/")
+                    exported_rels = []
+                    for rel_item in rels_to_export:
+                        src_abs = os.path.join(user_dir, rel_item)
+                        dest_abs = os.path.join(dest_dir, os.path.basename(rel_item))
+                        if os.path.exists(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
+                            shutil.copy2(src_abs, dest_abs)
+                        exported_rels.append(os.path.relpath(dest_abs, user_dir).replace("\\", "/"))
+                    export_rel = exported_rels[-1]
                     context["saved_path"] = export_rel
                     context["download_ready"] = True
                     context["auto_download"] = bool(ncfg.get("auto_download", True))
@@ -1073,7 +1098,7 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                         current_id,
                         nlabel,
                         "Completed",
-                        f"Artefact exported to '{export_rel}' and ready for download."
+                        f"Exported {len(exported_rels)} artefact(s) to '{export_folder}/' ({', '.join(exported_rels)})."
                     )
                 else:
                     _append_log(current_id, nlabel, "Completed", "No file to export; continuing.")
@@ -1247,18 +1272,23 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     "approved_outputs"
                 )
                 operation = (ncfg.get("operation") or "copy").lower()
+                produced = context.get("produced_files") or []
                 curr_rel = context.get("current_file_rel") or context.get("saved_path") or ""
+                rels_to_move = produced if produced else ([curr_rel] if curr_rel else [])
 
-                if curr_rel:
-                    src_abs = os.path.join(user_dir, curr_rel)
+                if rels_to_move:
                     os.makedirs(dest_dir, exist_ok=True)
-                    dest_abs = os.path.join(dest_dir, os.path.basename(curr_rel))
-                    if os.path.exists(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
-                        if operation == "move":
-                            shutil.move(src_abs, dest_abs)
-                        else:
-                            shutil.copy2(src_abs, dest_abs)
-                    final_rel = os.path.relpath(dest_abs, user_dir).replace("\\", "/")
+                    moved_rels = []
+                    for rel_item in rels_to_move:
+                        src_abs = os.path.join(user_dir, rel_item)
+                        dest_abs = os.path.join(dest_dir, os.path.basename(rel_item))
+                        if os.path.exists(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
+                            if operation == "move":
+                                shutil.move(src_abs, dest_abs)
+                            else:
+                                shutil.copy2(src_abs, dest_abs)
+                        moved_rels.append(os.path.relpath(dest_abs, user_dir).replace("\\", "/"))
+                    final_rel = moved_rels[-1]
                     context["saved_path"] = final_rel
                     context["current_file_rel"] = final_rel
                     if ncfg.get("auto_download"):
@@ -1268,7 +1298,7 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                         current_id,
                         nlabel,
                         "Completed",
-                        f"{'Moved' if operation == 'move' else 'Stored'} file '{os.path.basename(curr_rel)}' into server folder '{target_folder}/' ({final_rel})."
+                        f"{'Moved' if operation == 'move' else 'Stored'} {len(moved_rels)} file(s) into server folder '{target_folder}/' ({', '.join(moved_rels)})."
                     )
                 else:
                     _append_log(current_id, nlabel, "Completed", f"Target folder '{target_folder}/' prepared.")

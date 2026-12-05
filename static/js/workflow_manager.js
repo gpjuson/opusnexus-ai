@@ -165,20 +165,25 @@ const WorkflowManager = (() => {
             return;
         }
         const canWrite = canWriteWorkflow();
-        listEl.innerHTML = filtered.map(wf => {
+        const sorted = [...filtered].sort((a, b) => (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0));
+        listEl.innerHTML = sorted.map(wf => {
             const active = currentWorkflow && currentWorkflow.id === wf.id;
             const nodeCount = (wf.config && wf.config.nodes) ? wf.config.nodes.length : 0;
             const tagColor = wf.tag_color || '#006494';
             const tagIcon = wf.tag_icon || 'account_tree';
+            const isPinned = !!wf.is_pinned;
             return `
-                <div class="wf-list-item ${active ? 'active' : ''}" onclick="WorkflowManager.selectWorkflow(${wf.id})">
+                <div class="wf-list-item ${active ? 'active' : ''}" onclick="WorkflowManager.selectWorkflow(${wf.id})" style="${isPinned ? 'border-color:#93c5fd; background:#f8fbff;' : ''}">
                     <div style="display:flex; align-items:flex-start; gap:8px;">
                         <span title="Customize tag &amp; icon" onclick="event.stopPropagation(); WorkflowManager.openTagDialog(${wf.id})" style="width:28px; height:28px; border-radius:7px; background:${esc(tagColor)}; color:#ffffff; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,0.16);">
                             <span class="material-symbols-outlined" style="font-size:16px;">${esc(tagIcon)}</span>
                         </span>
                         <div style="flex:1; min-width:0;">
                             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                                <div style="font-weight:600; font-size:13px; color:#1a1c1e; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(wf.name)}">${esc(wf.name)}</div>
+                                <div style="display:flex; align-items:center; gap:4px; min-width:0; flex:1;">
+                                    ${isPinned ? '<span class="material-symbols-outlined" title="Pinned on top" style="font-size:14px; color:#006494; flex-shrink:0;">push_pin</span>' : ''}
+                                    <div style="font-weight:600; font-size:13px; color:#1a1c1e; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(wf.name)}">${esc(wf.name)}</div>
+                                </div>
                                 <span class="badge" style="background:#e8f0fe; color:#006494; font-size:10px; flex-shrink:0;">${nodeCount} steps</span>
                             </div>
                             <div style="font-size:11px; color:#5f6368; margin-top:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">
@@ -186,6 +191,9 @@ const WorkflowManager = (() => {
                             </div>
                             ${canWrite ? `
                             <div style="display:flex; align-items:center; justify-content:flex-end; gap:4px; margin-top:6px; padding-top:5px; border-top:1px solid #eef1f6;">
+                                <button type="button" class="btn-secondary btn-sm" onclick="event.stopPropagation(); WorkflowManager.togglePinWorkflow(${wf.id})" title="${isPinned ? 'Unpin from top' : 'Pin to top'}" style="padding:2px 6px; font-size:10.5px; display:inline-flex; align-items:center; gap:3px; ${isPinned ? 'background:#e8f0fe; color:#006494; border-color:#93c5fd;' : ''}">
+                                    <span class="material-symbols-outlined" style="font-size:13px;">push_pin</span> ${isPinned ? 'Pinned' : 'Pin'}
+                                </button>
                                 <button type="button" class="btn-secondary btn-sm" onclick="event.stopPropagation(); WorkflowManager.openTagDialog(${wf.id})" title="Change Colourful Tag / Icon" style="padding:2px 6px; font-size:10.5px; display:inline-flex; align-items:center; gap:3px;">
                                     <span class="material-symbols-outlined" style="font-size:13px;">palette</span> Tag
                                 </button>
@@ -202,6 +210,27 @@ const WorkflowManager = (() => {
                 </div>
             `;
         }).join('');
+    }
+
+    async function togglePinWorkflow(wfId) {
+        if (!canWriteWorkflow()) return;
+        const wf = workflows.find(w => w.id === wfId);
+        if (!wf) return;
+        try {
+            const res = await fetch(`/api/workflows/${wf.id}/pin`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ is_pinned: !wf.is_pinned })
+            });
+            const data = await res.json();
+            if (!res.ok || data.error) {
+                alert(data.error || 'Failed to update pin state.');
+                return;
+            }
+            await loadWorkflows(currentWorkflow ? currentWorkflow.id : null);
+        } catch (e) {
+            alert('Network error: ' + e.message);
+        }
     }
 
     function openTagDialog(wfId) {
@@ -838,12 +867,13 @@ const WorkflowManager = (() => {
             let cfgHint = '';
             if (n.type === 'upload') {
                 const destFolder = cfg.server_folder || 'workflow_inputs';
+                const filterTag = cfg.file_filter ? ` (${cfg.file_filter})` : '';
                 if (Array.isArray(cfg.source_files) && cfg.source_files.length > 0) {
                     cfgHint = `From: ${cfg.source_files.map(f => f.name).join(', ')} → ${destFolder}/`;
                 } else if (cfg.source_path) {
-                    cfgHint = `From: ${cfg.source_path} → ${destFolder}/`;
+                    cfgHint = `From: ${cfg.source_path}${filterTag} → ${destFolder}/`;
                 } else {
-                    cfgHint = `Pick up: Run / ${destFolder}/ → ${destFolder}/`;
+                    cfgHint = `Pick up: ${destFolder}/${filterTag} → ${destFolder}/`;
                 }
             }
             else if (n.type === 'convert') cfgHint = `${cfg.engine === 'bulk' ? 'Bulk' : 'Studio'} → ${cfg.artefact || 'Auto'}`;
@@ -1400,6 +1430,10 @@ const WorkflowManager = (() => {
                     <label>3. Destination — Target Server Upload Folder</label>
                     <input type="text" id="wfNodeCfg_server_folder" class="text-input" value="${esc(cfg.server_folder || 'workflow_inputs')}" placeholder="e.g. workflow_inputs">
                 </div>
+                <div class="config-group">
+                    <label>4. File Filter (Optional — e.g. <code>*.b</code> or <code>*.b, *.txt</code>)</label>
+                    <input type="text" id="wfNodeCfg_file_filter" class="text-input" value="${esc(cfg.file_filter || '')}" placeholder="Leave blank for all files, or enter e.g. *.b">
+                </div>
             `;
         } else if (node.type === 'convert') {
             dynamicFields = `
@@ -1632,7 +1666,7 @@ const WorkflowManager = (() => {
             return el.value.trim();
         };
 
-        ['server_folder', 'source_path', 'engine', 'artefact', 'output_type', 'instructions',
+        ['server_folder', 'source_path', 'file_filter', 'engine', 'artefact', 'output_type', 'instructions',
          'export_folder', 'auto_download', 'condition_type', 'expected',
          'os_type', 'script_command', 'max_retries', 'target_folder', 'operation',
          'repo_url', 'branch', 'recipient', 'subject', 'body', 'include_review_url',
@@ -1658,6 +1692,41 @@ const WorkflowManager = (() => {
     // -----------------------------------------------------------------------
     // Execute Workflow Modal & Live Run Trace
     // -----------------------------------------------------------------------
+
+    async function runWorkflowImmediately() {
+        if (!currentWorkflow) {
+            alert('Please select or save a workflow first.');
+            return;
+        }
+        if (!currentWorkflow.id) {
+            alert('Please click "Save Workflow" before running it.');
+            return;
+        }
+        try {
+            const res = await fetch(`/api/workflows/${currentWorkflow.id}/run`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ async_run: true })
+            });
+            const data = await res.json();
+            if (!res.ok || data.error) {
+                alert(data.error || 'Workflow execution failed.');
+                return;
+            }
+            activeRun = data.run;
+            await loadRuns(currentWorkflow.id);
+            renderFlowchart();
+            renderActiveRunDetails();
+
+            if (activeRun && activeRun.status === 'Running') {
+                startRunPolling(activeRun.run_uid);
+            } else if (activeRun && activeRun.status === 'Completed' && activeRun.context && activeRun.context.auto_download) {
+                window.location.href = activeRun.download_url;
+            }
+        } catch (e) {
+            alert('Workflow execution error: ' + e.message);
+        }
+    }
 
     function openRunModal() {
         if (!currentWorkflow) {
@@ -2017,6 +2086,7 @@ const WorkflowManager = (() => {
         deleteCurrentWorkflow,
         deleteWorkflowById,
         renameWorkflowById,
+        togglePinWorkflow,
         openTagDialog,
         selectTagColor,
         selectTagIcon,
@@ -2033,6 +2103,7 @@ const WorkflowManager = (() => {
         openNodeInspector,
         clearStepAttachedFiles,
         openRunModal,
+        runWorkflowImmediately,
         executeCurrentWorkflow,
         openRunsModal,
         refreshRunsModal,

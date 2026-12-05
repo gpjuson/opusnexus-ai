@@ -521,6 +521,7 @@ class WorkflowDefinition(db.Model):
     is_enabled = db.Column(db.Boolean, default=True)
     tag_icon = db.Column(db.String(50), nullable=True, default='account_tree')
     tag_color = db.Column(db.String(30), nullable=True, default='#006494')
+    is_pinned = db.Column(db.Boolean, default=False)
 
 class WorkflowRun(db.Model):
     __tablename__ = 'workflow_run'
@@ -1273,6 +1274,7 @@ with app.app_context():
         "ALTER TABLE \"user\" ADD COLUMN default_persona VARCHAR(100)",
         "ALTER TABLE \"user\" ADD COLUMN advisor_mode BOOLEAN DEFAULT FALSE",
         "ALTER TABLE \"user\" ADD COLUMN show_dashboard_token_meter BOOLEAN DEFAULT TRUE",
+        "ALTER TABLE workflow_definition ADD COLUMN is_pinned BOOLEAN DEFAULT FALSE",
         "ALTER TABLE \"user\" ADD COLUMN show_studio_token_meter BOOLEAN DEFAULT TRUE",
         "ALTER TABLE \"user\" ADD COLUMN failed_login_attempts INTEGER DEFAULT 0",
         "ALTER TABLE \"user\" ADD COLUMN is_enabled BOOLEAN DEFAULT TRUE",
@@ -5769,6 +5771,7 @@ def _serialize_workflow_def(wf):
         "is_enabled": bool(wf.is_enabled),
         "tag_icon": wf.tag_icon or "account_tree",
         "tag_color": wf.tag_color or "#006494",
+        "is_pinned": bool(wf.is_pinned),
     }
 
 
@@ -6299,7 +6302,7 @@ def manage_workflows():
         return err_resp
 
     if request.method == 'GET':
-        wfs = WorkflowDefinition.query.order_by(WorkflowDefinition.id).all()
+        wfs = WorkflowDefinition.query.order_by(WorkflowDefinition.is_pinned.desc(), WorkflowDefinition.id.asc()).all()
         return jsonify([_serialize_workflow_def(w) for w in wfs])
 
     data = request.get_json(silent=True) or {}
@@ -6341,6 +6344,8 @@ def manage_workflows():
             wf.tag_icon = tag_icon
         if tag_color:
             wf.tag_color = tag_color
+        if 'is_pinned' in data:
+            wf.is_pinned = bool(data.get('is_pinned'))
         wf.updated_at = datetime.utcnow()
         action_label = "Update Workflow"
     else:
@@ -6367,12 +6372,31 @@ def manage_workflows():
                 is_enabled=True,
                 tag_icon=tag_icon or 'account_tree',
                 tag_color=tag_color or '#006494',
+                is_pinned=bool(data.get('is_pinned', False)),
             )
             db.session.add(wf)
             action_label = "Create Workflow"
 
     db.session.commit()
     log_audit(user.username, action_label, f"Workflow '{wf.name}' (ID {wf.id}) saved.")
+    return jsonify({"status": "success", "workflow": _serialize_workflow_def(wf)})
+
+
+@app.route('/api/workflows/<int:wf_id>/pin', methods=['POST'])
+def toggle_pin_workflow(wf_id):
+    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=True)
+    if err_resp:
+        return err_resp
+    wf = db.session.get(WorkflowDefinition, wf_id)
+    if not wf:
+        return jsonify({"error": "Workflow not found."}), 404
+    data = request.get_json(silent=True) or {}
+    if 'is_pinned' in data:
+        wf.is_pinned = bool(data.get('is_pinned'))
+    else:
+        wf.is_pinned = not bool(wf.is_pinned)
+    db.session.commit()
+    log_audit(user.username, "Pin Workflow" if wf.is_pinned else "Unpin Workflow", f"{'Pinned' if wf.is_pinned else 'Unpinned'} workflow '{wf.name}' (ID {wf.id})")
     return jsonify({"status": "success", "workflow": _serialize_workflow_def(wf)})
 
 
