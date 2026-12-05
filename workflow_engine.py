@@ -713,6 +713,19 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
     username = run_record.triggered_by or "admin"
     user_dir = get_user_dir(username)
 
+    def _resolve_user_folder(raw_folder, default_folder):
+        clean = (raw_folder or default_folder or "").strip().strip("/")
+        if not clean:
+            clean = (default_folder or "").strip("/")
+        target_abs = get_secure_path(username, clean)
+        try:
+            rel_folder = os.path.relpath(target_abs, user_dir).replace("\\", "/")
+            if rel_folder == ".":
+                rel_folder = ""
+        except ValueError:
+            rel_folder = clean
+        return rel_folder, target_abs
+
     def _format_elapsed_ms(ms_val):
         ms = float(ms_val or 0.0)
         if ms < 1000.0:
@@ -853,8 +866,10 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 current_id = _find_next_node_id(current_id)
 
             elif ntype == "upload":
-                folder = (overrides.get("upload_folder") or ncfg.get("server_folder") or "workflow_inputs").strip("/")
-                target_dir = os.path.join(user_dir, folder)
+                folder, target_dir = _resolve_user_folder(
+                    overrides.get("upload_folder") or ncfg.get("server_folder"),
+                    "workflow_inputs"
+                )
                 os.makedirs(target_dir, exist_ok=True)
 
                 uploaded_files = context.get("input_files") or ncfg.get("source_files") or []
@@ -1039,11 +1054,13 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 current_id = _find_next_node_id(current_id)
 
             elif ntype == "download":
-                export_folder = (ncfg.get("export_folder") or "exports").strip("/")
+                export_folder, dest_dir = _resolve_user_folder(
+                    ncfg.get("export_folder"),
+                    "exports"
+                )
                 curr_rel = context.get("current_file_rel") or ""
                 if curr_rel:
                     src_abs = os.path.join(user_dir, curr_rel)
-                    dest_dir = os.path.join(user_dir, export_folder)
                     os.makedirs(dest_dir, exist_ok=True)
                     dest_abs = os.path.join(dest_dir, os.path.basename(curr_rel))
                     if os.path.exists(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
@@ -1225,13 +1242,15 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 current_id = _find_next_node_id(current_id, branch="loop")
 
             elif ntype == "move_file":
-                target_folder = (overrides.get("target_folder") or ncfg.get("target_folder") or "approved_outputs").strip("/")
+                target_folder, dest_dir = _resolve_user_folder(
+                    overrides.get("target_folder") or ncfg.get("target_folder"),
+                    "approved_outputs"
+                )
                 operation = (ncfg.get("operation") or "copy").lower()
                 curr_rel = context.get("current_file_rel") or context.get("saved_path") or ""
 
                 if curr_rel:
                     src_abs = os.path.join(user_dir, curr_rel)
-                    dest_dir = os.path.join(user_dir, target_folder)
                     os.makedirs(dest_dir, exist_ok=True)
                     dest_abs = os.path.join(dest_dir, os.path.basename(curr_rel))
                     if os.path.exists(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
@@ -1359,7 +1378,8 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     host_url = context.get("host_url") or "http://localhost:8080"
                     review_url = f"{host_url.rstrip('/')}/review.html?token={run_record.review_token}"
                     context["review_url"] = review_url
-                    context["approved_folder"] = ncfg.get("approved_folder") or "approved_documents"
+                    approved_folder_rel, _ = _resolve_user_folder(ncfg.get("approved_folder"), "approved_documents")
+                    context["approved_folder"] = approved_folder_rel or "approved_documents"
 
                     run_record.status = "WaitingApproval"
                     run_record.current_node_id = current_id

@@ -3,7 +3,7 @@ import shutil
 import zipfile
 import io
 import xml.etree.ElementTree as ET
-from flask import Flask, request, jsonify, send_file, session
+from flask import Flask, request, jsonify, send_file, session, g, has_request_context
 from werkzeug.security import check_password_hash
 from flask_sqlalchemy import SQLAlchemy
 import vertexai
@@ -1621,7 +1621,18 @@ def get_user_dir(username):
         os.makedirs(user_dir, exist_ok=True)
     return user_dir
 
-def is_current_user_admin():
+def is_current_user_admin(username=None):
+    if username:
+        if username == 'admin':
+            return True
+        u = User.query.filter_by(username=username).first()
+        return bool(u and any(r.name == 'Admin' for r in u.roles))
+    if not has_request_context():
+        return False
+    api_user = getattr(g, 'authenticated_user', None)
+    if api_user:
+        if api_user.username == 'admin' or any(r.name == 'Admin' for r in api_user.roles):
+            return True
     if 'Admin' in session.get('roles', []):
         return True
     if session.get('username') == 'admin':
@@ -1650,11 +1661,18 @@ def ensure_all_user_home_dirs():
             get_user_dir(u.username)
 
 def get_secure_path(username, rel_path, allow_base_root=False):
-    if 'username' not in session:
-        raise PermissionError("Not authenticated.")
-
-    auth_user = _validate_safe_username(session.get('username'))
-    is_admin = is_current_user_admin()
+    if has_request_context():
+        api_user = getattr(g, 'authenticated_user', None)
+        session_or_api_user = session.get('username') or (api_user.username if api_user else None)
+        if not session_or_api_user:
+            raise PermissionError("Not authenticated.")
+        auth_user = _validate_safe_username(session_or_api_user)
+        is_admin = is_current_user_admin(auth_user)
+    else:
+        if not username or username in ('undefined', 'null', 'None', ''):
+            raise PermissionError("Not authenticated.")
+        auth_user = _validate_safe_username(username)
+        is_admin = is_current_user_admin(auth_user)
 
     # Validate any explicitly requested username and enforce authorization
     req_user = None
@@ -3722,11 +3740,9 @@ def convert_code():
             target_path = None
             try:
                 target_path = get_secure_path(username, clean_ref)
-            except Exception:
-                if os.path.exists(clean_ref):
-                    target_path = clean_ref
-                elif os.path.exists(os.path.join(get_user_dir(username), clean_ref)):
-                    target_path = os.path.join(get_user_dir(username), clean_ref)
+            except Exception as ref_err:
+                print(f"[Convert] Rejected unsafe or invalid source reference '{clean_ref}': {ref_err}")
+                target_path = None
             
             if target_path and os.path.exists(target_path):
                 if os.path.isdir(target_path):
@@ -5651,6 +5667,7 @@ def authenticate_user_credentials(username, password, source="API"):
         db.session.commit()
 
     get_user_dir(user.username)
+    g.authenticated_user = user
     return user, None, 200
 
 
@@ -5712,6 +5729,7 @@ def authenticate_api_or_session(required_features=None, require_write=False):
                     "error": f"Forbidden: User '{user.username}' lacks {'write' if require_write else 'read'} permission for {', '.join(required_features)}."
                 }), 403)
 
+    g.authenticated_user = user
     return user, None
 
 

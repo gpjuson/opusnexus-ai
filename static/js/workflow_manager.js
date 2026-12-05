@@ -1563,7 +1563,17 @@ const WorkflowManager = (() => {
     async function populateServerQuickPick(selectId) {
         const sel = document.getElementById(selectId);
         if (!sel) return;
-        const user = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : 'admin';
+        let user = (typeof currentUsername !== 'undefined' && currentUsername && currentUsername !== 'undefined') ? currentUsername : '';
+        if (!user) {
+            try {
+                const meRes = await fetch('/api/auth/me');
+                if (meRes.ok) {
+                    const meData = await meRes.json();
+                    if (meData && meData.username) user = meData.username;
+                }
+            } catch (_) {}
+        }
+        if (!user) return;
         try {
             const res = await fetch(`/api/explorer?path=/${encodeURIComponent(user)}/`);
             if (!res.ok) return;
