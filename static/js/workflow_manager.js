@@ -882,7 +882,7 @@ const WorkflowManager = (() => {
             else if (n.type === 'move_file' && cfg.target_folder) cfgHint = `To: ${cfg.target_folder}/`;
             else if (n.type === 'git_push') cfgHint = cfg.repo_url || cfg.script_command || 'Repo push script';
             else if (n.type === 'email' && cfg.recipient) cfgHint = `To: ${cfg.recipient}`;
-            else if (n.type === 'human_review') cfgHint = `Folder: ${cfg.approved_folder || 'approved_documents'}/`;
+            else if (n.type === 'human_review') cfgHint = `${cfg.auto_review ? 'Auto-Review' : 'Manual Review'} → ${cfg.approved_folder || 'approved_documents'}/`;
             else if (isCondition) cfgHint = `Check: ${cfg.condition_type || 'condition'}`;
 
             const reviewBtnHtml = (n.type === 'human_review' && activeRun && activeRun.review_url)
@@ -1567,7 +1567,17 @@ const WorkflowManager = (() => {
         } else if (node.type === 'human_review') {
             dynamicFields = `
                 <div class="config-group">
-                    <label>Reviewer Email Address</label>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+                        <input type="checkbox" id="wfNodeCfg_auto_review" ${cfg.auto_review ? 'checked' : ''}>
+                        <strong>Enable Auto-Review</strong> (AI automatically reviews &amp; approves/revises without waiting for user input)
+                    </label>
+                </div>
+                <div class="config-group">
+                    <label>Auto-Review Criteria / Instructions (Optional)</label>
+                    <textarea id="wfNodeCfg_auto_review_instructions" class="instruction-area" placeholder="e.g. Verify all required sections, field mappings, and formatting are complete.">${esc(cfg.auto_review_instructions || '')}</textarea>
+                </div>
+                <div class="config-group">
+                    <label>Reviewer Email Address (for Manual Review)</label>
                     <input type="text" id="wfNodeCfg_reviewer_email" class="text-input" value="${esc(cfg.reviewer_email || 'reviewer@opusnexus.ai')}">
                 </div>
                 <div class="config-group">
@@ -1670,7 +1680,7 @@ const WorkflowManager = (() => {
          'export_folder', 'auto_download', 'condition_type', 'expected',
          'os_type', 'script_command', 'max_retries', 'target_folder', 'operation',
          'repo_url', 'branch', 'recipient', 'subject', 'body', 'include_review_url',
-         'reviewer_email', 'approved_folder'].forEach(k => {
+         'reviewer_email', 'approved_folder', 'auto_review', 'auto_review_instructions'].forEach(k => {
             const v = readVal(`wfNodeCfg_${k}`);
             if (v !== undefined) node.config[k] = v;
         });

@@ -365,7 +365,13 @@ def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
                 break
 
     # Detect engine (bulk vs studio)
-    engine = "bulk" if "bulk" in lower else "studio"
+    engine = "bulk" if (
+        "bulk" in lower
+        or "each file" in lower
+        or "every file" in lower
+        or "all files" in lower
+        or bool(re.search(r"\*\.[A-Za-z0-9_]+", text))
+    ) else "studio"
 
     # Detect folder names in quotes or after 'folder'
     folders = re.findall(r"(?:folder|to|in|into)\s+['\"]([a-zA-Z0-9_\-/]+)['\"]", text, flags=re.I)
@@ -389,6 +395,7 @@ def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
     has_compile = any(w in lower for w in ["compile", "javac", "py_compile", "script", "build"])
     has_git = any(w in lower for w in ["github", "git", "repository", "repo", "push"])
     has_review = any(w in lower for w in ["review", "approve", "happy", "unhappy", "comment"])
+    has_auto_review = any(w in lower for w in ["auto-review", "auto review", "automatic review", "without human", "no manual review"])
     has_both_branches = (has_compile and has_review) or ("if source code" in lower and "if document" in lower)
 
     if has_both_branches:
@@ -412,6 +419,8 @@ def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
             elif n["id"] == "node_human_review":
                 n["config"]["reviewer_email"] = reviewer_email
                 n["config"]["approved_folder"] = doc_target_folder
+                if has_auto_review:
+                    n["config"]["auto_review"] = True
             elif n["id"] == "node_store_approved":
                 n["config"]["target_folder"] = doc_target_folder
             elif n["id"] == "node_ai_revise_doc":
@@ -433,6 +442,8 @@ def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
             elif n["id"] == "node_human_review":
                 n["config"]["reviewer_email"] = reviewer_email
                 n["config"]["approved_folder"] = doc_target_folder
+                if has_auto_review:
+                    n["config"]["auto_review"] = True
             elif n["id"] == "node_store_approved":
                 n["config"]["target_folder"] = doc_target_folder
             elif n["id"] == "node_ai_revise_doc":
@@ -499,7 +510,7 @@ Available Artefact Types in OpusNexus: {fmt_list}
 Supported Node Types (`type`):
 - "start": Entry point.
 - "upload": Upload document(s) or source code(s) to a server folder. config: {{"server_folder": "workflow_inputs"}}
-- "convert": Trigger Nexus Studio ("engine": "studio") or Bulk Processor ("engine": "bulk") conversion. config: {{"engine": "studio"|"bulk", "artefact": "<Artefact Type>", "model": "Auto", "output_type": "auto"|"docx"|"html"|"py"|"java"|"md", "instructions": ""}}
+- "convert": Trigger Nexus Studio ("engine": "studio") or Bulk Processor ("engine": "bulk") conversion. Use "engine": "bulk" whenever scanning a folder or converting multiple files (e.g. *.b, each file, all files). config: {{"engine": "studio"|"bulk", "artefact": "<Artefact Type>", "model": "Auto", "output_type": "auto"|"docx"|"html"|"py"|"java"|"md", "instructions": ""}}
 - "download": Export/download produced artefact. config: {{"export_folder": "exports", "auto_download": true}}
 - "condition": IF branching diamond. config: {{"condition_type": "artefact_kind"|"compile_success"|"review_approved", "expected": "code"|"true"}}
   Outgoing edges from a "condition" node MUST specify `"branch": "true"` (with a clear `"label"`) and `"branch": "false"` (with a clear `"label"`).
@@ -1006,8 +1017,8 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 if not input_code and not input_file_path:
                     input_code = "// Sample input source for workflow conversion\nPROGRAM SAMPLE.WORKFLOW\nCRT 'HELLO OPUSNEXUS'\nRETURN\nEND"
 
-                # Support Bulk Processor mode if multiple staged files exist
-                files_to_process = staged if (engine == "bulk" and len(staged) > 1) else [input_file_path or ""]
+                # Process all staged files whenever multiple files were staged (e.g. folder scan / *.b)
+                files_to_process = staged if len(staged) > 1 else [input_file_path or ""]
                 produced_files = []
                 last_output_text = ""
                 total_tokens_used = 0
@@ -1386,6 +1397,7 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 current_id = _find_next_node_id(current_id)
 
             elif ntype == "human_review":
+                auto_review = bool(overrides.get("auto_review") if "auto_review" in overrides else ncfg.get("auto_review"))
                 # Check if we are resuming from a submitted review decision
                 if context.get("review_decision_ready"):
                     context["review_decision_ready"] = False
@@ -1399,6 +1411,68 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                         f"Reviewer submitted decision: {decision.upper()}."
                         + (f" Comments: '{comments}'" if comments else "")
                         + (f" Attachments: {', '.join(att_names)}" if att_names else "")
+                    )
+                    current_id = _find_next_node_id(current_id)
+                elif auto_review:
+                    approved_folder_rel, _ = _resolve_user_folder(ncfg.get("approved_folder"), "approved_documents")
+                    context["approved_folder"] = approved_folder_rel or "approved_documents"
+                    artefact = context.get("artefact_name") or "Artefact"
+                    out_text = context.get("output_text") or ""
+                    criteria = (ncfg.get("auto_review_instructions") or "").strip()
+                    rev_count = int(context.get("doc_revision_count") or 0)
+
+                    # Run AI Auto-Review via /api/convert
+                    review_prompt = (
+                        f"You are an automated quality reviewer for a generated '{artefact}' output.\n"
+                        + (f"Review Criteria: {criteria}\n" if criteria else "")
+                        + "Evaluate the output below for completeness, accuracy, and formatting.\n"
+                        + "Respond ONLY with valid JSON: {\"approved\": true/false, \"comments\": \"short summary of findings or required fixes\"}.\n\n"
+                        + out_text[:12000]
+                    )
+                    decision = "approved"
+                    comments = "Auto-reviewed and approved."
+                    try:
+                        with app.test_client() as client:
+                            with client.session_transaction() as sess:
+                                sess["username"] = username
+                                sess["roles"] = ["Admin", "Analyst"]
+                            resp = client.post(
+                                "/api/convert",
+                                json={
+                                    "username": username,
+                                    "module": "Workflow (Auto-Review)",
+                                    "code": review_prompt,
+                                    "source_name": context.get("filename") or "review_input.txt",
+                                    "action": "Review only",
+                                    "model": ncfg.get("model") or "Auto",
+                                    "instructions": "Output ONLY valid JSON with keys 'approved' (boolean) and 'comments' (string)."
+                                }
+                            )
+                            res_data = resp.get_json(silent=True) or {}
+                            raw_rev = (res_data.get("output_text") or "").strip()
+                            m_rev = re.search(r"\{[\s\S]*\}", raw_rev)
+                            if m_rev:
+                                parsed_rev = json.loads(m_rev.group(0))
+                                is_ok = bool(parsed_rev.get("approved", True))
+                                comments = str(parsed_rev.get("comments") or comments).strip()
+                                # If no revise node exists or we've already revised >= 2 times, approve to avoid stalling
+                                has_revise_node = any((nd.get("type") or "").lower() == "ai_revise_doc" for nd in nodes)
+                                if not is_ok and has_revise_node and rev_count < 2:
+                                    decision = "rejected"
+                                else:
+                                    decision = "approved"
+                    except Exception as rev_err:
+                        comments = f"Auto-review approved (fallback: {rev_err})."
+                        decision = "approved"
+
+                    context["review_decision"] = decision
+                    context["review_comments"] = comments
+                    _append_log(
+                        current_id,
+                        nlabel,
+                        "Completed",
+                        f"Auto-Review decision: {decision.upper()}. {comments}",
+                        output_preview=comments[:1000]
                     )
                     current_id = _find_next_node_id(current_id)
                 else:

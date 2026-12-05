@@ -2798,7 +2798,13 @@
 
                 await loadRolesConfig();
                 renderDashboard();
-                switchModule('dashboard');
+                const _initParams = new URLSearchParams(window.location.search);
+                const _initMod = _initParams.get('module');
+                if (_initMod && ['dashboard', 'bulk', 'workflow', 'explorer', 'admin'].includes(_initMod)) {
+                    switchModule(_initMod);
+                } else {
+                    switchModule('dashboard');
+                }
                 applyWorkspaceMode(localStorage.getItem('workspaceMode') || 'advanced');
 
                 if (window.OpusUsageAlert) {

@@ -209,6 +209,9 @@
             <a id="downloadDocBtn" href="#" class="btn btn-secondary">
                 <span class="material-symbols-outlined" style="font-size:18px;">download</span> Download Document
             </a>
+            <a href="/?module=workflow" class="btn btn-secondary">
+                <span class="material-symbols-outlined" style="font-size:18px;">account_tree</span> Workflow Manager
+            </a>
             <a href="/" class="btn btn-secondary">
                 <span class="material-symbols-outlined" style="font-size:18px;">space_dashboard</span> Open Dashboard
             </a>
@@ -414,14 +417,28 @@
                     const savedPath = (result.run && result.run.context && result.run.context.saved_path) || targetFolder;
                     banner.style.background = '#d4edda';
                     banner.style.color = '#155724';
-                    banner.innerHTML = `<strong>Document Approved!</strong> Stored in server folder: <code>${escapeHtml(savedPath)}</code>.`;
+                    banner.innerHTML = `
+                        <div><strong>Document Approved!</strong> Stored in server folder: <code>${escapeHtml(savedPath)}</code>.</div>
+                        <div style="margin-top:10px;">
+                            <a href="/?module=workflow" class="btn btn-primary" style="font-size:12.5px; padding:7px 14px;">
+                                <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span> Back to Workflow Manager
+                            </a>
+                        </div>
+                    `;
                     if (document.getElementById('autoDownloadOnApprove').checked) {
                         window.location.href = `/api/review/${encodeURIComponent(reviewToken)}/download`;
                     }
                 } else {
                     banner.style.background = '#fff3cd';
                     banner.style.color = '#856404';
-                    banner.innerHTML = `<strong>AI Revision Complete!</strong> The document below has been updated based on your comments and attached files. Please review the updated version.`;
+                    banner.innerHTML = `
+                        <div><strong>AI Revision Complete!</strong> The document below has been updated based on your comments and attached files. Please review the updated version.</div>
+                        <div style="margin-top:10px;">
+                            <a href="/?module=workflow" class="btn btn-primary" style="font-size:12.5px; padding:7px 14px;">
+                                <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span> Back to Workflow Manager
+                            </a>
+                        </div>
+                    `;
                     document.getElementById('reviewComments').value = '';
                     if (filesInput) filesInput.value = '';
                 }
