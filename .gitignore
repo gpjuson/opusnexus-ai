@@ -1,0 +1,5 @@
+instance/opusnexus.db
+instance/.secret_key
+__pycache__/
+.venv/
+venv/
