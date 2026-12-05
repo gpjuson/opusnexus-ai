@@ -6428,6 +6428,20 @@ def toggle_pin_workflow(wf_id):
     return jsonify({"status": "success", "workflow": _serialize_workflow_def(wf)})
 
 
+@app.route('/api/workflows/<int:wf_id>/reset_runs', methods=['POST'])
+def reset_workflow_runs(wf_id):
+    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=True)
+    if err_resp:
+        return err_resp
+    wf = db.session.get(WorkflowDefinition, wf_id)
+    if not wf:
+        return jsonify({"error": "Workflow not found."}), 404
+    deleted_count = WorkflowRun.query.filter_by(workflow_id=wf_id).delete()
+    db.session.commit()
+    log_audit(user.username, "Reset Workflow Runs", f"Cleared {deleted_count} run(s) and timers for workflow '{wf.name}' (ID {wf_id})")
+    return jsonify({"status": "success", "deleted_runs": deleted_count})
+
+
 @app.route('/api/workflows/<int:wf_id>', methods=['DELETE'])
 def delete_workflow(wf_id):
     user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=True)

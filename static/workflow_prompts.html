@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>OpusNexus AI — Workflow Manager Sample Prompts</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
+    <style>
+        :root {
+            --primary: #006494;
+            --primary-dark: #004b70;
+            --bg: #f4f6fb;
+            --surface: #ffffff;
+            --border: #d8e2ef;
+            --text: #1a1c1e;
+            --muted: #5f6368;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Roboto', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: #fff;
+            border-bottom: 1px solid var(--border);
+            padding: 14px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--primary-dark);
+        }
+        .search-box {
+            padding: 8px 12px;
+            border: 1px solid #c4c6cf;
+            border-radius: 8px;
+            font-size: 13px;
+            width: 300px;
+            max-width: 100%;
+        }
+        .container {
+            max-width: 1040px;
+            margin: 20px auto 40px;
+            padding: 0 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .prompt-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px 18px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+        }
+        .card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+        }
+        .card-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14.5px;
+            font-weight: 700;
+            color: var(--primary-dark);
+        }
+        .card-desc {
+            font-size: 12.5px;
+            color: var(--muted);
+            margin-bottom: 10px;
+            line-height: 1.45;
+        }
+        .prompt-box {
+            background: #f8fafd;
+            border: 1px solid #e0e7f1;
+            border-radius: 8px;
+            padding: 11px 14px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 12px;
+            line-height: 1.5;
+            color: #1e293b;
+            white-space: pre-wrap;
+        }
+        .actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            border: none;
+            border-radius: 7px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-secondary { background: #eef2f8; color: #334155; border: 1px solid #cbd5e1; }
+        .btn-secondary:hover { background: #e2e8f0; }
+        .badge {
+            font-size: 10.5px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #e8f0fe;
+            color: var(--primary);
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <div class="brand">
+            <span class="material-symbols-outlined">menu_book</span>
+            Workflow Manager — Sample Meta-Prompts
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+            <input type="text" id="promptFilter" class="search-box" placeholder="Search prompts (e.g. *.b, retry, shell, review)..." oninput="renderPrompts()">
+            <button class="btn btn-secondary" onclick="window.close()">
+                <span class="material-symbols-outlined" style="font-size:16px;">close</span> Close
+            </button>
+        </div>
+    </div>
+
+    <div class="container" id="promptsContainer"></div>
+
+    <script>
+        const SAMPLE_PROMPTS = [
+            {
+                id: 'upload_file',
+                icon: 'upload_file',
+                tag: 'Upload',
+                title: '1. Upload a File to a Specific Folder',
+                desc: 'Stages an uploaded local file or server file into a designated server folder before processing.',
+                prompt: "Upload the input file into server folder 'workflow_inputs/project_a', convert it using Nexus Studio to 'L3 Python', and export the result to folder 'exports'."
+            },
+            {
+                id: 'loop_folder',
+                icon: 'folder_copy',
+                tag: 'Batch Loop',
+                title: '2. Loop Through Files in a Folder & Process Each File',
+                desc: 'Scans a server folder using a wildcard filter (e.g. *.b) and converts every matching file individually using Bulk Processor.',
+                prompt: "Pick up *.b files from server folder 'my_b_sources' into folder 'workflow_inputs', convert each file using Bulk Processor to 'L3 Java', and save the generated Java files to folder 'java_outputs'."
+            },
+            {
+                id: 'if_branch',
+                icon: 'call_split',
+                tag: 'IF Condition',
+                title: '3. Introduce an IF Condition & Positive/Negative Branching',
+                desc: 'Evaluates a condition (artefact kind, compilation status, or review approval) and routes to separate positive (true) and negative (false) branches.',
+                prompt: "Upload input into 'workflow_inputs', convert via Nexus Studio to 'L3 Java'. IF source code, compile and on success move to 'compiled_builds'; IF document, send for human review and store approved documents in 'approved_documents'."
+            },
+            {
+                id: 'max_retries',
+                icon: 'autorenew',
+                tag: 'Retry Loop',
+                title: '4. Max Retries Loop Until Limit Reached, Then Route to Next Node',
+                desc: 'Configures an AI self-healing loop (compile/fix or review/revise) with a maximum retry count before exiting via the exhausted branch.',
+                prompt: "Upload source code into 'source_uploads', convert to 'L3 Java', and compile with javac. On error, loop through AI Fix up to 5 retries and re-compile; once max retries is reached or compilation succeeds, email 'developer@opusnexus.ai' with the final status."
+            },
+            {
+                id: 'pass_values',
+                icon: 'swap_horiz',
+                tag: 'Context Variables',
+                title: '5. Pass Values From One Node to Another',
+                desc: 'Passes runtime placeholders ({filename}, {saved_path}, {compile_status}, {compile_errors}, {review_url}, {git_status}) across downstream nodes.',
+                prompt: "Upload code into 'source_uploads', convert to 'L3 Java', compile with javac, store in 'compiled_builds', and email 'developer@opusnexus.ai' with subject 'Build {compile_status}: {filename}' and body containing '{saved_path}' and '{compile_errors}'."
+            },
+            {
+                id: 'scripts_exit_code',
+                icon: 'terminal',
+                tag: 'Shell / Python',
+                title: '6. Trigger Shell or Python Script & Capture Exit Code / Output',
+                desc: 'Executes a shell command or Python script in the compile/script node, capturing stdout, stderr, and exit code to drive IF branching.',
+                prompt: "Upload script input into 'workflow_inputs', convert to 'L3 Python', and run 'python3 -m py_compile \"{file}\" && python3 \"{file}\"' to capture exit code and output. On non-zero exit code, loop AI Fix up to 3 retries; on success, move to 'verified_code' and email 'developer@opusnexus.ai'."
+            },
+            {
+                id: 'folder_ops',
+                icon: 'create_new_folder',
+                tag: 'Folder Management',
+                title: '7. Create, Rename, or Delete Folders',
+                desc: 'Uses shell/script commands or move_file nodes to create target directories, rename folders, or clean up staging folders after processing.',
+                prompt: "Upload files into 'staging_raw', convert to 'L3 Java', run shell command 'mkdir -p archive_done && mv \"{dir}\"/*.b archive_done/' to organize folders, and store converted Java files in 'java_builds'."
+            },
+            {
+                id: 'nexus_studio_store',
+                icon: 'code_blocks',
+                tag: 'Nexus Studio',
+                title: '8. Trigger Nexus Studio Conversion & Store Artefacts',
+                desc: 'Runs Nexus Studio to transform source code or generate documentation and saves the resulting artefacts to a specific server folder.',
+                prompt: "Upload source file into 'doc_inputs', convert via Nexus Studio to 'BRD', export to 'exports', and copy the final artefact into 'approved_documents'."
+            },
+            {
+                id: 'human_or_auto_review',
+                icon: 'rate_review',
+                tag: 'Review Modal / Auto-Review',
+                title: '9. Enable Human Review Popup Modal or Auto-Review',
+                desc: 'Pauses at Human Document Review (opening the interactive Review Popup Modal with Artefacts Explorer) or enables AI Auto-Review without manual input.',
+                prompt: "Pick up *.b files from folder 'my_b_sources' into 'workflow_inputs', convert each file using Bulk Processor to 'L3 Java', send for human review (or enable auto-review without human input) so approved artefacts are stored in 'approved_documents' and items needing changes loop through AI revision."
+            }
+        ];
+
+        function esc(s) {
+            return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function renderPrompts() {
+            const q = (document.getElementById('promptFilter').value || '').trim().toLowerCase();
+            const filtered = q
+                ? SAMPLE_PROMPTS.filter(p => (p.title + ' ' + p.desc + ' ' + p.prompt + ' ' + p.tag).toLowerCase().includes(q))
+                : SAMPLE_PROMPTS;
+            const container = document.getElementById('promptsContainer');
+            if (!filtered.length) {
+                container.innerHTML = '<div class="prompt-card" style="text-align:center; color:#64748b;">No matching prompts found.</div>';
+                return;
+            }
+            container.innerHTML = filtered.map(p => `
+                <div class="prompt-card">
+                    <div class="card-head">
+                        <div class="card-title">
+                            <span class="material-symbols-outlined">${esc(p.icon)}</span>
+                            <span>${esc(p.title)}</span>
+                            <span class="badge">${esc(p.tag)}</span>
+                        </div>
+                        <div class="actions">
+                            <button type="button" class="btn btn-secondary" onclick="copyPrompt('${esc(p.id)}', this)">
+                                <span class="material-symbols-outlined" style="font-size:15px;">content_copy</span> Copy Prompt
+                            </button>
+                            <button type="button" class="btn btn-primary" onclick="usePrompt('${esc(p.id)}')">
+                                <span class="material-symbols-outlined" style="font-size:15px;">send</span> Use in Workflow Manager
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-desc">${esc(p.desc)}</div>
+                    <div class="prompt-box">${esc(p.prompt)}</div>
+                </div>
+            `).join('');
+        }
+
+        async function copyPrompt(id, btn) {
+            const item = SAMPLE_PROMPTS.find(p => p.id === id);
+            if (!item) return;
+            try {
+                await navigator.clipboard.writeText(item.prompt);
+                const old = btn.innerHTML;
+                btn.innerHTML = '<span class="material-symbols-outlined" style="font-size:15px;">check</span> Copied!';
+                setTimeout(() => { btn.innerHTML = old; }, 1400);
+            } catch (_) {
+                alert('Copy failed — please select and copy the prompt text manually.');
+            }
+        }
+
+        function usePrompt(id) {
+            const item = SAMPLE_PROMPTS.find(p => p.id === id);
+            if (!item) return;
+            if (window.opener && !window.opener.closed) {
+                window.opener.postMessage({ type: 'opusnexus_use_prompt', prompt: item.prompt }, window.location.origin);
+                window.close();
+            } else {
+                copyPrompt(id, document.activeElement);
+            }
+        }
+
+        renderPrompts();
+    </script>
+</body>
+</html>

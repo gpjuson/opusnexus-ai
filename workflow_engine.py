@@ -436,7 +436,7 @@ def parse_meta_prompt_fallback(meta_prompt, available_formats=None):
                     n["config"]["file_filter"] = detected_file_filter
             elif n["id"] == "node_convert":
                 n["config"]["engine"] = engine
-                n["config"]["artefact"] = detected_artefact if detected_artefact in ("BRD", "FSD") else "BRD"
+                n["config"]["artefact"] = detected_artefact
             elif n["id"] == "node_email_reviewer":
                 n["config"]["recipient"] = reviewer_email
             elif n["id"] == "node_human_review":

@@ -51,9 +51,39 @@ const WorkflowManager = (() => {
 
     async function init() {
         setupLeftPanelResizer();
+        initMetaDockResizer();
         await loadWorkflows();
         await loadRuns();
         setupDialogCloseHandlers();
+    }
+
+    function initMetaDockResizer() {
+        const resizer = document.getElementById('wfMetaDockResizer');
+        const dock = document.getElementById('wfMetaPromptDock');
+        const ta = document.getElementById('wfMetaPromptInput');
+        if (!resizer || !dock || resizer.dataset.bound) return;
+        resizer.dataset.bound = '1';
+        let startY = 0;
+        let startH = 0;
+        const onMove = (e) => {
+            const dy = startY - e.clientY;
+            const newH = Math.max(110, Math.min(window.innerHeight * 0.6, startH + dy));
+            dock.style.height = newH + 'px';
+            if (ta) ta.style.height = Math.max(68, newH - 58) + 'px';
+        };
+        const onUp = () => {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            document.body.style.userSelect = '';
+        };
+        resizer.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            startY = e.clientY;
+            startH = dock.getBoundingClientRect().height;
+            document.body.style.userSelect = 'none';
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
     }
 
     function setupLeftPanelResizer() {
@@ -2084,6 +2114,54 @@ const WorkflowManager = (() => {
         }
     }
 
+    function openSamplePromptsWindow() {
+        window.open('/workflow_prompts.html', 'wfSamplePrompts', 'width=980,height=760,scrollbars=yes,resizable=yes');
+    }
+
+    if (!window._wfSamplePromptListenerBound) {
+        window._wfSamplePromptListenerBound = true;
+        window.addEventListener('message', (evt) => {
+            if (evt.origin !== window.location.origin) return;
+            if (!evt.data || evt.data.type !== 'opusnexus_use_prompt') return;
+            const inp = document.getElementById('wfMetaPromptInput');
+            if (inp) {
+                inp.value = evt.data.prompt || '';
+                const body = document.getElementById('wfMetaPromptBody');
+                if (body && body.style.display === 'none') {
+                    toggleMetaPromptDock();
+                }
+                inp.focus();
+            }
+        });
+    }
+
+    async function resetWorkflowLogsAndTimers() {
+        if (!currentWorkflow || !currentWorkflow.id) {
+            stopRunPolling();
+            activeRun = null;
+            runs = [];
+            renderFlowchart();
+            renderActiveRunDetails();
+            return;
+        }
+        if (!confirm(`Reset all timers and clear all run logs for "${currentWorkflow.name}"?`)) return;
+        stopRunPolling();
+        try {
+            const res = await fetch(`/api/workflows/${currentWorkflow.id}/reset_runs`, { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok || data.error) {
+                alert(data.error || 'Failed to reset workflow logs.');
+                return;
+            }
+            activeRun = null;
+            runs = [];
+            renderFlowchart();
+            renderActiveRunDetails();
+        } catch (e) {
+            alert('Network error: ' + e.message);
+        }
+    }
+
     function openReviewModal(reviewUrl) {
         if (!reviewUrl) return;
         const outboxDlg = document.getElementById('wfOutboxDialog');
@@ -2160,6 +2238,8 @@ const WorkflowManager = (() => {
         selectRun,
         adjustZoom,
         openOutboxModal,
-        openReviewModal
+        openReviewModal,
+        resetWorkflowLogsAndTimers,
+        openSamplePromptsWindow
     };
 })();

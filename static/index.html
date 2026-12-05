@@ -1596,6 +1596,9 @@
                                 <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openFullLogModal()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="View Full Execution Log of All Nodes">
                                     <span class="material-symbols-outlined" style="font-size: 16px;">article</span> Full Log
                                 </button>
+                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.resetWorkflowLogsAndTimers()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; color: #b45309;" title="Reset all timers and clear all run logs for this workflow">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">restart_alt</span> Reset
+                                </button>
                                 <button type="button" class="btn-primary btn-sm" onclick="WorkflowManager.runWorkflowImmediately()" style="flex: 0 0 auto; padding: 6px 14px; font-size: 12.5px; display: inline-flex; align-items: center; gap: 5px;">
                                     <span class="material-symbols-outlined" style="font-size: 17px;">play_arrow</span> Run Workflow
                                 </button>
@@ -1640,7 +1643,10 @@
                     <div id="wfFlowchartCanvas" style="flex: 1; min-height: 200px; overflow: auto; background: radial-gradient(#d8dee9 1px, transparent 1px); background-size: 18px 18px; background-color: #f9fbfd; position: relative;"></div>
 
                     <!-- Bottom Chat-to-Workflow Meta-Prompt Window (like Nexus Studio) -->
-                    <div id="wfMetaPromptDock" style="flex-shrink: 0; background: #f8fafd; border-top: 1px solid #d8e2ef; padding: 10px 16px; display: flex; flex-direction: column; gap: 8px;">
+                    <div id="wfMetaDockResizer" title="Drag up/down to resize Meta-Prompt panel" style="height: 6px; cursor: row-resize; background: #e6ebf4; border-top: 1px solid #d8e2ef; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                        <div style="width: 36px; height: 2px; border-radius: 2px; background: #94a3b8;"></div>
+                    </div>
+                    <div id="wfMetaPromptDock" style="flex-shrink: 0; background: #f8fafd; padding: 10px 16px; display: flex; flex-direction: column; gap: 8px; min-height: 110px; max-height: 60vh;">
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                                 <label for="wfMetaPromptInput" style="font-size: 12px; font-weight: 700; color: #004b70; display: flex; align-items: center; gap: 5px; margin: 0;">
@@ -1652,14 +1658,17 @@
                                     <button type="button" class="btn-secondary btn-sm" style="font-size: 10.5px; padding: 2px 8px;" onclick="WorkflowManager.applyPresetPrompt('master')">Master Code + Doc Flow</button>
                                     <button type="button" class="btn-secondary btn-sm" style="font-size: 10.5px; padding: 2px 8px;" onclick="WorkflowManager.applyPresetPrompt('code_compile')">Code Compile &amp; Git</button>
                                     <button type="button" class="btn-secondary btn-sm" style="font-size: 10.5px; padding: 2px 8px;" onclick="WorkflowManager.applyPresetPrompt('doc_review')">Doc Review Loop</button>
+                                    <button type="button" class="btn-secondary btn-sm" style="font-size: 10.5px; padding: 2px 8px; display: inline-flex; align-items: center; gap: 3px; border-color: #93c5fd; color: #006494;" onclick="WorkflowManager.openSamplePromptsWindow()" title="Open a new window with sample prompts for all workflow capabilities">
+                                        <span class="material-symbols-outlined" style="font-size: 13px;">open_in_new</span> Sample Prompts
+                                    </button>
                                 </div>
                             </div>
                             <button type="button" id="wfMetaPromptToggleBtn" class="btn-secondary btn-sm" onclick="WorkflowManager.toggleMetaPromptDock()" style="padding: 2px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 3px;" title="Collapse/Expand Meta-Prompt">
                                 <span class="material-symbols-outlined" style="font-size: 15px;">expand_more</span> Hide
                             </button>
                         </div>
-                        <div id="wfMetaPromptBody" style="display: flex; gap: 10px; align-items: flex-end;">
-                            <textarea id="wfMetaPromptInput" class="instruction-area" style="flex: 1; min-height: 68px; max-height: 180px; height: 76px; resize: vertical; font-size: 12px; line-height: 1.45;" placeholder="Describe your workflow in natural language (e.g., upload files, convert via Nexus Studio, IF source code compile and loop AI fix on error then push to GitHub, IF document email reviewer URL and loop AI revision on comments)..."></textarea>
+                        <div id="wfMetaPromptBody" style="display: flex; gap: 10px; align-items: stretch; flex: 1; min-height: 0;">
+                            <textarea id="wfMetaPromptInput" class="instruction-area" style="flex: 1; min-height: 68px; height: 76px; resize: vertical; font-size: 12px; line-height: 1.45;" placeholder="Describe your workflow in natural language (e.g., upload files, convert via Nexus Studio, IF source code compile and loop AI fix on error then push to GitHub, IF document email reviewer URL and loop AI revision on comments)..."></textarea>
                             <button type="button" id="wfGenerateBtn" class="btn-primary btn-sm" onclick="WorkflowManager.generateFromMetaPrompt()" style="flex: 0 0 auto; width: auto; height: 38px; padding: 6px 14px; font-size: 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
                                 <span class="material-symbols-outlined" style="font-size: 16px;">auto_fix_high</span>
                                 Build Flowchart from Meta-Prompt
