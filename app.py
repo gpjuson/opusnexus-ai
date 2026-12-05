@@ -9,7 +9,7 @@ from flask_sqlalchemy import SQLAlchemy
 import vertexai
 from vertexai.generative_models import GenerativeModel
 import google.cloud.dlp_v2
-from werkzeug.utils import safe_join
+from werkzeug.utils import safe_join, secure_filename
 from datetime import datetime, timedelta
 import re
 import json
@@ -307,8 +307,42 @@ def read_any_file(file_path):
     res, _ = read_any_file_with_images(file_path)
     return res
 
+def _load_or_create_secret_key():
+    env_key = os.environ.get('SECRET_KEY')
+    if env_key and env_key != 'super_secret_key_change_in_prod':
+        return env_key
+    secret_file = os.path.join(os.path.abspath("instance"), ".secret_key")
+    try:
+        os.makedirs(os.path.dirname(secret_file), exist_ok=True)
+        if os.path.isfile(secret_file):
+            with open(secret_file, 'r', encoding='utf-8') as f:
+                val = f.read().strip()
+                if len(val) >= 32:
+                    return val
+        import secrets
+        new_key = secrets.token_hex(32)
+        fd = os.open(secret_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(new_key)
+        return new_key
+    except Exception:
+        import secrets
+        return secrets.token_hex(32)
+
 app = Flask(__name__, static_folder='static', static_url_path='')
-app.secret_key = os.environ.get('SECRET_KEY', 'super_secret_key_change_in_prod')
+app.secret_key = _load_or_create_secret_key()
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+if os.environ.get('SESSION_COOKIE_SECURE', '').lower() == 'true':
+    app.config['SESSION_COOKIE_SECURE'] = True
+
+@app.after_request
+def _add_security_headers(response):
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.headers.setdefault('Permissions-Policy', 'geolocation=(), microphone=(), camera=()')
+    return response
 
 # --- DATABASE SETUP ---
 app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///opusnexus.db')
@@ -1532,9 +1566,29 @@ dlp_parent = f"projects/{PROJECT_ID}/locations/global"
 BASE_USER_DIR = os.path.abspath("server_documents")
 MAX_DISK_SPACE_BYTES = 5 * 1024 * 1024 * 1024  
 
+_SAFE_USERNAME_RE = re.compile(r'^[A-Za-z0-9_.-]{1,100}$')
+
+def _validate_safe_username(username):
+    """Validate that username is a single safe path component with no traversal."""
+    u = (username or '').strip()
+    if not u or u in ('.', '..') or '/' in u or '\\' in u or '\x00' in u or '..' in u or not _SAFE_USERNAME_RE.match(u):
+        raise PermissionError("Invalid username.")
+    return u
+
+def _is_within_dir(base_dir, target_path):
+    """Return True iff target_path resolves strictly inside base_dir."""
+    base_real = os.path.realpath(base_dir)
+    target_real = os.path.realpath(target_path)
+    try:
+        return os.path.commonpath([base_real, target_real]) == base_real
+    except ValueError:
+        return False
+
 def get_user_dir(username):
-    clean_user = (username or 'default_user').strip('/') or 'default_user'
-    user_dir = os.path.join(BASE_USER_DIR, clean_user)
+    clean_user = _validate_safe_username(username or 'default_user')
+    user_dir = safe_join(BASE_USER_DIR, clean_user)
+    if user_dir is None or not _is_within_dir(BASE_USER_DIR, user_dir):
+        raise PermissionError("Invalid user directory path.")
     if not os.path.exists(user_dir):
         os.makedirs(user_dir, exist_ok=True)
     return user_dir
@@ -1568,33 +1622,41 @@ def ensure_all_user_home_dirs():
             get_user_dir(u.username)
 
 def get_secure_path(username, rel_path, allow_base_root=False):
-    if 'username' not in session and username != 'default_user':
+    if 'username' not in session:
         raise PermissionError("Not authenticated.")
-    
-    auth_user = session.get('username') or username or 'default_user'
+
+    auth_user = _validate_safe_username(session.get('username'))
     is_admin = is_current_user_admin()
 
-    # Non-admin users cannot access another user's folder
-    if not is_admin and username and username not in (auth_user, 'default_user', 'undefined', 'null', 'None'):
-        raise PermissionError("Access denied: You cannot access another user's folder.")
-        
-    clean_rel = (rel_path or '').strip('/')
-    
+    # Validate any explicitly requested username and enforce authorization
+    req_user = None
+    if username and username not in ('undefined', 'null', 'None', ''):
+        req_user = _validate_safe_username(username)
+        if not is_admin and req_user != auth_user:
+            raise PermissionError("Access denied: You cannot access another user's folder.")
+
+    raw_rel = rel_path or ''
+    if '\x00' in raw_rel or '\\' in raw_rel:
+        raise PermissionError("Directory traversal attempt detected.")
+    clean_rel = raw_rel.strip('/')
+
     if clean_rel == 'static/templates' or clean_rel.startswith('static/templates/'):
-        base_dir = os.path.abspath('static/templates')
+        base_dir = os.path.realpath('static/templates')
         sub_path = clean_rel[len('static/templates'):].lstrip('/')
-        secure_path = safe_join(base_dir, sub_path)
-        if secure_path is None or not os.path.abspath(secure_path).startswith(base_dir):
+        secure_path = safe_join(base_dir, sub_path) if sub_path else base_dir
+        if secure_path is None or not _is_within_dir(base_dir, secure_path):
             raise PermissionError("Directory traversal attempt detected.")
-        return os.path.abspath(secure_path)
+        return os.path.realpath(secure_path)
 
     if clean_rel == '':
         if allow_base_root and is_admin:
             os.makedirs(BASE_USER_DIR, exist_ok=True)
             return BASE_USER_DIR
-        return get_user_dir(auth_user)
+        return get_user_dir(req_user if (is_admin and req_user) else auth_user)
 
-    parts = clean_rel.split('/')
+    parts = [p for p in clean_rel.split('/') if p]
+    if any(p in ('.', '..') for p in parts):
+        raise PermissionError("Directory traversal attempt detected.")
     first_seg = parts[0]
     rest_rel = '/'.join(parts[1:])
     all_users = get_all_usernames()
@@ -1605,17 +1667,17 @@ def get_secure_path(username, rel_path, allow_base_root=False):
     elif first_seg in all_users:
         if not is_admin:
             raise PermissionError("Access denied: You cannot access another user's folder.")
-        target_user = first_seg
+        target_user = _validate_safe_username(first_seg)
         sub_rel = rest_rel
     else:
-        target_user = username if (is_admin and username and username not in ('default_user', 'undefined', 'null', 'None')) else auth_user
+        target_user = req_user if (is_admin and req_user) else auth_user
         sub_rel = clean_rel
 
-    user_dir = os.path.abspath(get_user_dir(target_user))
+    user_dir = os.path.realpath(get_user_dir(target_user))
     secure_path = safe_join(user_dir, sub_rel) if sub_rel else user_dir
-    if secure_path is None or not os.path.abspath(secure_path).startswith(user_dir):
+    if secure_path is None or not _is_within_dir(user_dir, secure_path):
         raise PermissionError("Directory traversal attempt detected.")
-    return os.path.abspath(secure_path)
+    return os.path.realpath(secure_path)
 
 def get_dir_size(start_path):
     total_size = 0
@@ -2377,21 +2439,36 @@ def get_audit_logs():
 
 @app.route('/api/storage', methods=['GET'])
 def get_storage():
-    session_user = session.get('username')
+    auth_user_obj, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    session_user = auth_user_obj.username
     req_user = request.args.get('username')
-    if session_user:
-        if req_user and req_user not in ('', 'default_user', 'undefined', 'null', 'None', session_user) and not is_current_user_admin():
+    if req_user and req_user not in ('', 'undefined', 'null', 'None', session_user):
+        if not is_current_user_admin():
             return jsonify({"error": "Access denied"}), 403
-        username = req_user if (is_current_user_admin() and req_user and req_user not in ('', 'default_user', 'undefined', 'null', 'None')) else session_user
+        try:
+            clean_req = _validate_safe_username(req_user)
+        except PermissionError as pe:
+            return jsonify({"error": str(pe)}), 403
+        if not User.query.filter_by(username=clean_req).first():
+            return jsonify({"error": "User not found"}), 404
+        username = clean_req
     else:
-        username = req_user or 'default_user'
-    user_dir = get_user_dir(username)
+        username = session_user
+    try:
+        user_dir = get_user_dir(username)
+    except PermissionError as pe:
+        return jsonify({"error": str(pe)}), 403
     used = get_dir_size(user_dir)
     return jsonify({"used": used, "max": MAX_DISK_SPACE_BYTES, "percentage": (used / MAX_DISK_SPACE_BYTES) * 100})
 
 # --- CONFIG ENDPOINT ---
 @app.route('/api/config', methods=['GET'])
 def get_config():
+    _, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
     try:
         formats = FormatConfig.query.all()
         models = ModelConfig.query.all()
@@ -2830,11 +2907,16 @@ def manage_ai_providers():
         if not has_feature_access(['AI Providers', 'AI Models'], require_write=False):
             return jsonify({"error": "Forbidden: Insufficient permissions for AI Providers"}), 403
         providers = AiProvider.query.all()
+        def _mask_key(val):
+            v = (val or '').strip()
+            if not v:
+                return ""
+            return ("*" * max(4, len(v) - 4)) + v[-4:] if len(v) > 4 else "****"
         return jsonify([{
             "id": p.id,
             "name": p.name,
             "provider_type": p.provider_type,
-            "api_key": p.api_key or "",
+            "api_key": _mask_key(p.api_key),
             "org_id": p.org_id or "",
             "base_url": p.base_url or "",
             "is_active": p.is_active
@@ -2857,7 +2939,11 @@ def manage_ai_providers():
             
         provider.name = data.get('name', provider.name if provider_id else '')
         provider.provider_type = data.get('provider_type', provider.provider_type if provider_id else '')
-        provider.api_key = data.get('api_key', provider.api_key)
+        incoming_key = data.get('api_key', None)
+        if incoming_key is not None and not str(incoming_key).startswith('****'):
+            provider.api_key = incoming_key
+        elif not provider_id and incoming_key is not None:
+            provider.api_key = incoming_key
         provider.org_id = data.get('org_id', provider.org_id)
         provider.base_url = data.get('base_url', provider.base_url)
         is_active = data.get('is_active', provider.is_active if provider_id else False)
@@ -3130,15 +3216,20 @@ def manage_languages():
 @app.route('/api/explorer_tree', methods=['GET'])
 def explorer_tree():
     """Returns a recursive folder tree for the current user (home folder for standard users, all user home folders for admins)."""
-    session_user = session.get('username')
-    username = request.args.get('username')
-    if not username or username in ['undefined', 'null', 'None', '']:
-        username = session_user or 'default_user'
-    auth_user = session_user if session_user else username
+    auth_user_obj, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    session_user = auth_user_obj.username
+    req_user = request.args.get('username')
     try:
         is_admin = is_current_user_admin()
-        if not is_admin and session_user and username != session_user and username != 'default_user':
-            return jsonify({"error": "Access denied"}), 403
+        if req_user and req_user not in ['undefined', 'null', 'None', '']:
+            req_user = _validate_safe_username(req_user)
+            if not is_admin and req_user != session_user:
+                return jsonify({"error": "Access denied"}), 403
+            auth_user = req_user if is_admin else session_user
+        else:
+            auth_user = session_user
 
         def build_tree(dir_path, rel=''):
             tree = []
@@ -3208,12 +3299,22 @@ def explorer_tree():
 
 @app.route('/api/explorer', methods=['GET', 'POST'])
 def file_explorer():
-    session_user = session.get('username')
-    username = request.json.get('username') if request.is_json else request.args.get('username')
-    if not username or username in ['undefined', 'null', 'None', '']:
-        username = session_user or 'default_user'
-    auth_user = session_user if session_user else username
+    auth_user_obj, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    session_user = auth_user_obj.username
     is_admin = is_current_user_admin()
+    req_user = (request.json.get('username') if (request.is_json and request.json) else None) or request.args.get('username')
+    if req_user and req_user not in ['undefined', 'null', 'None', '']:
+        try:
+            req_user = _validate_safe_username(req_user)
+        except PermissionError as pe:
+            return jsonify({"error": str(pe)}), 403
+        if not is_admin and req_user != session_user:
+            return jsonify({"error": "Access denied"}), 403
+        auth_user = req_user if is_admin else session_user
+    else:
+        auth_user = session_user
 
     if request.method == 'GET':
         rel_path = request.args.get('path', '').strip('/')
@@ -3332,14 +3433,24 @@ def file_explorer():
 
 @app.route('/api/explorer_upload', methods=['POST'])
 def explorer_upload():
+    auth_user_obj, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
     is_admin = is_current_user_admin()
-    if 'username' in session and not is_admin and not has_feature_access('File Explorer: Upload File', require_write=True):
+    if not is_admin and not has_feature_access('File Explorer: Upload File', require_write=True):
         return jsonify({"error": "Forbidden: You do not have permission to upload files."}), 403
-    session_user = session.get('username')
-    username = request.form.get('username')
-    if not username or username in ['undefined', 'null', 'None', '']:
-        username = session_user or 'default_user'
-    auth_user = session_user if session_user else username
+    session_user = auth_user_obj.username
+    req_user = request.form.get('username')
+    if req_user and req_user not in ['undefined', 'null', 'None', '']:
+        try:
+            req_user = _validate_safe_username(req_user)
+        except PermissionError as pe:
+            return jsonify({"error": str(pe)}), 403
+        if not is_admin and req_user != session_user:
+            return jsonify({"error": "Access denied"}), 403
+        auth_user = req_user if is_admin else session_user
+    else:
+        auth_user = session_user
     rel_path = request.form.get('path', '').strip('/')
 
     if rel_path == '':
@@ -3350,12 +3461,16 @@ def explorer_upload():
 
     if 'file' not in request.files: return jsonify({"error": "No file part"}), 400
     file = request.files['file']
-    if file.filename == '': return jsonify({"error": "No selected file"}), 400
+    raw_fname = os.path.basename((file.filename or '').replace('\\', '/'))
+    if not raw_fname or raw_fname in ('.', '..') or '\x00' in raw_fname:
+        return jsonify({"error": "No valid file selected"}), 400
 
     try:
         target_dir = get_secure_path(auth_user, rel_path)
         os.makedirs(target_dir, exist_ok=True)
-        file_path = os.path.join(target_dir, file.filename)
+        file_path = safe_join(target_dir, raw_fname)
+        if file_path is None or not _is_within_dir(target_dir, file_path):
+            return jsonify({"error": "Invalid upload filename."}), 403
         file_data = file.read()
 
         if (get_dir_size(get_user_dir(auth_user)) + len(file_data)) > MAX_DISK_SPACE_BYTES:
@@ -3371,11 +3486,22 @@ def explorer_upload():
 
 @app.route('/api/explorer_download', methods=['GET'])
 def explorer_download():
-    session_user = session.get('username')
-    username = request.args.get('username')
-    if not username or username in ['undefined', 'null', 'None', '']:
-        username = session_user or 'default_user'
-    auth_user = session_user if session_user else username
+    auth_user_obj, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    session_user = auth_user_obj.username
+    is_admin = is_current_user_admin()
+    req_user = request.args.get('username')
+    if req_user and req_user not in ['undefined', 'null', 'None', '']:
+        try:
+            req_user = _validate_safe_username(req_user)
+        except PermissionError as pe:
+            return jsonify({"error": str(pe)}), 403
+        if not is_admin and req_user != session_user:
+            return jsonify({"error": "Access denied"}), 403
+        auth_user = req_user if is_admin else session_user
+    else:
+        auth_user = session_user
     rel_path = request.args.get('path', '')
     if not rel_path:
         return jsonify({"error": "Path parameter is required"}), 400
@@ -3393,6 +3519,9 @@ def explorer_download():
 
 @app.route('/api/parse_document', methods=['POST'])
 def parse_document():
+    _, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
     if 'file' not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
     file = request.files['file']
@@ -3407,11 +3536,14 @@ def parse_document():
 
 @app.route('/api/convert', methods=['POST'])
 def convert_code():
-    if 'username' in session and not has_feature_access(['Nexus Studio', 'Bulk Upload', 'Workflow Manager'], require_write=True):
-        return jsonify({"error": "Forbidden: Read-only access to Nexus Studio / Bulk Processor / Workflow Manager"}), 403
-    data = request.json
-    session_user = session.get('username')
-    username = session_user if session_user else (data.get('username') or 'default_user')
+    auth_user_obj, err_resp = authenticate_api_or_session(
+        required_features=['Nexus Studio', 'Bulk Upload', 'Workflow Manager'],
+        require_write=True
+    )
+    if err_resp:
+        return err_resp
+    data = request.json or {}
+    username = auth_user_obj.username
     input_file_path = data.get('input_file_path', '')
     output_file_path = data.get('output_file_path', '')
     
@@ -4269,6 +4401,9 @@ def estimate_usage():
       - text / source_chars (+ images_count) for a single generation, or
       - items: [{name, size, server_path}] for per-file (Bulk Processor) projections.
     """
+    _, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
     data = request.json or {}
     action = data.get('action') or data.get('output_format') or 'Review only'
     fmt = FormatConfig.query.filter_by(name=action).first()
@@ -4620,6 +4755,9 @@ def set_meter_settings():
 
 @app.route('/api/analyze_instructions', methods=['POST'])
 def analyze_instructions():
+    _, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
     data = request.json or {}
     messages = data.get('messages', [])
     if not messages:
@@ -4748,7 +4886,10 @@ def analyze_instructions():
 
 @app.route('/api/saved_chats', methods=['GET', 'POST', 'DELETE'])
 def manage_saved_chats():
-    username = session.get('username') or request.args.get('username') or (request.json.get('username') if (request.is_json and request.json) else None) or 'default_user'
+    auth_user_obj, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    username = auth_user_obj.username
     
     if request.method == 'GET':
         module = request.args.get('module')
@@ -5190,7 +5331,10 @@ def _run_bulk_worker(username):
 
 @app.route('/api/bulk/state', methods=['GET'])
 def get_bulk_state():
-    username = session.get('username') or request.args.get('username') or 'default_user'
+    auth_user_obj, err_resp = authenticate_api_or_session(required_features=['Bulk Upload'], require_write=False)
+    if err_resp:
+        return err_resp
+    username = auth_user_obj.username
     state = _get_user_bulk_state(username)
     with BULK_LOCK:
         return jsonify({
@@ -5202,8 +5346,11 @@ def get_bulk_state():
 
 @app.route('/api/bulk/sync', methods=['POST'])
 def sync_bulk_queue():
+    auth_user_obj, err_resp = authenticate_api_or_session(required_features=['Bulk Upload'], require_write=True)
+    if err_resp:
+        return err_resp
     data = request.json or {}
-    username = session.get('username') or data.get('username') or 'default_user'
+    username = auth_user_obj.username
     state = _get_user_bulk_state(username)
     incoming_queue = data.get('queue')
     replace_all = bool(data.get('replace_all', False))
@@ -5219,8 +5366,11 @@ def sync_bulk_queue():
 
 @app.route('/api/bulk/start', methods=['POST'])
 def start_bulk_queue():
+    auth_user_obj, err_resp = authenticate_api_or_session(required_features=['Bulk Upload'], require_write=True)
+    if err_resp:
+        return err_resp
     data = request.json or {}
-    username = session.get('username') or data.get('username') or 'default_user'
+    username = auth_user_obj.username
     state = _get_user_bulk_state(username)
     incoming_queue = data.get('queue')
     with BULK_LOCK:
@@ -5254,8 +5404,11 @@ def start_bulk_queue():
 
 @app.route('/api/bulk/pause', methods=['POST'])
 def pause_bulk_queue():
+    auth_user_obj, err_resp = authenticate_api_or_session(required_features=['Bulk Upload'], require_write=True)
+    if err_resp:
+        return err_resp
     data = request.json or {}
-    username = session.get('username') or data.get('username') or 'default_user'
+    username = auth_user_obj.username
     state = _get_user_bulk_state(username)
     with BULK_LOCK:
         if 'paused' in data:
@@ -5271,8 +5424,11 @@ def pause_bulk_queue():
 
 @app.route('/api/bulk/stop', methods=['POST'])
 def stop_bulk_queue():
+    auth_user_obj, err_resp = authenticate_api_or_session(required_features=['Bulk Upload'], require_write=True)
+    if err_resp:
+        return err_resp
     data = request.json or {}
-    username = session.get('username') or data.get('username') or 'default_user'
+    username = auth_user_obj.username
     state = _get_user_bulk_state(username)
     with BULK_LOCK:
         state['stop_requested'] = True
@@ -5291,8 +5447,11 @@ def stop_bulk_queue():
 @app.route('/api/bulk/task_action', methods=['POST'])
 def bulk_task_action():
     import time
+    auth_user_obj, err_resp = authenticate_api_or_session(required_features=['Bulk Upload'], require_write=True)
+    if err_resp:
+        return err_resp
     data = request.json or {}
-    username = session.get('username') or data.get('username') or 'default_user'
+    username = auth_user_obj.username
     action = data.get('action')
     task_id = str(data.get('id', ''))
     state = _get_user_bulk_state(username)

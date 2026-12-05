@@ -72,15 +72,52 @@ systemctl daemon-reload
 systemctl enable opusnexus.service
 systemctl restart opusnexus.service
 
-# 5. Configure Nginx reverse proxy on Port 80 -> 127.0.0.1:8080
-echo "--> Configuring Nginx reverse proxy (port 80 -> ${PORT})..."
+# 5. Configure hardened Nginx reverse proxy on Port 80 -> 127.0.0.1:8080
+echo "--> Configuring hardened Nginx reverse proxy (port 80 -> ${PORT})..."
+cat >/etc/nginx/conf.d/opusnexus_ratelimit.conf <<EOF
+limit_req_zone \$binary_remote_addr zone=opus_login_limit:10m rate=10r/m;
+limit_req_zone \$binary_remote_addr zone=opus_api_limit:10m rate=20r/s;
+EOF
+
 cat >/etc/nginx/sites-available/opusnexus <<EOF
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
     server_name _;
 
+    server_tokens off;
+    http2 off;
     client_max_body_size 150M;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    location ~ ^/api/(login|forgot-password|reset-password) {
+        limit_req zone=opus_login_limit burst=10 nodelay;
+        proxy_pass http://127.0.0.1:${PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+
+    location /api/ {
+        limit_req zone=opus_api_limit burst=40 nodelay;
+        proxy_pass http://127.0.0.1:${PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_connect_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_read_timeout 600s;
+    }
 
     location / {
         proxy_pass http://127.0.0.1:${PORT};
