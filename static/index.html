@@ -2004,7 +2004,9 @@
             <h3 style="margin: 0; border-bottom: 1px solid #e0e2ec; padding-bottom: 10px; display: flex; align-items: center; gap: 8px;">
                 <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">explore</span>
                 <span style="flex: 1;">Advisor Mode - Proposed Plan</span>
-                <span class="material-symbols-outlined" style="cursor: pointer; color: #a0aabb; font-size: 20px;" onclick="toggleMaximizeAdvisorModal()" id="advisorMaxBtn" title="Maximize">open_in_full</span>
+                <button type="button" class="modal-size-btn" onclick="toggleMaximizeAdvisorModal()" title="Maximize" aria-label="Toggle modal size">
+                    <span class="material-symbols-outlined" id="advisorMaxBtn">open_in_full</span>
+                </button>
             </h3>
             <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0;">
                 <div style="font-size: 12px; font-weight: bold; color: #44474e; flex-shrink: 0;">AI Plan & Clarifications:</div>
@@ -2422,7 +2424,7 @@
                     <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">folder_open</span>
                     <span id="serverBrowserModalTitle">Select Server Folder</span>
                 </span>
-                <button class="btn-icon" onclick="closeServerBrowserModal()">
+                <button type="button" class="modal-close-btn" onclick="closeServerBrowserModal()" title="Close" aria-label="Close">
                     <span class="material-symbols-outlined">close</span>
                 </button>
             </div>

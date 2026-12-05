@@ -2625,9 +2625,13 @@ def manage_formats():
         elif not format_id:
             fmt.default_references = []
         fmt.target_language = data.get('target_language', fmt.target_language if format_id else '').strip()
-        out_type = (data.get('default_output_type') or (fmt.default_output_type if format_id else 'html')).strip().lower().lstrip('.') or 'html'
-        if out_type not in ['html', 'pdf', 'txt', 'csv', 'docx', 'xlsx']:
-            out_type = 'html'
+        raw_out_type = data.get('default_output_type')
+        if raw_out_type is None:
+            out_type = (fmt.default_output_type if format_id else 'html') or 'html'
+        else:
+            out_type = str(raw_out_type).strip().lower().lstrip('.') or 'html'
+        if not re.match(r'^[a-z0-9][a-z0-9_-]{0,19}$', out_type):
+            return jsonify({"error": "Invalid Default Output Type extension. Use 1-20 alphanumeric characters (e.g. html, java, py, pdf, docx, xlsx)."}), 400
         fmt.default_output_type = out_type
         
         if not fmt.name:

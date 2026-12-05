@@ -82,8 +82,10 @@ th { background-color: #f3f4f9; font-weight: bold; }
 /* Modal Header & Controls */
 .modal-header {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
     border-bottom: 1px solid #e0e2ec;
     padding-bottom: 10px;
     flex-shrink: 0;
@@ -92,23 +94,24 @@ th { background-color: #f3f4f9; font-weight: bold; }
     display: flex;
     justify-content: flex-end;
     align-items: center;
-    gap: 6px;
-    width: 100%;
+    gap: 4px;
+    flex-shrink: 0;
 }
 .modal-header h3 {
     margin: 0;
     font-size: 17px;
     font-weight: 600;
     color: #1a1c1e;
-    width: 100%;
+    flex: 1;
+    min-width: 0;
 }
 .modal-size-btn,
 .modal-close-btn {
     background: #f1f3f9;
     border: 1px solid #d0d5dd;
-    border-radius: 6px;
-    width: 32px;
-    height: 32px;
+    border-radius: 4px;
+    width: 20px;
+    height: 20px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -129,7 +132,20 @@ th { background-color: #f3f4f9; font-weight: bold; }
 }
 .modal-size-btn .material-symbols-outlined,
 .modal-close-btn .material-symbols-outlined {
-    font-size: 18px;
+    font-size: 12px;
+    line-height: 1;
+}
+.wf-dialog .btn-icon {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.wf-dialog .btn-icon .material-symbols-outlined {
+    font-size: 12px;
     line-height: 1;
 }
 

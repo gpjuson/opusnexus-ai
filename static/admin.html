@@ -241,15 +241,8 @@
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
                     <label style="font-size: 12px; font-weight: bold;">Default Output Type</label>
-                    <select id="formatDefaultOutputType" class="dropdown">
-                        <option value="html">html</option>
-                        <option value="pdf">pdf</option>
-                        <option value="txt">txt</option>
-                        <option value="csv">csv</option>
-                        <option value="docx">docx</option>
-                        <option value="xlsx">xlsx</option>
-                    </select>
-                    <span style="font-size: 11px; color: var(--outline);">Default file type produced by Bulk Processor (html, pdf, txt, csv, docx, xlsx).</span>
+                    <input type="text" id="formatDefaultOutputType" class="text-input" placeholder="e.g. html, java, py, pdf, txt, csv, docx, xlsx">
+                    <span style="font-size: 11px; color: var(--outline);">Default file extension produced by Bulk Processor (any extension, e.g. html, java, py, pdf, txt, csv, docx, xlsx).</span>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
