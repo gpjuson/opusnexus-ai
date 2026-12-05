@@ -660,10 +660,37 @@ def resolve_model_selection(model_choice, model_id=None, fmt=None):
             m = None
     if m:
         return m.name, normalize_thinking_level(m.thinking_level), m
+
+    active_provider = AiProvider.query.filter_by(is_active=True).first()
     name = (model_choice or '').strip()
+
     if not name or name.lower() == 'auto':
-        name = (fmt.default_ai_model.strip() if (fmt and fmt.default_ai_model and fmt.default_ai_model.strip()) else DEFAULT_AI_MODEL)
-    m = ModelConfig.query.filter_by(name=name).first()
+        # 1. Try FormatConfig.default_ai_model if it matches the active provider (or no active provider restriction)
+        fmt_model_name = (fmt.default_ai_model.strip() if (fmt and fmt.default_ai_model and fmt.default_ai_model.strip()) else '')
+        if fmt_model_name:
+            fmt_m = ModelConfig.query.filter_by(name=fmt_model_name, enabled=True).first()
+            if not active_provider or (fmt_m and fmt_m.provider_id == active_provider.id):
+                return fmt_model_name, normalize_thinking_level(fmt_m.thinking_level if fmt_m else None), fmt_m
+
+        # 2. Try active provider's default enabled model, then first enabled model for active provider
+        if active_provider:
+            m = (
+                ModelConfig.query.filter_by(provider_id=active_provider.id, enabled=True, is_default=True).first()
+                or ModelConfig.query.filter_by(provider_id=active_provider.id, enabled=True).order_by(ModelConfig.id.asc()).first()
+                or ModelConfig.query.filter_by(provider_id=active_provider.id).order_by(ModelConfig.id.asc()).first()
+            )
+            if m:
+                return m.name, normalize_thinking_level(m.thinking_level), m
+
+        # 3. Fallback to any enabled default model, then DEFAULT_AI_MODEL
+        m = ModelConfig.query.filter_by(enabled=True, is_default=True).first()
+        if m:
+            return m.name, normalize_thinking_level(m.thinking_level), m
+        name = DEFAULT_AI_MODEL
+
+    m = ModelConfig.query.filter_by(name=name, provider_id=active_provider.id).first() if active_provider else None
+    if not m:
+        m = ModelConfig.query.filter_by(name=name).first()
     return name, normalize_thinking_level(m.thinking_level if m else None), m
 
 # ---------------------------------------------------------------------------
