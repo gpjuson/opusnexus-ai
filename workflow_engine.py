@@ -1533,6 +1533,8 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 produced = context.get("produced_files") or []
                 curr_rel_default = context.get("current_file_rel") or f"workflow_workspace/{run_record.run_uid}/revised_{rev_count}.{ext}"
                 target_rels = selected_rev if selected_rev else (produced if produced else [curr_rel_default])
+                file_comments = context.get("review_file_comments") or {}
+                file_statuses = context.get("review_file_statuses") or {}
 
                 revised_names = []
                 last_improved_doc = current_doc
@@ -1553,6 +1555,13 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                         if att_text_blocks:
                             combined_input += "\n\nADDITIONAL REFERENCE DOCUMENTS ATTACHED BY REVIEWER:\n" + "\n\n".join(att_text_blocks)
 
+                        per_file_comment = file_comments.get(target_rel) or comments
+                        per_file_instructions = (
+                            f"{ncfg.get('instructions') or 'Improve the document based on reviewer feedback.'}\n\n"
+                            f"REVIEWER FEEDBACK / COMMENTS (Revision {rev_count}/{max_retries}):\n{per_file_comment}\n\n"
+                            f"Incorporate all reviewer comments and information from any attached documents to produce a complete, updated '{artefact}' document."
+                        )
+
                         resp = client.post(
                             "/api/convert",
                             json={
@@ -1562,7 +1571,7 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                                 "source_name": os.path.basename(target_rel) if target_rel else (context.get("filename") or f"Document.{ext}"),
                                 "action": artefact,
                                 "model": ncfg.get("model") or "Auto",
-                                "instructions": revise_instructions
+                                "instructions": per_file_instructions
                             }
                         )
                         res_data = resp.get_json(silent=True) or {}
@@ -1571,7 +1580,9 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                         if target_rel:
                             write_artefact_file(abs_file, improved_doc, ext, fmt, username, helpers)
                             revised_names.append(os.path.basename(target_rel))
+                            file_statuses[target_rel] = "Pending"
 
+                context["review_file_statuses"] = file_statuses
                 context["output_text"] = last_improved_doc
                 context["saved_path"] = target_rels[-1] if target_rels else curr_rel_default
 

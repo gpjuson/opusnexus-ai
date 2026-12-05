@@ -330,29 +330,43 @@
                         </label>
                         <button type="button" id="approveBtn" class="btn btn-success" style="width:100%;" onclick="submitDecision('approved')">
                             <span class="material-symbols-outlined" style="font-size:18px;">task_alt</span>
-                            Approve &amp; Store Document
+                            Approve Selected Artefact(s)
                         </button>
                     </div>
 
                     <!-- Option 2: Unhappy -> Comments + Attachments -> AI Improvement Loop -->
-                    <div class="decision-box revise-box" style="margin-bottom:0;">
+                    <div class="decision-box revise-box" style="margin-bottom:16px;">
                         <div style="display:flex; align-items:center; gap:8px; font-weight:700; color:#b45309; margin-bottom:10px; font-size:14px;">
                             <span class="material-symbols-outlined">autorenew</span>
-                            Unhappy? Request AI Revision with Comments &amp; Files
+                            Unhappy? Request Change / AI Improvement
                         </div>
                         <div class="form-group">
                             <label for="reviewComments">Reviewer Comments &amp; Change Instructions:</label>
-                            <textarea id="reviewComments" class="textarea" placeholder="Describe what should be added, corrected, or improved in this document..."></textarea>
+                            <textarea id="reviewComments" class="textarea" placeholder="Describe what should be added, corrected, or improved in the selected artefact(s)..."></textarea>
                         </div>
                         <div class="form-group">
                             <label for="reviewAttachments">Attach Additional Reference Documents (Optional):</label>
                             <input type="file" id="reviewAttachments" class="input" multiple accept=".docx,.pdf,.xlsx,.csv,.txt,.md,.html,.png,.jpg,.jpeg,.zip">
-                            <span style="font-size:11px; color:var(--muted);">AI will read your comments and attached files to improve the document and update this review page.</span>
+                            <span style="font-size:11px; color:var(--muted);">Feedback is saved per selected artefact and applied when you submit &amp; resume below.</span>
                         </div>
                         <button type="button" id="rejectBtn" class="btn btn-warning" style="width:100%;" onclick="submitDecision('rejected')">
-                            <span class="material-symbols-outlined" style="font-size:18px;">smart_toy</span>
-                            Submit Feedback &amp; Trigger AI Improvement
+                            <span class="material-symbols-outlined" style="font-size:18px;">edit_note</span>
+                            Save Feedback for Selected Artefact(s)
                         </button>
+                    </div>
+
+                    <!-- Step 3: Final Submit & Resume Workflow -->
+                    <div id="resumeWorkflowCard" style="border:1px solid #cbd5e1; border-radius:10px; padding:14px; background:#f8fafc;">
+                        <div id="reviewProgressText" style="font-size:12px; color:#334155; margin-bottom:10px; font-weight:600;">
+                            0 / 0 artefacts reviewed
+                        </div>
+                        <button type="button" id="resumeWorkflowBtn" class="btn btn-primary" style="width:100%;" onclick="submitAndResumeWorkflow()" disabled>
+                            <span class="material-symbols-outlined" style="font-size:18px;">play_arrow</span>
+                            Submit Review &amp; Resume Workflow
+                        </button>
+                        <div id="resumeWorkflowHint" style="font-size:11px; color:var(--muted); margin-top:6px;">
+                            Approve or save feedback for all artefacts to enable resuming the workflow.
+                        </div>
                     </div>
                 </div>
             </div>
@@ -394,6 +408,39 @@
             if (allChk && reviewFiles.length > 0) {
                 allChk.checked = selectedFilePaths.size === reviewFiles.length;
                 allChk.indeterminate = selectedFilePaths.size > 0 && selectedFilePaths.size < reviewFiles.length;
+            }
+            updateResumeControls();
+        }
+
+        function updateResumeControls() {
+            const progEl = document.getElementById('reviewProgressText');
+            const btnEl = document.getElementById('resumeWorkflowBtn');
+            const hintEl = document.getElementById('resumeWorkflowHint');
+            if (!progEl || !btnEl) return;
+
+            const total = reviewFiles.length;
+            const approved = reviewFiles.filter(f => f.status === 'Approved').length;
+            const needsRev = reviewFiles.filter(f => f.status === 'Needs Revision').length;
+            const reviewed = approved + needsRev;
+            const pending = total - reviewed;
+
+            progEl.innerText = `${reviewed} / ${total} artefact(s) reviewed (${approved} Approved, ${needsRev} Needs Revision, ${pending} Pending)`;
+
+            if (total === 0 || pending > 0) {
+                btnEl.disabled = true;
+                btnEl.className = 'btn btn-primary';
+                btnEl.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;">play_arrow</span> Submit Review &amp; Resume Workflow`;
+                if (hintEl) hintEl.innerText = 'Approve or save feedback for all artefacts to enable resuming the workflow.';
+            } else if (needsRev > 0) {
+                btnEl.disabled = false;
+                btnEl.className = 'btn btn-warning';
+                btnEl.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;">autorenew</span> Submit Feedback &amp; Redo Selected (${needsRev})`;
+                if (hintEl) hintEl.innerText = 'Resumes workflow on the retry/redo branch to revise the marked artefact(s).';
+            } else {
+                btnEl.disabled = false;
+                btnEl.className = 'btn btn-success';
+                btnEl.innerHTML = `<span class="material-symbols-outlined" style="font-size:18px;">task_alt</span> Submit Approval &amp; Resume Workflow`;
+                if (hintEl) hintEl.innerText = 'All artefacts approved! Resumes workflow as successful/positive.';
             }
         }
 
@@ -441,8 +488,8 @@
             listEl.innerHTML = reviewFiles.map((f, idx) => {
                 const isActive = idx === activeFileIndex;
                 const isChecked = f.path ? selectedFilePaths.has(f.path) : true;
-                const stColor = f.status === 'Approved' ? '#1b7e3c' : (f.status === 'Revised' ? '#006494' : '#b45309');
-                const stBg = f.status === 'Approved' ? '#d4edda' : (f.status === 'Revised' ? '#e8f0fe' : '#fff3cd');
+                const stColor = f.status === 'Approved' ? '#1b7e3c' : (f.status === 'Needs Revision' ? '#b45309' : (f.status === 'Revised' ? '#006494' : '#64748b'));
+                const stBg = f.status === 'Approved' ? '#d4edda' : (f.status === 'Needs Revision' ? '#ffe8cc' : (f.status === 'Revised' ? '#e8f0fe' : '#f1f5f9'));
                 return `
                     <div class="artefact-item ${isActive ? 'active' : ''}" onclick="selectArtefactForPreview(${idx})">
                         <input type="checkbox" ${isChecked ? 'checked' : ''} onclick="toggleArtefactSelection('${escapeHtml(f.path)}', this.checked, event)" style="margin-top:3px; accent-color:var(--primary); cursor:pointer;">
@@ -554,6 +601,7 @@
                 formData.append('decision', decision);
                 formData.append('comments', comments);
                 formData.append('target_folder', targetFolder);
+                formData.append('defer_resume', 'true');
                 formData.append('selected_files', JSON.stringify(Array.from(selectedFilePaths)));
                 if (filesInput && filesInput.files) {
                     for (let i = 0; i < filesInput.files.length; i++) {
@@ -570,26 +618,20 @@
                     banner.style.background = '#f8d7da';
                     banner.style.color = '#721c24';
                     banner.innerText = 'Error: ' + (result.error || 'Failed to process review decision.');
-                    approveBtn.disabled = false;
-                    rejectBtn.disabled = false;
                     return;
                 }
 
                 if (decision === 'approved') {
-                    const savedPath = (result.run && result.run.context && result.run.context.saved_path) || targetFolder;
-                    const partialMsg = result.partial
-                        ? ` (${result.remaining_count} file(s) still pending review)`
-                        : ' All files approved — workflow completed.';
                     banner.style.background = '#d4edda';
                     banner.style.color = '#155724';
-                    banner.innerHTML = `<strong>Selected File(s) Approved!</strong> Stored in server folder: <code>${escapeHtml(savedPath)}</code>.${escapeHtml(partialMsg)}`;
+                    banner.innerHTML = `<strong>Approved ${selectedFilePaths.size || 1} selected artefact(s).</strong> ${result.all_reviewed ? 'All artefacts reviewed — click <em>Submit Approval &amp; Resume Workflow</em> below.' : `${result.pending_count} artefact(s) still pending review.`}`;
                     if (document.getElementById('autoDownloadOnApprove').checked) {
                         window.location.href = `/api/review/${encodeURIComponent(reviewToken)}/download`;
                     }
                 } else {
                     banner.style.background = '#fff3cd';
                     banner.style.color = '#856404';
-                    banner.innerHTML = `<strong>AI Revision Complete!</strong> The selected file(s) have been updated based on your comments and attached files. Please review the updated version.`;
+                    banner.innerHTML = `<strong>Saved feedback for ${selectedFilePaths.size || 1} selected artefact(s).</strong> ${result.all_reviewed ? 'All artefacts reviewed — click <em>Submit Feedback &amp; Redo Selected</em> below.' : `${result.pending_count} artefact(s) still pending review.`}`;
                     document.getElementById('reviewComments').value = '';
                     if (filesInput) filesInput.value = '';
                 }
@@ -602,6 +644,55 @@
             } finally {
                 approveBtn.disabled = false;
                 rejectBtn.disabled = false;
+            }
+        }
+
+        async function submitAndResumeWorkflow() {
+            const resumeBtn = document.getElementById('resumeWorkflowBtn');
+            const approveBtn = document.getElementById('approveBtn');
+            const rejectBtn = document.getElementById('rejectBtn');
+            const banner = document.getElementById('decisionBanner');
+
+            if (resumeBtn) resumeBtn.disabled = true;
+            if (approveBtn) approveBtn.disabled = true;
+            if (rejectBtn) rejectBtn.disabled = true;
+            banner.style.display = 'block';
+            banner.style.background = '#e8f0fe';
+            banner.style.color = '#004085';
+            banner.innerText = 'Submitting final review decision and resuming workflow...';
+
+            try {
+                const res = await fetch(`/api/review/${encodeURIComponent(reviewToken)}/resume`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const result = await res.json();
+                if (!res.ok || result.error) {
+                    banner.style.background = '#f8d7da';
+                    banner.style.color = '#721c24';
+                    banner.innerText = 'Error: ' + (result.error || 'Failed to resume workflow.');
+                    return;
+                }
+                if (result.decision === 'approved') {
+                    const savedPath = (result.run && result.run.context && result.run.context.saved_path) || '';
+                    banner.style.background = '#d4edda';
+                    banner.style.color = '#155724';
+                    banner.innerHTML = `<strong>Workflow Resumed &amp; Approved!</strong> All artefacts processed${savedPath ? ` (stored in <code>${escapeHtml(savedPath)}</code>)` : ''}.`;
+                } else {
+                    banner.style.background = '#fff3cd';
+                    banner.style.color = '#856404';
+                    banner.innerHTML = `<strong>AI Revision Complete!</strong> The marked artefact(s) have been revised and are ready for re-review.`;
+                }
+                await loadReviewData();
+            } catch (e) {
+                banner.style.background = '#f8d7da';
+                banner.style.color = '#721c24';
+                banner.innerText = 'Error: ' + e.message;
+            } finally {
+                if (approveBtn) approveBtn.disabled = false;
+                if (rejectBtn) rejectBtn.disabled = false;
+                updateResumeControls();
             }
         }
 

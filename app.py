@@ -6703,6 +6703,7 @@ def submit_review_decision(token):
         decision = (request.form.get('decision') or '').strip().lower()
         comments = (request.form.get('comments') or '').strip()
         target_folder = (request.form.get('target_folder') or '').strip()
+        defer_resume = str(request.form.get('defer_resume') or '').lower() in ('1', 'true', 'yes')
         raw_selected = request.form.get('selected_files') or '[]'
         try:
             selected_files = json.loads(raw_selected) if isinstance(raw_selected, str) else []
@@ -6714,6 +6715,7 @@ def submit_review_decision(token):
         decision = (data.get('decision') or '').strip().lower()
         comments = (data.get('comments') or '').strip()
         target_folder = (data.get('target_folder') or '').strip()
+        defer_resume = bool(data.get('defer_resume', False))
         selected_files = data.get('selected_files') or []
         uploaded_files = []
 
@@ -6754,17 +6756,54 @@ def submit_review_decision(token):
         ctx["selected_review_files"] = []
 
     statuses = ctx.get("review_file_statuses") or {}
+    file_comments = ctx.get("review_file_comments") or {}
     if ctx["selected_review_files"]:
         for s in ctx["selected_review_files"]:
-            statuses[s] = "Approved" if norm_decision == "approved" else "Revised"
+            statuses[s] = "Approved" if norm_decision == "approved" else "Needs Revision"
+            if norm_decision == "rejected" and comments:
+                file_comments[s] = comments
         ctx["review_file_statuses"] = statuses
+        ctx["review_file_comments"] = file_comments
 
     if target_folder:
         ctx.setdefault("overrides", {})["target_folder"] = target_folder
 
-    # Check if partial approval on a multi-file run: store selected files now, keep WaitingApproval for remaining files
     produced_list = ctx.get("produced_files") or []
     remaining_unapproved = [p for p in produced_list if statuses.get(p) != "Approved"]
+
+    if defer_resume:
+        if norm_decision == "approved":
+            dest_folder_rel = target_folder or ctx.get("approved_folder") or "approved_documents"
+            try:
+                dest_dir = get_secure_path(run_rec.triggered_by or "admin", dest_folder_rel.strip("/"))
+            except Exception:
+                dest_dir = os.path.join(user_dir, "approved_documents")
+            os.makedirs(dest_dir, exist_ok=True)
+            stored_rels = []
+            for rel_item in (ctx["selected_review_files"] or ([ctx.get("current_file_rel")] if ctx.get("current_file_rel") else [])):
+                src_abs = os.path.join(user_dir, rel_item)
+                dest_abs = os.path.join(dest_dir, os.path.basename(rel_item))
+                if os.path.isfile(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
+                    shutil.copy2(src_abs, dest_abs)
+                stored_rels.append(os.path.relpath(dest_abs, user_dir).replace("\\", "/"))
+            if stored_rels:
+                ctx["saved_path"] = stored_rels[-1]
+
+        pending_count = sum(1 for p in produced_list if statuses.get(p) not in ("Approved", "Needs Revision"))
+        all_reviewed = (pending_count == 0) if produced_list else True
+        run_rec.context_json = json.dumps(ctx)
+        run_rec.status = "WaitingApproval"
+        db.session.commit()
+        return jsonify({
+            "status": "success",
+            "decision": norm_decision,
+            "deferred": True,
+            "all_reviewed": all_reviewed,
+            "pending_count": pending_count,
+            "run": _serialize_workflow_run(run_rec, include_output=True)
+        })
+
+    # Check if partial approval on a multi-file run: store selected files now, keep WaitingApproval for remaining files
     if norm_decision == "approved" and len(produced_list) > 1 and remaining_unapproved:
         dest_folder_rel = target_folder or ctx.get("approved_folder") or "approved_documents"
         try:
@@ -6817,6 +6856,52 @@ def submit_review_decision(token):
     return jsonify({
         "status": "success",
         "decision": norm_decision,
+        "run": _serialize_workflow_run(run_rec, include_output=True)
+    })
+
+
+@app.route('/api/review/<token>/resume', methods=['POST'])
+def resume_review_workflow(token):
+    """Submit the final aggregated review decision (after reviewing artefacts) and resume the workflow."""
+    from workflow_engine import execute_workflow_run
+
+    run_rec = WorkflowRun.query.filter_by(review_token=token).first()
+    if not run_rec:
+        return jsonify({"error": "Invalid or expired review token."}), 404
+
+    wf = db.session.get(WorkflowDefinition, run_rec.workflow_id) if run_rec.workflow_id else None
+    if not wf:
+        wf = WorkflowDefinition.query.filter_by(name=run_rec.workflow_name).first()
+    if not wf:
+        return jsonify({"error": "Associated workflow definition no longer exists."}), 404
+
+    ctx = json.loads(run_rec.context_json or "{}")
+    produced_list = ctx.get("produced_files") or []
+    statuses = ctx.get("review_file_statuses") or {}
+
+    needs_revision = [p for p in produced_list if statuses.get(p) == "Needs Revision"]
+    if needs_revision:
+        final_decision = "rejected"
+        ctx["selected_review_files"] = needs_revision
+    else:
+        final_decision = "approved"
+        if produced_list:
+            ctx["selected_review_files"] = produced_list
+
+    ctx["review_decision"] = final_decision
+    ctx["review_decision_ready"] = True
+    run_rec.context_json = json.dumps(ctx)
+    run_rec.status = "Running"
+    db.session.commit()
+
+    wf_config = json.loads(wf.config_json or "{}")
+    resume_node = run_rec.current_node_id or "node_human_review"
+    helpers = _get_workflow_helpers()
+    run_rec = execute_workflow_run(app, db, run_rec, wf_config, helpers, resume_from_node_id=resume_node)
+
+    return jsonify({
+        "status": "success",
+        "decision": final_decision,
         "run": _serialize_workflow_run(run_rec, include_output=True)
     })
 
