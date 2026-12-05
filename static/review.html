@@ -261,12 +261,6 @@
             <a id="downloadDocBtn" href="#" class="btn btn-secondary">
                 <span class="material-symbols-outlined" style="font-size:18px;">download</span> Download Document
             </a>
-            <a href="/?module=workflow" class="btn btn-secondary">
-                <span class="material-symbols-outlined" style="font-size:18px;">account_tree</span> Workflow Manager
-            </a>
-            <a href="/" class="btn btn-secondary">
-                <span class="material-symbols-outlined" style="font-size:18px;">space_dashboard</span> Open Dashboard
-            </a>
         </div>
     </nav>
 
@@ -588,30 +582,14 @@
                         : ' All files approved — workflow completed.';
                     banner.style.background = '#d4edda';
                     banner.style.color = '#155724';
-                    banner.innerHTML = `
-                        <div><strong>Selected File(s) Approved!</strong> Stored in server folder: <code>${escapeHtml(savedPath)}</code>.${escapeHtml(partialMsg)}</div>
-                        <div style="margin-top:10px;">
-                            <a href="/?module=workflow" class="btn btn-primary" style="font-size:12.5px; padding:7px 14px;">
-                                <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span> Back to Workflow Manager
-                            </a>
-                        </div>
-                    `;
-                    // Clear approved files from selection so next pending file can be auto-selected
-                    selectedFilePaths.clear();
+                    banner.innerHTML = `<strong>Selected File(s) Approved!</strong> Stored in server folder: <code>${escapeHtml(savedPath)}</code>.${escapeHtml(partialMsg)}`;
                     if (document.getElementById('autoDownloadOnApprove').checked) {
                         window.location.href = `/api/review/${encodeURIComponent(reviewToken)}/download`;
                     }
                 } else {
                     banner.style.background = '#fff3cd';
                     banner.style.color = '#856404';
-                    banner.innerHTML = `
-                        <div><strong>AI Revision Complete!</strong> The selected file(s) have been updated based on your comments and attached files. Please review the updated version.</div>
-                        <div style="margin-top:10px;">
-                            <a href="/?module=workflow" class="btn btn-primary" style="font-size:12.5px; padding:7px 14px;">
-                                <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span> Back to Workflow Manager
-                            </a>
-                        </div>
-                    `;
+                    banner.innerHTML = `<strong>AI Revision Complete!</strong> The selected file(s) have been updated based on your comments and attached files. Please review the updated version.`;
                     document.getElementById('reviewComments').value = '';
                     if (filesInput) filesInput.value = '';
                 }

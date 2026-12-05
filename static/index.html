@@ -1762,6 +1762,17 @@
                 </div>
             </dialog>
 
+            <dialog id="wfReviewModal" class="wf-dialog" aria-labelledby="wfReviewModalTitle" style="max-width: 1400px; width: 94vw; height: 90vh; padding: 0;">
+                <div style="padding: 10px 16px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                    <h3 id="wfReviewModalTitle" style="margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px;">
+                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary); font-size: 18px;">rate_review</span>
+                        Document Review &amp; Approval
+                    </h3>
+                    <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close" autofocus><span class="material-symbols-outlined">close</span></button></form>
+                </div>
+                <iframe id="wfReviewIframe" title="Document Review & Approval" style="width: 100%; height: calc(90vh - 46px); border: none; display: block; background: #f6f8fc;"></iframe>
+            </dialog>
+
             <dialog id="wfTagDialog" class="wf-dialog" aria-labelledby="wfTagDialogTitle" style="max-width: 440px;">
                 <div style="padding: 14px 20px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center;">
                     <h3 id="wfTagDialogTitle" style="margin: 0; font-size: 15.5px; display: flex; align-items: center; gap: 6px;">
@@ -1796,6 +1807,17 @@
                 <div style="padding: 12px 20px; background: #fafbfd; border-top: 1px solid #e0e2ec; display: flex; justify-content: flex-end;">
                     <form method="dialog" style="margin:0;"><button type="submit" value="close" class="btn-primary">Close</button></form>
                 </div>
+            </dialog>
+
+            <dialog id="wfReviewModal" class="wf-dialog" aria-labelledby="wfReviewModalTitle" style="max-width: 1400px; width: 94vw; height: 90vh; padding: 0;">
+                <div style="padding: 10px 16px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                    <h3 id="wfReviewModalTitle" style="margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px;">
+                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary); font-size: 18px;">rate_review</span>
+                        Document Review &amp; Approval
+                    </h3>
+                    <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close" autofocus><span class="material-symbols-outlined">close</span></button></form>
+                </div>
+                <iframe id="wfReviewIframe" title="Document Review & Approval" style="width: 100%; height: calc(90vh - 46px); border: none; display: block; background: #f6f8fc;"></iframe>
             </dialog>
 
             <dialog id="wfNodeLogDialog" class="wf-dialog" aria-labelledby="wfNodeLogDialogTitle" style="max-width: 700px;">
@@ -1839,6 +1861,17 @@
                 <div style="padding: 12px 20px; background: #fafbfd; border-top: 1px solid #e0e2ec; display: flex; justify-content: flex-end;">
                     <form method="dialog" style="margin:0;"><button type="submit" value="close" class="btn-primary">Close</button></form>
                 </div>
+            </dialog>
+
+            <dialog id="wfReviewModal" class="wf-dialog" aria-labelledby="wfReviewModalTitle" style="max-width: 1400px; width: 94vw; height: 90vh; padding: 0;">
+                <div style="padding: 10px 16px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                    <h3 id="wfReviewModalTitle" style="margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px;">
+                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary); font-size: 18px;">rate_review</span>
+                        Document Review &amp; Approval
+                    </h3>
+                    <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close" autofocus><span class="material-symbols-outlined">close</span></button></form>
+                </div>
+                <iframe id="wfReviewIframe" title="Document Review & Approval" style="width: 100%; height: calc(90vh - 46px); border: none; display: block; background: #f6f8fc;"></iframe>
             </dialog>
 
         </div>
@@ -6314,7 +6347,7 @@
                 if (f.workflowName) {
                     const wfStatus = f.workflowStatus || 'Queued';
                     if (wfStatus === 'WaitingApproval' && f.workflowReviewToken) {
-                        wfBadgeHtml = `<div style="margin-top:3px;"><a href="/review.html?token=${encodeURIComponent(f.workflowReviewToken)}" target="_blank" style="display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:600; color:#b06000; background:#fef7e0; border:1px solid #f9ab00; padding:1px 6px; border-radius:4px; text-decoration:none;" title="Interactive input / approval required"><span class="material-symbols-outlined" style="font-size:12px;">rate_review</span> WF: Input Required</a></div>`;
+                        wfBadgeHtml = `<div style="margin-top:3px;"><a href="#" onclick="event.preventDefault(); if (window.WorkflowManager && WorkflowManager.openReviewModal) { WorkflowManager.openReviewModal('/review.html?token=' + encodeURIComponent('${f.workflowReviewToken}')); }" style="display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:600; color:#b06000; background:#fef7e0; border:1px solid #f9ab00; padding:1px 6px; border-radius:4px; text-decoration:none;" title="Interactive input / approval required"><span class="material-symbols-outlined" style="font-size:12px;">rate_review</span> WF: Input Required</a></div>`;
                     } else if (f.workflowRunUid) {
                         const wfColor = wfStatus === 'Completed' ? '#137333' : (wfStatus === 'Failed' || wfStatus === 'Rejected' ? '#b3261e' : '#1a73e8');
                         wfBadgeHtml = `<div style="font-size:11px; color:${wfColor}; margin-top:2px;" title="Run ${escapeHtml(f.workflowRunUid)}">WF (${escapeHtml(f.workflowName)}): ${escapeHtml(wfStatus)}</div>`;

@@ -886,8 +886,8 @@ const WorkflowManager = (() => {
             else if (isCondition) cfgHint = `Check: ${cfg.condition_type || 'condition'}`;
 
             const reviewBtnHtml = (n.type === 'human_review' && activeRun && activeRun.review_url)
-                ? `<a href="${esc(activeRun.review_url)}" target="_blank" onclick="event.stopPropagation();" style="margin-top:4px; display:inline-flex; align-items:center; gap:4px; background:#ef6c00; color:#fff; font-size:10px; font-weight:700; padding:2px 8px; border-radius:99px; text-decoration:none;">
-                       <span class="material-symbols-outlined" style="font-size:12px;">open_in_new</span> Open Review Page
+                ? `<a href="#" onclick="event.preventDefault(); event.stopPropagation(); WorkflowManager.openReviewModal('${esc(activeRun.review_url)}');" style="margin-top:4px; display:inline-flex; align-items:center; gap:4px; background:#ef6c00; color:#fff; font-size:10px; font-weight:700; padding:2px 8px; border-radius:99px; text-decoration:none;">
+                       <span class="material-symbols-outlined" style="font-size:12px;">rate_review</span> Open Review Page
                    </a>`
                 : '';
 
@@ -1955,7 +1955,7 @@ const WorkflowManager = (() => {
         `;
         if (activeRun.review_url && (activeRun.status === 'WaitingApproval' || ctx.artefact_kind === 'document')) {
             actionsBar += `
-                <a href="${esc(activeRun.review_url)}" target="_blank" class="btn-primary btn-sm" style="text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-size:11.5px; padding:5px 10px; background:#ef6c00;">
+                <a href="#" onclick="event.preventDefault(); WorkflowManager.openReviewModal('${esc(activeRun.review_url)}');" class="btn-primary btn-sm" style="text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-size:11.5px; padding:5px 10px; background:#ef6c00;">
                     <span class="material-symbols-outlined" style="font-size:15px;">rate_review</span> Open Document Review Page
                 </a>
             `;
@@ -2076,12 +2076,37 @@ const WorkflowManager = (() => {
                     </div>
                     <div style="font-weight:700; font-size:13px; color:#006494; margin-bottom:6px;">${esc(m.subject)}</div>
                     <pre style="margin:0; font-family:inherit; font-size:12px; white-space:pre-wrap; color:#333;">${esc(m.body)}</pre>
-                    ${m.review_url ? `<div style="margin-top:8px;"><a href="${esc(m.review_url)}" target="_blank" class="btn-primary btn-sm" style="display:inline-flex; align-items:center; gap:4px; text-decoration:none; font-size:11.5px; padding:5px 10px;"><span class="material-symbols-outlined" style="font-size:15px;">open_in_new</span> Open Document Review Link</a></div>` : ''}
+                    ${m.review_url ? `<div style="margin-top:8px;"><a href="#" onclick="event.preventDefault(); WorkflowManager.openReviewModal('${esc(m.review_url)}');" class="btn-primary btn-sm" style="display:inline-flex; align-items:center; gap:4px; text-decoration:none; font-size:11.5px; padding:5px 10px;"><span class="material-symbols-outlined" style="font-size:15px;">rate_review</span> Open Document Review</a></div>` : ''}
                 </div>
             `).join('');
         } catch (e) {
             listEl.innerHTML = nodeSummaryHtml + `<div style="color:#ba1a1a;">Error loading emails: ${esc(e.message)}</div>`;
         }
+    }
+
+    function openReviewModal(reviewUrl) {
+        if (!reviewUrl) return;
+        const outboxDlg = document.getElementById('wfOutboxDialog');
+        if (outboxDlg && outboxDlg.open) outboxDlg.close();
+        const dlg = document.getElementById('wfReviewModal');
+        const iframe = document.getElementById('wfReviewIframe');
+        if (!dlg || !iframe) {
+            window.open(reviewUrl, '_blank');
+            return;
+        }
+        iframe.src = reviewUrl;
+        if (!dlg.dataset.closeHooked) {
+            dlg.dataset.closeHooked = '1';
+            dlg.addEventListener('close', async () => {
+                iframe.src = 'about:blank';
+                if (currentWorkflow && currentWorkflow.id) {
+                    await loadRuns(currentWorkflow.id);
+                    renderFlowchart();
+                    renderActiveRunDetails();
+                }
+            });
+        }
+        dlg.showModal();
     }
 
     return {
@@ -2119,6 +2144,7 @@ const WorkflowManager = (() => {
         refreshRunsModal,
         selectRun,
         adjustZoom,
-        openOutboxModal
+        openOutboxModal,
+        openReviewModal
     };
 })();
