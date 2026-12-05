@@ -6885,11 +6885,13 @@ def resume_review_workflow(token):
         return jsonify({"error": "Associated workflow definition no longer exists."}), 404
 
     ctx = json.loads(run_rec.context_json or "{}")
-    produced_list = ctx.get("produced_files") or []
+    produced_list = ctx.get("produced_files") or ([ctx.get("current_file_rel")] if ctx.get("current_file_rel") else [])
     statuses = ctx.get("review_file_statuses") or {}
 
     needs_revision = [p for p in produced_list if statuses.get(p) == "Needs Revision"]
     approved_files = [p for p in produced_list if statuses.get(p) == "Approved"]
+    ctx["approved_review_files"] = approved_files
+    ctx["needs_revision_files"] = needs_revision
     if needs_revision:
         final_decision = "rejected"
         ctx["review_skipped"] = False

@@ -1145,18 +1145,75 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                         matched = not matched
                     detail = f"Compilation status is {'SUCCESS' if matched else 'FAILED'} -> taking {'Success' if matched else 'Failure/Fix Loop'} branch."
                 elif ctype == "review_approved" or (
-                    any(k in ctype for k in ("review", "approv", "complian", "decision", "pass"))
-                    and "compile" not in ctype
+                    (any(k in ctype for k in ("review", "approv", "complian", "decision", "pass")) or bool(context.get("review_decision")))
+                    and ctype not in ("artefact_kind", "compile_success")
                 ):
                     decision = (context.get("review_decision") or "").lower()
                     file_statuses = context.get("review_file_statuses") or {}
-                    has_needs_revision = any(str(v).lower() == "needs revision" for v in file_statuses.values())
-                    is_approved = (decision == "approved") and not has_needs_revision
-                    matched = (not is_approved) if expected in ("false", "0", "no", "rejected", "non-compliant", "fail", "failed") else is_approved
-                    detail = (
-                        f"Reviewer decision is '{'rejected (needs revision)' if has_needs_revision else (decision or 'pending')}' "
-                        f"-> taking {'Compliant / Approved' if matched else 'Non-Compliant / Revision'} branch."
-                    )
+                    approved_list = context.get("approved_review_files") or [p for p, v in file_statuses.items() if str(v).lower() == "approved"]
+                    needs_rev_list = context.get("needs_revision_files") or [p for p, v in file_statuses.items() if str(v).lower() == "needs revision"]
+                    has_needs_revision = bool(needs_rev_list)
+
+                    # If mixed review (some Approved AND some Needs Revision):
+                    # Process the Approved files along the positive ('true') branch right now,
+                    # then route the Needs Revision files down the negative ('false') branch!
+                    if approved_list and needs_rev_list and expected not in ("false", "0", "no", "rejected", "non-compliant", "fail", "failed"):
+                        pos_id = _find_next_node_id(current_id, branch="true")
+                        pos_guard = 0
+                        while pos_id and pos_guard < 15:
+                            pos_guard += 1
+                            pnode = node_map.get(pos_id)
+                            if not pnode:
+                                break
+                            ptype = (pnode.get("type") or "").lower()
+                            plabel = pnode.get("label") or ptype
+                            pcfg = dict(pnode.get("config") or {})
+                            if ptype == "end":
+                                break
+                            if ptype == "move_file":
+                                tfolder, tdir = _resolve_user_folder(overrides.get("target_folder") or pcfg.get("target_folder"), "approved_outputs")
+                                op = (pcfg.get("operation") or "copy").lower()
+                                os.makedirs(tdir, exist_ok=True)
+                                moved_ok = []
+                                for rel_item in approved_list:
+                                    src_abs = os.path.join(user_dir, rel_item)
+                                    dest_abs = os.path.join(tdir, os.path.basename(rel_item))
+                                    if os.path.exists(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
+                                        if op == "move":
+                                            shutil.move(src_abs, dest_abs)
+                                        else:
+                                            shutil.copy2(src_abs, dest_abs)
+                                    moved_ok.append(os.path.relpath(dest_abs, user_dir).replace("\\", "/"))
+                                _append_log(pos_id, plabel, "Completed", f"{'Moved' if op == 'move' else 'Stored'} {len(moved_ok)} approved file(s) into '{tfolder}/' ({', '.join(moved_ok)}).")
+                            elif ptype == "download":
+                                efolder, edir = _resolve_user_folder(pcfg.get("export_folder"), "exports")
+                                os.makedirs(edir, exist_ok=True)
+                                exp_ok = []
+                                for rel_item in approved_list:
+                                    src_abs = os.path.join(user_dir, rel_item)
+                                    dest_abs = os.path.join(edir, os.path.basename(rel_item))
+                                    if os.path.exists(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
+                                        shutil.copy2(src_abs, dest_abs)
+                                    exp_ok.append(os.path.relpath(dest_abs, user_dir).replace("\\", "/"))
+                                _append_log(pos_id, plabel, "Completed", f"Exported {len(exp_ok)} approved artefact(s) to '{efolder}/'.")
+                            else:
+                                break
+                            pos_id = _find_next_node_id(pos_id)
+
+                        context["selected_review_files"] = needs_rev_list
+                        context["review_decision"] = "rejected"
+                        matched = False
+                        detail = (
+                            f"Mixed review: {len(approved_list)} approved artefact(s) routed to Positive branch; "
+                            f"{len(needs_rev_list)} artefact(s) needing improvement routed to Negative/Revision branch."
+                        )
+                    else:
+                        is_approved = (decision == "approved") and not has_needs_revision
+                        matched = (not is_approved) if expected in ("false", "0", "no", "rejected", "non-compliant", "fail", "failed") else is_approved
+                        detail = (
+                            f"Reviewer decision is '{'rejected (needs revision)' if has_needs_revision else (decision or 'pending')}' "
+                            f"-> taking {'Compliant / Approved' if matched else 'Non-Compliant / Revision'} branch."
+                        )
                 else:
                     matched = True
                     detail = f"Evaluated condition '{ctype}' -> True."
@@ -1436,11 +1493,23 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     decision = context.get("review_decision") or "approved"
                     comments = context.get("review_comments") or ""
                     att_names = [a.get("name", "") for a in (context.get("review_attachments") or [])]
+                    app_names = [os.path.basename(p) for p in (context.get("approved_review_files") or [])]
+                    rev_names = [os.path.basename(p) for p in (context.get("needs_revision_files") or [])]
+                    if app_names and rev_names:
+                        summary_str = f"MIXED ({len(app_names)} Approved: {', '.join(app_names)}; {len(rev_names)} Needs Revision: {', '.join(rev_names)})"
+                    elif rev_names:
+                        summary_str = f"{decision.upper()} ({len(rev_names)} Needs Revision: {', '.join(rev_names)})"
+                    elif app_names:
+                        summary_str = f"{decision.upper()} ({len(app_names)} Approved: {', '.join(app_names)})"
+                    elif context.get("review_skipped"):
+                        summary_str = "SKIPPED (no artefacts approved or marked for revision)"
+                    else:
+                        summary_str = decision.upper()
                     _append_log(
                         current_id,
                         nlabel,
                         "Completed",
-                        f"Reviewer submitted decision: {decision.upper()}."
+                        f"Reviewer submitted decision: {summary_str}."
                         + (f" Comments: '{comments}'" if comments else "")
                         + (f" Attachments: {', '.join(att_names)}" if att_names else "")
                     )
