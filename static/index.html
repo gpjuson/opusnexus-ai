@@ -1433,6 +1433,10 @@
                         <div style="display: flex; gap: 10px; align-items: center;">
                             <input type="text" id="bulkSearch" class="text-input" placeholder="Search queue..."
                                 style="width: 160px; padding: 4px 8px; font-size: 12px;" onkeyup="renderBulkTable()">
+
+                            <button type="button" class="btn-secondary btn-sm" id="bulkRefreshBtn" onclick="refreshBulkQueueManual()" title="Refresh job queue status from server" style="gap: 4px; padding: 4px 10px; display: inline-flex; align-items: center;">
+                                <span class="material-symbols-outlined" id="bulkRefreshIcon" style="font-size: 16px;">refresh</span> Refresh
+                            </button>
                             
                             <button class="btn-sm" id="btnBulkClear" style="background: #e0e2ec;"
                                 onclick="clearBulk('done')" disabled>Clear all done jobs</button>
@@ -1524,18 +1528,20 @@
                     </div>
 
                     <!-- File Table -->
-                    <div id="explorerTableContainer" style="flex:1; overflow-y:auto; overflow-x:auto; padding:16px;">
-                        <table id="explorerTable" style="width:100%;">
-                            <thead>
+                    <div id="explorerTableContainer" tabindex="0" role="region" aria-label="Server files and folders" style="flex:1; overflow-y:auto; overflow-x:auto; padding:16px;">
+                        <table id="explorerTable" style="width:100%; border-collapse: separate; border-spacing: 0;">
+                            <thead style="position: sticky; inset-block-start: 0; z-index: 1; background: #fff;">
                                 <tr>
                                     <th style="width:36px;"></th>
-                                    <th style="text-align:left;">Name</th>
-                                    <th style="text-align:right; width:120px;">Size</th>
-                                    <th style="text-align:center; width:120px;">Actions</th>
+                                    <th style="text-align:left; cursor:pointer; user-select:none;" onclick="sortExplorerBy('name')">Name <span id="explorerSortIcon_name" style="font-size:11px;">▲</span></th>
+                                    <th style="text-align:left; width:165px; cursor:pointer; user-select:none; white-space:nowrap;" onclick="sortExplorerBy('created_at')">Created <span id="explorerSortIcon_created_at" style="font-size:11px;"></span></th>
+                                    <th style="text-align:left; width:165px; cursor:pointer; user-select:none; white-space:nowrap;" onclick="sortExplorerBy('modified_at')">Modified <span id="explorerSortIcon_modified_at" style="font-size:11px;"></span></th>
+                                    <th style="text-align:right; width:105px; cursor:pointer; user-select:none;" onclick="sortExplorerBy('size')">Size <span id="explorerSortIcon_size" style="font-size:11px;"></span></th>
+                                    <th style="text-align:center; width:110px;">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="explorerTableBody">
-                                <tr><td colspan="4" style="text-align:center; color:#aaa; padding:32px;">Select a folder to view its contents.</td></tr>
+                                <tr><td colspan="6" style="text-align:center; color:#aaa; padding:32px;">Select a folder to view its contents.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -1582,22 +1588,19 @@
                 <div class="pane" style="flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden;">
                     <!-- Top Workflow Action Bar (Two Rows) -->
                     <div style="padding: 10px 16px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;">
-                        <!-- Row 1: Workflow Name & Description (Left) + Previous Runs, Full Log & Run Workflow (Right) -->
+                        <!-- Row 1: Workflow Name & Description (Left) + Unified Runs & Logs, Clear, & Run Workflow (Right) -->
                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
                             <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 220px;">
-                                <input type="text" id="wfNameInput" class="text-input" placeholder="Workflow Name" style="font-weight: 700; font-size: 13.5px; width: 240px;">
-                                <input type="text" id="wfDescInput" class="text-input" placeholder="Short description..." style="font-size: 12px; flex: 1; min-width: 140px;">
-                                <span id="wfSaveBanner" class="badge badge-done" style="display: none; font-size: 11px;">Saved!</span>
+                                <input type="text" id="wfNameInput" class="text-input" placeholder="Workflow Name" onchange="WorkflowManager.saveCurrentWorkflow({ silent: true, bannerText: 'Auto-saved!' })" style="font-weight: 700; font-size: 13.5px; width: 240px;">
+                                <input type="text" id="wfDescInput" class="text-input" placeholder="Short description..." onchange="WorkflowManager.saveCurrentWorkflow({ silent: true, bannerText: 'Auto-saved!' })" style="font-size: 12px; flex: 1; min-width: 140px;">
+                                <span id="wfSaveBanner" class="badge badge-done" style="display: none; font-size: 11px;">Auto-saved!</span>
                             </div>
                             <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openRunsModal()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="View Previous Runs and Step Execution Trace &amp; Artefacts">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">history</span> Previous Runs &amp; Trace
+                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openRunsModal()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="View Recorded Runs, Step Execution Trace, Artefacts, and Full Node Logs">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">history</span> Runs &amp; Execution Logs
                                 </button>
-                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openFullLogModal()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="View Full Execution Log of All Nodes">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">article</span> Full Log
-                                </button>
-                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.resetWorkflowLogsAndTimers()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; color: #b45309;" title="Reset all timers and clear all run logs for this workflow">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">restart_alt</span> Reset
+                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.clearAllWorkflowRunsAndLogs()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; color: #ba1a1a;" title="Clear all logs and previous recorded workflow runs">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">delete_sweep</span> Clear Logs &amp; Runs
                                 </button>
                                 <button type="button" class="btn-primary btn-sm" onclick="WorkflowManager.runWorkflowImmediately()" style="flex: 0 0 auto; padding: 6px 14px; font-size: 12.5px; display: inline-flex; align-items: center; gap: 5px;">
                                     <span class="material-symbols-outlined" style="font-size: 17px;">play_arrow</span> Run Workflow
@@ -1605,10 +1608,10 @@
                             </div>
                         </div>
 
-                        <!-- Row 2: Flowchart Legend Hint (Left) + Layout, Zoom, Approve & Save, Trash (Right) -->
+                        <!-- Row 2: Flowchart Legend Hint (Left) + Layout, Zoom, Trash (Right) -->
                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid #e6e9f2;">
                             <div style="font-size: 11px; color: #5f6368;">
-                                Drag any node to move it · Click any node to view its log or edit its step settings.
+                                Drag any node to move it · Click any node to view its log or edit its step settings · Changes auto-save automatically.
                             </div>
                             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                 <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.resetNodePositions()" title="Reset Node Positions to Auto-Layout" style="flex: 0 0 auto; padding: 5px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 3px;">
@@ -1620,9 +1623,6 @@
                                 <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.adjustZoom(0)" title="Reset Zoom" style="flex: 0 0 auto; padding: 5px 8px; font-size: 11px;">100%</button>
                                 <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.adjustZoom(0.1)" title="Zoom In" style="flex: 0 0 auto; padding: 5px 8px;">
                                     <span class="material-symbols-outlined" style="font-size: 16px;">zoom_in</span>
-                                </button>
-                                <button type="button" id="wfSaveBtn" class="btn-secondary btn-sm" onclick="WorkflowManager.saveCurrentWorkflow()" style="flex: 0 0 auto; padding: 5px 12px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; border-color: var(--md-sys-color-primary); color: var(--md-sys-color-primary);">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">save</span> Approve &amp; Save
                                 </button>
                                 <button type="button" id="wfDeleteBtn" class="btn-secondary btn-sm" onclick="WorkflowManager.deleteCurrentWorkflow()" style="flex: 0 0 auto; padding: 5px 8px; color: #ba1a1a;" title="Delete Workflow">
                                     <span class="material-symbols-outlined" style="font-size: 16px;">delete</span>
@@ -1668,7 +1668,7 @@
                             </button>
                         </div>
                         <div id="wfMetaPromptBody" style="display: flex; gap: 10px; align-items: stretch; flex: 1; min-height: 0;">
-                            <textarea id="wfMetaPromptInput" class="instruction-area" style="flex: 1; min-height: 68px; height: 76px; resize: vertical; font-size: 12px; line-height: 1.45;" placeholder="Describe your workflow in natural language (e.g., upload files, convert via Nexus Studio, IF source code compile and loop AI fix on error then push to GitHub, IF document email reviewer URL and loop AI revision on comments)..."></textarea>
+                            <textarea id="wfMetaPromptInput" class="instruction-area" onchange="WorkflowManager.saveCurrentWorkflow({ silent: true, bannerText: 'Auto-saved!' })" style="flex: 1; min-height: 68px; height: 76px; resize: vertical; font-size: 12px; line-height: 1.45;" placeholder="Describe your workflow in natural language (e.g., upload files, convert via Nexus Studio, IF source code compile and loop AI fix on error then push to GitHub, IF document email reviewer URL and loop AI revision on comments)..."></textarea>
                             <button type="button" id="wfGenerateBtn" class="btn-primary btn-sm" onclick="WorkflowManager.generateFromMetaPrompt()" style="flex: 0 0 auto; width: auto; height: 38px; padding: 6px 14px; font-size: 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
                                 <span class="material-symbols-outlined" style="font-size: 16px;">auto_fix_high</span>
                                 Build Flowchart from Meta-Prompt
@@ -1738,48 +1738,54 @@
                 </div>
             </dialog>
 
-            <dialog id="wfRunsModal" class="wf-dialog" aria-labelledby="wfRunsModalTitle" style="max-width: 960px; width: 92vw;">
-                <div style="padding: 14px 20px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+            <dialog id="wfRunsModal" closedby="any" class="wf-dialog" aria-labelledby="wfRunsModalTitle" style="max-width: 1140px; width: 94vw;">
+                <div style="padding: 14px 20px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
                     <h3 id="wfRunsModalTitle" style="margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px;">
                         <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">history</span>
-                        Previous Workflow Runs &amp; Step Execution Trace
+                        Workflow Runs, Step Trace &amp; Execution Logs
                     </h3>
-                    <div style="display: flex; align-items: center; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                        <button type="button" id="wfFullLogFilterAll" class="btn-secondary btn-sm" onclick="WorkflowManager.setFullLogFilter('all')" style="padding: 4px 10px; font-size: 11.5px;">All Steps</button>
+                        <button type="button" id="wfFullLogFilterErr" class="btn-secondary btn-sm" onclick="WorkflowManager.setFullLogFilter('errors')" style="padding: 4px 10px; font-size: 11.5px; color: #b45309;">Errors &amp; Warnings Only</button>
+                        <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.copyFullLog()" style="padding: 4px 10px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;">
+                            <span class="material-symbols-outlined" style="font-size: 14px;">content_copy</span> Copy Log
+                        </button>
+                        <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.downloadFullLog()" style="padding: 4px 10px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;">
+                            <span class="material-symbols-outlined" style="font-size: 14px;">download</span> Download .log
+                        </button>
                         <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.refreshRunsModal()" style="padding: 4px 10px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;">
                             <span class="material-symbols-outlined" style="font-size: 15px;">refresh</span> Refresh
+                        </button>
+                        <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.clearAllWorkflowRunsAndLogs()" style="padding: 4px 10px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px; background: #fff0f0; color: #ba1a1a; border-color: #f5c2c7;" title="Clear all logs and previous recorded runs">
+                            <span class="material-symbols-outlined" style="font-size: 15px;">delete_sweep</span> Clear All Logs &amp; Runs
                         </button>
                         <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close" autofocus><span class="material-symbols-outlined">close</span></button></form>
                     </div>
                 </div>
-                <div style="display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px 20px; max-height: 74vh; min-height: 360px; overflow: hidden;">
+                <div style="display: grid; grid-template-columns: 310px 1fr; gap: 16px; padding: 16px 20px; max-height: 75vh; min-height: 400px; overflow: hidden;">
                     <div style="display: flex; flex-direction: column; gap: 8px; border-right: 1px solid #e0e2ec; padding-right: 14px; min-height: 0; overflow: hidden;">
-                        <div style="font-size: 12.5px; font-weight: 700; color: #1a1c1e; display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                            <span class="material-symbols-outlined" style="font-size: 17px; color: var(--md-sys-color-primary);">monitoring</span>
-                            Workflow Runs
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-shrink: 0;">
+                            <div style="font-size: 12.5px; font-weight: 700; color: #1a1c1e; display: flex; align-items: center; gap: 6px;">
+                                <span class="material-symbols-outlined" style="font-size: 17px; color: var(--md-sys-color-primary);">monitoring</span>
+                                Recorded Runs
+                            </div>
+                            <select id="wfRunsScopeSelect" class="dropdown" onchange="WorkflowManager.setRunsScope(this.value)" style="width: auto; font-size: 11px; padding: 2px 6px; height: 26px;">
+                                <option value="all">All Workflows</option>
+                                <option value="current">Current Workflow</option>
+                            </select>
                         </div>
                         <div id="wfRunsHistoryList" style="display: flex; flex-direction: column; gap: 6px; flex: 1; overflow-y: auto;"></div>
                     </div>
                     <div style="display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden;">
                         <div style="font-size: 12.5px; font-weight: 700; color: #1a1c1e; flex-shrink: 0;">
-                            Step Execution Trace &amp; Artefacts
+                            Step Execution Trace, Output Logs &amp; Artefacts
                         </div>
-                        <div id="wfActiveRunTrace" style="flex: 1; overflow-y: auto; padding-right: 4px;"></div>
+                        <div id="wfActiveRunTrace" style="flex: 1; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 10px;"></div>
                     </div>
                 </div>
                 <div style="padding: 12px 20px; background: #fafbfd; border-top: 1px solid #e0e2ec; display: flex; justify-content: flex-end;">
                     <form method="dialog" style="margin:0;"><button type="submit" value="close" class="btn-primary">Close</button></form>
                 </div>
-            </dialog>
-
-            <dialog id="wfReviewModal" class="wf-dialog" aria-labelledby="wfReviewModalTitle" style="max-width: 1400px; width: 94vw; height: 90vh; padding: 0;">
-                <div style="padding: 10px 16px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-                    <h3 id="wfReviewModalTitle" style="margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px;">
-                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary); font-size: 18px;">rate_review</span>
-                        Document Review &amp; Approval
-                    </h3>
-                    <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close" autofocus><span class="material-symbols-outlined">close</span></button></form>
-                </div>
-                <iframe id="wfReviewIframe" title="Document Review & Approval" style="width: 100%; height: calc(90vh - 46px); border: none; display: block; background: #f6f8fc;"></iframe>
             </dialog>
 
             <dialog id="wfTagDialog" class="wf-dialog" aria-labelledby="wfTagDialogTitle" style="max-width: 440px;">
@@ -1818,17 +1824,6 @@
                 </div>
             </dialog>
 
-            <dialog id="wfReviewModal" class="wf-dialog" aria-labelledby="wfReviewModalTitle" style="max-width: 1400px; width: 94vw; height: 90vh; padding: 0;">
-                <div style="padding: 10px 16px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-                    <h3 id="wfReviewModalTitle" style="margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px;">
-                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary); font-size: 18px;">rate_review</span>
-                        Document Review &amp; Approval
-                    </h3>
-                    <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close" autofocus><span class="material-symbols-outlined">close</span></button></form>
-                </div>
-                <iframe id="wfReviewIframe" title="Document Review & Approval" style="width: 100%; height: calc(90vh - 46px); border: none; display: block; background: #f6f8fc;"></iframe>
-            </dialog>
-
             <dialog id="wfNodeLogDialog" class="wf-dialog" aria-labelledby="wfNodeLogDialogTitle" style="max-width: 700px;">
                 <div style="padding: 14px 20px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
                     <h3 id="wfNodeLogDialogTitle" style="margin: 0; font-size: 15.5px; display: flex; align-items: center; gap: 8px;">Step Execution Log</h3>
@@ -1842,32 +1837,8 @@
                 <div id="wfNodeLogBody" style="padding: 16px 20px; max-height: 72vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;"></div>
                 <div style="padding: 12px 20px; background: #fafbfd; border-top: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center;">
                     <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openFullLogModal()" style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px;">
-                        <span class="material-symbols-outlined" style="font-size: 15px;">article</span> View Full Workflow Log (All Nodes)
+                        <span class="material-symbols-outlined" style="font-size: 15px;">history</span> View All Runs &amp; Full Workflow Log
                     </button>
-                    <form method="dialog" style="margin:0;"><button type="submit" value="close" class="btn-primary">Close</button></form>
-                </div>
-            </dialog>
-
-            <dialog id="wfFullLogDialog" class="wf-dialog" aria-labelledby="wfFullLogDialogTitle" style="max-width: 840px;">
-                <div style="padding: 14px 20px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                    <h3 id="wfFullLogDialogTitle" style="margin: 0; font-size: 16px; display: flex; align-items: center; gap: 6px;">
-                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">article</span>
-                        Full Workflow Execution Log (All Nodes)
-                    </h3>
-                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                        <button type="button" id="wfFullLogFilterAll" class="btn-secondary btn-sm" onclick="WorkflowManager.setFullLogFilter('all')" style="padding: 4px 10px; font-size: 11.5px;">All Steps</button>
-                        <button type="button" id="wfFullLogFilterErr" class="btn-secondary btn-sm" onclick="WorkflowManager.setFullLogFilter('errors')" style="padding: 4px 10px; font-size: 11.5px; color: #b45309;">Errors &amp; Warnings Only</button>
-                        <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.copyFullLog()" style="padding: 4px 10px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;">
-                            <span class="material-symbols-outlined" style="font-size: 14px;">content_copy</span> Copy Log
-                        </button>
-                        <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.downloadFullLog()" style="padding: 4px 10px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;">
-                            <span class="material-symbols-outlined" style="font-size: 14px;">download</span> Download .log
-                        </button>
-                        <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close" autofocus><span class="material-symbols-outlined">close</span></button></form>
-                    </div>
-                </div>
-                <div id="wfFullLogBody" style="padding: 16px 20px; max-height: 74vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;"></div>
-                <div style="padding: 12px 20px; background: #fafbfd; border-top: 1px solid #e0e2ec; display: flex; justify-content: flex-end;">
                     <form method="dialog" style="margin:0;"><button type="submit" value="close" class="btn-primary">Close</button></form>
                 </div>
             </dialog>
@@ -2824,6 +2795,7 @@
                 document.getElementById('userFullnameText').innerText = authData.fullname || authData.username;
 
                 await loadConfig();
+                await loadBulkQueue();
 
                 // Show/hide save to server button based on features
                 const saveServerBtn = document.getElementById('saveConverterServerBtn');
@@ -5180,7 +5152,6 @@
         let isBulkPaused = false;
         let bulkSortField = 'uploadTimeISO';
         let bulkSortDir = 'desc';
-        loadBulkQueue();
 
         function handleBulkUploadLocal(event) {
             if (!event.target.files) return;
@@ -6033,6 +6004,7 @@
 
         let bulkPollTimer = null;
         let bulkDownloadedIds = new Set();
+        let isBulkStartInFlight = false;
 
         function syncBulkControlsUI() {
             const startBtn = document.getElementById('bulkStartBtn');
@@ -6084,11 +6056,16 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    username: typeof currentUsername !== 'undefined' ? currentUsername : 'default_user',
+                    username: typeof currentUsername !== 'undefined' && currentUsername ? currentUsername : 'default_user',
                     queue: bulkQueue,
                     replace_all: replaceAll
                 })
-            }).catch(() => {});
+            })
+            .then(r => r.ok ? r.json() : null)
+            .then(d => {
+                if (d && !isBulkStartInFlight) applyBulkServerState(d);
+            })
+            .catch(() => {});
         }
 
         function applyBulkServerState(data) {
@@ -6156,12 +6133,15 @@
         }
 
         async function pollBulkStateNow() {
+            if (isBulkStartInFlight) return;
             try {
                 const u = typeof currentUsername !== 'undefined' && currentUsername ? currentUsername : 'default_user';
                 const res = await fetch(`/api/bulk/state?username=${encodeURIComponent(u)}`);
                 if (!res.ok) return;
                 const data = await res.json();
-                applyBulkServerState(data);
+                if (!isBulkStartInFlight) {
+                    applyBulkServerState(data);
+                }
             } catch (e) {}
         }
 
@@ -6177,10 +6157,42 @@
             }
         }
 
+        async function refreshBulkQueueManual() {
+            const btn = document.getElementById('bulkRefreshBtn');
+            const icon = document.getElementById('bulkRefreshIcon');
+            if (btn) btn.disabled = true;
+            if (icon) icon.style.animation = 'bulk-spin 0.7s linear infinite';
+            try {
+                const u = typeof currentUsername !== 'undefined' && currentUsername ? currentUsername : 'default_user';
+                const res = await fetch(`/api/bulk/state?username=${encodeURIComponent(u)}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    applyBulkServerState(data);
+                }
+            } catch (e) {
+                console.error('Manual bulk refresh failed:', e);
+            } finally {
+                setTimeout(() => {
+                    if (btn) btn.disabled = false;
+                    if (icon) icon.style.animation = '';
+                }, 250);
+            }
+        }
+
         async function loadBulkQueue() {
+            let cachedCodeMap = {};
             try {
                 const saved = sessionStorage.getItem(getBulkQueueStorageKey());
-                if (saved) bulkQueue = JSON.parse(saved);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (Array.isArray(parsed)) {
+                        parsed.forEach(item => {
+                            if (item && item.id !== undefined && item.codeContent) {
+                                cachedCodeMap[String(item.id)] = item.codeContent;
+                            }
+                        });
+                    }
+                }
             } catch (e) {}
 
             try {
@@ -6188,14 +6200,15 @@
                 const res = await fetch(`/api/bulk/state?username=${encodeURIComponent(u)}`);
                 if (res.ok) {
                     const data = await res.json();
-                    if ((data.queue && data.queue.length > 0) || data.is_running) {
-                        applyBulkServerState(data);
-                    } else if (bulkQueue.length > 0) {
-                        saveBulkQueue(true);
-                        renderBulkTable();
-                    } else {
-                        renderBulkTable();
+                    if (Array.isArray(data.queue)) {
+                        data.queue.forEach(t => {
+                            const tid = String(t.id);
+                            if (!t.codeContent && cachedCodeMap[tid]) {
+                                t.codeContent = cachedCodeMap[tid];
+                            }
+                        });
                     }
+                    applyBulkServerState(data);
                 } else {
                     renderBulkTable();
                 }
@@ -6299,16 +6312,17 @@
             });
 
             // Sort
-            const sorted = [...bulkQueue].filter(f => f.name.toLowerCase().includes(filter) || String(f.id).toLowerCase().includes(filter));
-            sorted.sort((a, b) => {
-                let va = a[bulkSortField] || '';
-                let vb = b[bulkSortField] || '';
-                if (typeof va === 'string') va = va.toLowerCase();
-                if (typeof vb === 'string') vb = vb.toLowerCase();
-                if (va < vb) return bulkSortDir === 'asc' ? -1 : 1;
-                if (va > vb) return bulkSortDir === 'asc' ? 1 : -1;
-                return 0;
-            });
+            const sorted = bulkQueue
+                .filter(f => f.name.toLowerCase().includes(filter) || String(f.id).toLowerCase().includes(filter))
+                .toSorted((a, b) => {
+                    let va = a[bulkSortField] || '';
+                    let vb = b[bulkSortField] || '';
+                    if (typeof va === 'string') va = va.toLowerCase();
+                    if (typeof vb === 'string') vb = vb.toLowerCase();
+                    if (va < vb) return bulkSortDir === 'asc' ? -1 : 1;
+                    if (va > vb) return bulkSortDir === 'asc' ? 1 : -1;
+                    return 0;
+                });
 
             // Update sort icons
             document.querySelectorAll('[id^="bulkSortIcon_"]').forEach(el => el.textContent = '');
@@ -6576,6 +6590,7 @@
         }
 
         async function startBulkProcess() {
+            if (isBulkStartInFlight) return;
             if (bulkQueue.length === 0) return alert('No files in queue.');
             const pendingItems = bulkQueue.filter(f => f.status === 'Ready' || f.status === 'Queued');
             if (pendingItems.length === 0) return alert('No Ready items to process.');
@@ -6585,24 +6600,29 @@
                 return alert('Please select a Target Format for all Ready items before starting.');
             }
 
-            // Ensure any local files in bulkFileMap have their content loaded before starting on the server
-            for (const task of bulkQueue) {
-                if (!task.codeContent && bulkFileMap[task.id]) {
-                    task.codeContent = await readBulkLocalFile(bulkFileMap[task.id]);
-                }
-            }
-
-            isBulkRunning = true;
-            isBulkPaused = false;
-            syncBulkControlsUI();
-
-            const globalModel = document.getElementById('globalModel') ? document.getElementById('globalModel').value : 'Auto';
-            const persona = document.getElementById('globalPersona') ? document.getElementById('globalPersona').value : 'act as an expert software engineer';
-            const enableDlp = document.getElementById('dlpCheckbox')?.checked || false;
-            const preprocessScript = document.getElementById('bulkPreprocessScript') ? document.getElementById('bulkPreprocessScript').value.trim() : '';
-            const postprocessScript = document.getElementById('bulkPostprocessScript') ? document.getElementById('bulkPostprocessScript').value.trim() : '';
+            isBulkStartInFlight = true;
+            stopBulkPolling();
+            const startBtn = document.getElementById('bulkStartBtn');
+            if (startBtn) startBtn.disabled = true;
 
             try {
+                // Ensure any local files in bulkFileMap have their content loaded before starting on the server
+                for (const task of bulkQueue) {
+                    if (!task.codeContent && bulkFileMap[task.id]) {
+                        task.codeContent = await readBulkLocalFile(bulkFileMap[task.id]);
+                    }
+                }
+
+                isBulkRunning = true;
+                isBulkPaused = false;
+                syncBulkControlsUI();
+
+                const globalModel = document.getElementById('globalModel') ? document.getElementById('globalModel').value : 'Auto';
+                const persona = document.getElementById('globalPersona') ? document.getElementById('globalPersona').value : 'act as an expert software engineer';
+                const enableDlp = document.getElementById('dlpCheckbox')?.checked || false;
+                const preprocessScript = document.getElementById('bulkPreprocessScript') ? document.getElementById('bulkPreprocessScript').value.trim() : '';
+                const postprocessScript = document.getElementById('bulkPostprocessScript') ? document.getElementById('bulkPostprocessScript').value.trim() : '';
+
                 const res = await fetch('/api/bulk/start', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -6629,6 +6649,9 @@
                 isBulkRunning = false;
                 syncBulkControlsUI();
                 alert('Network error starting bulk processing: ' + e.message);
+            } finally {
+                isBulkStartInFlight = false;
+                if (startBtn) startBtn.disabled = false;
             }
         }
 
@@ -6853,6 +6876,17 @@
         let explorerCurrentPath = '/';
         let explorerSelectedFolderPath = null;
         let explorerTreeData = [];
+        let explorerSortField = 'name';
+        let explorerSortDir = 'asc';
+        let explorerLastLoadedData = null;
+
+        const _explorerDateFormatter = new Intl.DateTimeFormat(undefined, {
+            year: 'numeric',
+            month: 'short',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
 
         // ── Helpers ──
         function explorerFmtSize(bytes) {
@@ -6862,12 +6896,48 @@
             return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
         }
 
-        function isProtectedRootOrHomeFolder(pathStr) {
+        function explorerFmtDateTime(isoStr) {
+            if (!isoStr) return '<span style="color:#aaa;">—</span>';
+            const dt = new Date(isoStr);
+            if (Number.isNaN(dt.getTime())) return '<span style="color:#aaa;">—</span>';
+            const formatted = _explorerDateFormatter.format(dt);
+            return `<time datetime="${escapeHtml(isoStr)}" title="${escapeHtml(dt.toLocaleString())}">${escapeHtml(formatted)}</time>`;
+        }
+
+        function findExplorerTreeNode(pathStr, nodes = explorerTreeData) {
+            if (!pathStr || !Array.isArray(nodes)) return null;
+            const norm = pathStr === '/' ? '/' : ('/' + pathStr.replace(/^\/+|\/+$/g, '') + '/');
+            for (const n of nodes) {
+                if (n.path === norm) return n;
+                if (n.children && n.children.length) {
+                    const found = findExplorerTreeNode(norm, n.children);
+                    if (found) return found;
+                }
+            }
+            return null;
+        }
+
+        function isProtectedRootOrHomeFolder(pathStr, explicitProtected = undefined) {
             if (!pathStr || pathStr === '/') return true;
             const parts = pathStr.split('/').filter(Boolean);
-            if (parts.length === 1) return true; // Top-level user home folder or /static/
-            if (parts[0] === 'static' && parts.length === 2 && parts[1] === 'templates') return true;
+            if (parts[0] === 'static' && (parts.length === 1 || (parts.length === 2 && parts[1] === 'templates'))) return true;
+            if (explicitProtected !== undefined) return Boolean(explicitProtected);
+            const node = findExplorerTreeNode(pathStr);
+            if (node && node.is_protected !== undefined) return Boolean(node.is_protected);
+            if (parts.length === 1) return true; // Top-level active user home folder
             return false;
+        }
+
+        function sortExplorerBy(field) {
+            if (explorerSortField === field) {
+                explorerSortDir = explorerSortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                explorerSortField = field;
+                explorerSortDir = (field === 'created_at' || field === 'modified_at' || field === 'size') ? 'desc' : 'asc';
+            }
+            if (explorerLastLoadedData) {
+                renderExplorerItems(explorerSelectedFolderPath || '/', explorerLastLoadedData);
+            }
         }
 
         // ── Load tree on enter ──
@@ -6908,8 +6978,8 @@
         function renderExplorerTree() {
             const container = document.getElementById('explorerTreeContainer');
             if (!container) return;
-            container.innerHTML = '';
-            explorerTreeData.forEach(node => container.appendChild(buildTreeNode(node, 0)));
+            const treeNodes = explorerTreeData.map(node => buildTreeNode(node, 0));
+            container.replaceChildren(...treeNodes);
         }
 
         function buildTreeNode(node, depth) {
@@ -7011,95 +7081,129 @@
         }
 
         // ── Load folder contents (right panel) ──
-        async function loadExplorerFolder(path) {
-            explorerSelectedFolderPath = path;
-            document.getElementById('explorerCurrentPath').textContent = path || '/';
+        function compareExplorerItems(a, b) {
+            const dirMul = explorerSortDir === 'asc' ? 1 : -1;
+            if (explorerSortField === 'size') {
+                return ((a.size || 0) - (b.size || 0)) * dirMul;
+            }
+            if (explorerSortField === 'created_at' || explorerSortField === 'modified_at') {
+                const ta = a[explorerSortField] ? Date.parse(a[explorerSortField]) : 0;
+                const tb = b[explorerSortField] ? Date.parse(b[explorerSortField]) : 0;
+                return (ta - tb) * dirMul;
+            }
+            return String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }) * dirMul;
+        }
+
+        function renderExplorerItems(path, data) {
             const tbody = document.getElementById('explorerTableBody');
-            tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#aaa; padding:24px;">Loading...</td></tr>`;
+            if (!tbody) return;
             const canRenameFolder = canExplorerRenameFolder();
             const canDeleteFolder = canExplorerDeleteFolder();
             const canRenameFile = canExplorerRenameFile();
             const canDeleteFile = canExplorerDeleteFile();
             const canUploadFile = canExplorerUploadFile();
             const canCreateFolder = canExplorerCreateFolder();
+
+            ['name', 'created_at', 'modified_at', 'size'].forEach(f => {
+                const el = document.getElementById('explorerSortIcon_' + f);
+                if (el) el.textContent = (explorerSortField === f) ? (explorerSortDir === 'asc' ? '▲' : '▼') : '';
+            });
+
+            const files = (data.items || []).filter(i => !i.is_dir).toSorted(compareExplorerItems);
+            const folders = (data.items || []).filter(i => i.is_dir).toSorted(compareExplorerItems);
+
+            if (files.length === 0 && folders.length === 0) {
+                const hint = canUploadFile ? ' Upload a file or create a folder to get started.' : (canCreateFolder ? ' Create a folder to get started.' : '');
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#aaa; padding:32px; font-size:13px;">
+                    <span class="material-symbols-outlined" style="font-size:36px; display:block; margin-bottom:8px;">folder_open</span>
+                    This folder is empty.${hint}
+                </td></tr>`;
+                return;
+            }
+
+            const folderRows = folders.map(i => {
+                const subPath = path.replace(/\/?$/, '/') + i.name + '/';
+                const parts = subPath.split('/').filter(Boolean);
+                const isTopLevel = parts.length === 1;
+                const isProtected = isProtectedRootOrHomeFolder(subPath, i.is_protected);
+                const canRenameThis = !isProtected && !isTopLevel && canRenameFolder;
+                const canDeleteThis = !isProtected && canDeleteFolder;
+                const dragAttrs = canRenameThis ? `draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${escapeHtml(subPath)}')"` : '';
+                const folderBtns = [];
+                if (canRenameThis) {
+                    folderBtns.push(`<button class="btn-sm" style="background:#eef1f6; font-size:11px; padding:3px 8px;" onclick="event.stopPropagation(); explorerRenameItem('${escapeHtml(path.replace(/\/?$/, '/') + i.name)}', '${escapeHtml(i.name)}', true)" title="Rename Folder">
+                            <span class="material-symbols-outlined" style="font-size:12px;">edit</span>
+                        </button>`);
+                }
+                if (canDeleteThis) {
+                    folderBtns.push(`<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a; font-size:11px; padding:3px 8px;" onclick="event.stopPropagation(); explorerDeleteItem('${escapeHtml(path.replace(/\/?$/, '/') + i.name)}', '${escapeHtml(i.name)}', true)" title="Delete Folder">
+                            <span class="material-symbols-outlined" style="font-size:12px;">delete</span>
+                        </button>`);
+                }
+                const actionBtns = folderBtns.length ? folderBtns.join(' ') : `<span style="font-size:11px; color:#999;">—</span>`;
+                return `<tr ${dragAttrs} style="cursor:pointer;" onclick="explorerSelectedFolderPath='${escapeHtml(subPath)}'; renderExplorerTree(); loadExplorerFolder('${escapeHtml(subPath)}');" title="Click to open">
+                    <td><span class="material-symbols-outlined" style="color:#5c7aff; font-size:20px; vertical-align:middle;">folder</span></td>
+                    <td style="font-weight:500;">${escapeHtml(i.name)}</td>
+                    <td style="font-size:12px; color:#5f6368; white-space:nowrap;">${explorerFmtDateTime(i.created_at)}</td>
+                    <td style="font-size:12px; color:#5f6368; white-space:nowrap;">${explorerFmtDateTime(i.modified_at)}</td>
+                    <td style="text-align:right; color:#aaa; font-size:12px;">—</td>
+                    <td style="text-align:center; white-space:nowrap;">${actionBtns}</td>
+                </tr>`;
+            }).join('');
+
+            const fileRows = files.map(i => {
+                const ext = i.name.split('.').pop().toLowerCase();
+                const iconMap = {pdf:'picture_as_pdf', docx:'description', xlsx:'table_chart', csv:'table_rows',
+                                txt:'text_snippet', py:'code', java:'code', js:'javascript', sh:'terminal', zip:'folder_zip'};
+                const icon = iconMap[ext] || 'draft';
+                const filePath = path.replace(/\/?$/, '/') + i.name;
+                const dragAttrs = canRenameFile ? `draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${escapeHtml(filePath)}')"` : '';
+                const fileBtns = [];
+                if (canRenameFile) {
+                    fileBtns.push(`<button class="btn-sm" style="background:#eef1f6; font-size:11px; padding:3px 8px;" onclick="explorerRenameItem('${escapeHtml(filePath)}', '${escapeHtml(i.name)}', false)" title="Rename File">
+                            <span class="material-symbols-outlined" style="font-size:12px;">edit</span>
+                        </button>`);
+                }
+                if (canDeleteFile) {
+                    fileBtns.push(`<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a; font-size:11px; padding:3px 8px;" onclick="explorerDeleteItem('${escapeHtml(filePath)}', '${escapeHtml(i.name)}', false)" title="Delete File">
+                            <span class="material-symbols-outlined" style="font-size:12px;">delete</span>
+                        </button>`);
+                }
+                const actionBtns = fileBtns.length ? fileBtns.join(' ') : `<span style="font-size:11px; color:#999;">—</span>`;
+                return `<tr ${dragAttrs} style="cursor:pointer;" onclick="explorerDownloadFile('${escapeHtml(filePath)}', '${escapeHtml(i.name)}')" title="Click to download">
+                    <td><span class="material-symbols-outlined" style="color:#74777f; font-size:20px; vertical-align:middle;">${icon}</span></td>
+                    <td>
+                        <span style="font-size:13px; color: var(--md-sys-color-primary); font-weight:500;">${escapeHtml(i.name)}</span>
+                        <span class="material-symbols-outlined" style="font-size:12px; color:#aaa; vertical-align:middle; margin-left:4px;" title="Download">download</span>
+                    </td>
+                    <td style="font-size:12px; color:#5f6368; white-space:nowrap;">${explorerFmtDateTime(i.created_at)}</td>
+                    <td style="font-size:12px; color:#5f6368; white-space:nowrap;">${explorerFmtDateTime(i.modified_at)}</td>
+                    <td style="text-align:right; font-size:12px; color:#74777f;">${explorerFmtSize(i.size)}</td>
+                    <td style="text-align:center; white-space:nowrap;" onclick="event.stopPropagation()">${actionBtns}</td>
+                </tr>`;
+            }).join('');
+
+            tbody.innerHTML = folderRows + fileRows;
+        }
+
+        async function loadExplorerFolder(path) {
+            explorerSelectedFolderPath = path;
+            document.getElementById('explorerCurrentPath').textContent = path || '/';
+            const tbody = document.getElementById('explorerTableBody');
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#aaa; padding:24px;">Loading...</td></tr>`;
             try {
                 const res = await fetch(`/api/explorer?username=${encodeURIComponent(currentUsername)}&path=${encodeURIComponent(path)}`);
                 const data = await res.json();
                 if (data.error) {
-                    tbody.innerHTML = `<tr><td colspan="4" style="color:#ba1a1a; padding:16px;">${escapeHtml(data.error)}</td></tr>`;
+                    explorerLastLoadedData = null;
+                    tbody.innerHTML = `<tr><td colspan="6" style="color:#ba1a1a; padding:16px;">${escapeHtml(data.error)}</td></tr>`;
                     return;
                 }
-
-                const files = (data.items || []).filter(i => !i.is_dir);
-                const folders = (data.items || []).filter(i => i.is_dir);
-
-                if (files.length === 0 && folders.length === 0) {
-                    const hint = canUploadFile ? ' Upload a file or create a folder to get started.' : (canCreateFolder ? ' Create a folder to get started.' : '');
-                    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#aaa; padding:32px; font-size:13px;">
-                        <span class="material-symbols-outlined" style="font-size:36px; display:block; margin-bottom:8px;">folder_open</span>
-                        This folder is empty.${hint}
-                    </td></tr>`;
-                    return;
-                }
-
-                // Show sub-folders in table too (for navigation awareness)
-                const folderRows = folders.map(i => {
-                    const subPath = path.replace(/\/?$/, '/') + i.name + '/';
-                    const isProtected = isProtectedRootOrHomeFolder(subPath);
-                    const dragAttrs = (canRenameFolder && !isProtected) ? `draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${escapeHtml(subPath)}')"` : '';
-                    const folderBtns = [];
-                    if (!isProtected && canRenameFolder) {
-                        folderBtns.push(`<button class="btn-sm" style="background:#eef1f6; font-size:11px; padding:3px 8px;" onclick="event.stopPropagation(); explorerRenameItem('${escapeHtml(path.replace(/\/?$/, '/') + i.name)}', '${escapeHtml(i.name)}', true)" title="Rename Folder">
-                                <span class="material-symbols-outlined" style="font-size:12px;">edit</span>
-                            </button>`);
-                    }
-                    if (!isProtected && canDeleteFolder) {
-                        folderBtns.push(`<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a; font-size:11px; padding:3px 8px;" onclick="event.stopPropagation(); explorerDeleteItem('${escapeHtml(path.replace(/\/?$/, '/') + i.name)}', '${escapeHtml(i.name)}', true)" title="Delete Folder">
-                                <span class="material-symbols-outlined" style="font-size:12px;">delete</span>
-                            </button>`);
-                    }
-                    const actionBtns = folderBtns.length ? folderBtns.join(' ') : `<span style="font-size:11px; color:#999;">—</span>`;
-                    return `<tr ${dragAttrs} style="cursor:pointer;" onclick="explorerSelectedFolderPath='${escapeHtml(subPath)}'; renderExplorerTree(); loadExplorerFolder('${escapeHtml(subPath)}');" title="Click to open">
-                        <td><span class="material-symbols-outlined" style="color:#5c7aff; font-size:20px; vertical-align:middle;">folder</span></td>
-                        <td style="font-weight:500;">${escapeHtml(i.name)}</td>
-                        <td style="text-align:right; color:#aaa; font-size:12px;">—</td>
-                        <td style="text-align:center; white-space:nowrap;">${actionBtns}</td>
-                    </tr>`;
-                }).join('');
-
-                const fileRows = files.map(i => {
-                    const ext = i.name.split('.').pop().toLowerCase();
-                    const iconMap = {pdf:'picture_as_pdf', docx:'description', xlsx:'table_chart', csv:'table_rows',
-                                    txt:'text_snippet', py:'code', java:'code', js:'javascript', sh:'terminal', zip:'folder_zip'};
-                    const icon = iconMap[ext] || 'draft';
-                    const filePath = path.replace(/\/?$/, '/') + i.name;
-                    const dragAttrs = canRenameFile ? `draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${escapeHtml(filePath)}')"` : '';
-                    const fileBtns = [];
-                    if (canRenameFile) {
-                        fileBtns.push(`<button class="btn-sm" style="background:#eef1f6; font-size:11px; padding:3px 8px;" onclick="explorerRenameItem('${escapeHtml(filePath)}', '${escapeHtml(i.name)}', false)" title="Rename File">
-                                <span class="material-symbols-outlined" style="font-size:12px;">edit</span>
-                            </button>`);
-                    }
-                    if (canDeleteFile) {
-                        fileBtns.push(`<button class="btn-sm" style="background:#fff0f0; color:#ba1a1a; font-size:11px; padding:3px 8px;" onclick="explorerDeleteItem('${escapeHtml(filePath)}', '${escapeHtml(i.name)}', false)" title="Delete File">
-                                <span class="material-symbols-outlined" style="font-size:12px;">delete</span>
-                            </button>`);
-                    }
-                    const actionBtns = fileBtns.length ? fileBtns.join(' ') : `<span style="font-size:11px; color:#999;">—</span>`;
-                    return `<tr ${dragAttrs} style="cursor:pointer;" onclick="explorerDownloadFile('${escapeHtml(filePath)}', '${escapeHtml(i.name)}')" title="Click to download">
-                        <td><span class="material-symbols-outlined" style="color:#74777f; font-size:20px; vertical-align:middle;">${icon}</span></td>
-                        <td>
-                            <span style="font-size:13px; color: var(--md-sys-color-primary); font-weight:500;">${escapeHtml(i.name)}</span>
-                            <span class="material-symbols-outlined" style="font-size:12px; color:#aaa; vertical-align:middle; margin-left:4px;" title="Download">download</span>
-                        </td>
-                        <td style="text-align:right; font-size:12px; color:#74777f;">${explorerFmtSize(i.size)}</td>
-                        <td style="text-align:center; white-space:nowrap;" onclick="event.stopPropagation()">${actionBtns}</td>
-                    </tr>`;
-                }).join('');
-
-                tbody.innerHTML = folderRows + fileRows;
+                explorerLastLoadedData = data;
+                renderExplorerItems(path, data);
             } catch(e) {
-                tbody.innerHTML = `<tr><td colspan="4" style="color:#ba1a1a; padding:16px;">Failed to load folder contents.</td></tr>`;
+                explorerLastLoadedData = null;
+                tbody.innerHTML = `<tr><td colspan="6" style="color:#ba1a1a; padding:16px;">Failed to load folder contents.</td></tr>`;
                 console.error(e);
             }
         }
@@ -7142,7 +7246,8 @@
         async function explorerRenameFolder() {
             if (!canExplorerRenameFolder()) return alert('Permission Denied: You do not have permission to rename folders.');
             const path = explorerSelectedFolderPath;
-            if (!path || isProtectedRootOrHomeFolder(path)) { alert('Please select a user-created subfolder in the tree to rename.'); return; }
+            const parts = (path || '').split('/').filter(Boolean);
+            if (!path || parts.length <= 1 || isProtectedRootOrHomeFolder(path)) { alert('Please select a user-created subfolder in the tree to rename.'); return; }
             const oldName = path.split('/').filter(Boolean).pop();
             const newName = prompt('Enter new folder name:', oldName);
             if (!newName || !newName.trim() || newName.trim() === oldName) return;

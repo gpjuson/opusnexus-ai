@@ -10,7 +10,7 @@ import vertexai
 from vertexai.generative_models import GenerativeModel
 import google.cloud.dlp_v2
 from werkzeug.utils import safe_join, secure_filename
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import re
 import json
 import uuid
@@ -345,10 +345,26 @@ def _add_security_headers(response):
     return response
 
 # --- DATABASE SETUP ---
-app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get('DATABASE_URL', 'sqlite:///opusnexus.db')
+_db_uri = os.environ.get('DATABASE_URL', 'sqlite:///opusnexus.db')
+app.config['SQLALCHEMY_DATABASE_URI'] = _db_uri
+if _db_uri.startswith('sqlite'):
+    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {'connect_args': {'timeout': 30}}
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
 db = SQLAlchemy(app)
+
+if _db_uri.startswith('sqlite'):
+    from sqlalchemy import event as _sa_event
+    with app.app_context():
+        @_sa_event.listens_for(db.engine, 'connect')
+        def _set_sqlite_pragma(dbapi_conn, _conn_record):
+            try:
+                cur = dbapi_conn.cursor()
+                cur.execute('PRAGMA journal_mode=WAL')
+                cur.execute('PRAGMA busy_timeout=30000')
+                cur.close()
+            except Exception:
+                pass
 
 class Feature(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -538,6 +554,29 @@ class WorkflowRun(db.Model):
     review_token = db.Column(db.String(100), unique=True, nullable=True, index=True)
     started_at = db.Column(db.DateTime, default=datetime.utcnow)
     completed_at = db.Column(db.DateTime, nullable=True)
+
+class BulkRunnerState(db.Model):
+    __tablename__ = 'bulk_runner_state'
+    username = db.Column(db.String(100), primary_key=True)
+    is_running = db.Column(db.Boolean, default=False)
+    is_paused = db.Column(db.Boolean, default=False)
+    stop_requested = db.Column(db.Boolean, default=False)
+    worker_heartbeat = db.Column(db.Float, default=0.0)
+    settings_json = db.Column(db.Text, default='{}')
+    session_json = db.Column(db.Text, default='{}')
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+class BulkQueueItem(db.Model):
+    __tablename__ = 'bulk_queue_item'
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(100), nullable=False, index=True)
+    task_id = db.Column(db.String(64), nullable=False, index=True)
+    sort_order = db.Column(db.Integer, default=0)
+    status = db.Column(db.String(30), default='Ready', index=True)
+    task_json = db.Column(db.Text, nullable=False, default='{}')
+    code_content = db.Column(db.Text, nullable=True)
+    output_text = db.Column(db.Text, nullable=True)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 # Currency exchange rates relative to USD
 CURRENCY_RATES = {
@@ -1641,12 +1680,31 @@ def _is_within_dir(base_dir, target_path):
     except ValueError:
         return False
 
-def get_user_dir(username):
+def get_db_usernames():
+    """Return usernames that belong to actual User accounts in the database (plus default_user)."""
+    names = {u.username for u in User.query.all() if u.username}
+    names.add('default_user')
+    return names
+
+
+def _stat_item_timestamps(item_path):
+    """Return (created_at_iso, modified_at_iso) in UTC ISO-8601 format for a file or folder."""
+    try:
+        st = os.stat(item_path)
+        mtime_iso = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat()
+        birth_ts = getattr(st, 'st_birthtime', None) or st.st_ctime
+        ctime_iso = datetime.fromtimestamp(birth_ts, tz=timezone.utc).isoformat()
+        return ctime_iso, mtime_iso
+    except Exception:
+        return None, None
+
+
+def get_user_dir(username, create=True):
     clean_user = _validate_safe_username(username or 'default_user')
     user_dir = safe_join(BASE_USER_DIR, clean_user)
     if user_dir is None or not _is_within_dir(BASE_USER_DIR, user_dir):
         raise PermissionError("Invalid user directory path.")
-    if not os.path.exists(user_dir):
+    if create and not os.path.exists(user_dir):
         os.makedirs(user_dir, exist_ok=True)
     return user_dir
 
@@ -1689,7 +1747,7 @@ def ensure_all_user_home_dirs():
         if u.username:
             get_user_dir(u.username)
 
-def get_secure_path(username, rel_path, allow_base_root=False):
+def get_secure_path(username, rel_path, allow_base_root=False, create_user_dir=True):
     if has_request_context():
         api_user = getattr(g, 'authenticated_user', None)
         wf_run_user = getattr(g, '_workflow_run_user', None)
@@ -1704,12 +1762,17 @@ def get_secure_path(username, rel_path, allow_base_root=False):
         auth_user = _validate_safe_username(username)
         is_admin = is_current_user_admin(auth_user)
 
+    all_users = get_all_usernames()
+    db_users = get_db_usernames()
+
     # Validate any explicitly requested username and enforce authorization
     req_user = None
     if username and username not in ('undefined', 'null', 'None', ''):
         req_user = _validate_safe_username(username)
         if not is_admin and req_user != auth_user:
             raise PermissionError("Access denied: You cannot access another user's folder.")
+        if is_admin and req_user != auth_user and req_user not in all_users:
+            raise PermissionError(f"User '{req_user}' does not exist.")
 
     raw_rel = rel_path or ''
     if '\x00' in raw_rel or '\\' in raw_rel:
@@ -1728,14 +1791,14 @@ def get_secure_path(username, rel_path, allow_base_root=False):
         if allow_base_root and is_admin:
             os.makedirs(BASE_USER_DIR, exist_ok=True)
             return BASE_USER_DIR
-        return get_user_dir(req_user if (is_admin and req_user) else auth_user)
+        chosen_u = req_user if (is_admin and req_user) else auth_user
+        return get_user_dir(chosen_u, create=create_user_dir and (chosen_u in db_users or chosen_u == auth_user))
 
     parts = [p for p in clean_rel.split('/') if p]
     if any(p in ('.', '..') for p in parts):
         raise PermissionError("Directory traversal attempt detected.")
     first_seg = parts[0]
     rest_rel = '/'.join(parts[1:])
-    all_users = get_all_usernames()
 
     if first_seg == auth_user:
         target_user = auth_user
@@ -1749,7 +1812,8 @@ def get_secure_path(username, rel_path, allow_base_root=False):
         target_user = req_user if (is_admin and req_user) else auth_user
         sub_rel = clean_rel
 
-    user_dir = os.path.realpath(get_user_dir(target_user))
+    should_create_home = create_user_dir and (target_user in db_users or target_user == auth_user)
+    user_dir = os.path.realpath(get_user_dir(target_user, create=should_create_home))
     secure_path = safe_join(user_dir, sub_rel) if sub_rel else user_dir
     if secure_path is None or not _is_within_dir(user_dir, secure_path):
         raise PermissionError("Directory traversal attempt detected.")
@@ -3315,10 +3379,14 @@ def explorer_tree():
     req_user = request.args.get('username')
     try:
         is_admin = is_current_user_admin()
+        db_users = get_db_usernames()
+        all_users = get_all_usernames()
         if req_user and req_user not in ['undefined', 'null', 'None', '']:
             req_user = _validate_safe_username(req_user)
             if not is_admin and req_user != session_user:
                 return jsonify({"error": "Access denied"}), 403
+            if is_admin and req_user != session_user and req_user not in all_users:
+                return jsonify({"error": f"User '{req_user}' not found"}), 404
             auth_user = req_user if is_admin else session_user
         else:
             auth_user = session_user
@@ -3333,6 +3401,7 @@ def explorer_tree():
                         tree.append({
                             "name": entry.name,
                             "path": '/' + child_rel + '/',
+                            "is_protected": False,
                             "children": build_tree(entry.path, child_rel)
                         })
             except (PermissionError, FileNotFoundError):
@@ -3344,26 +3413,25 @@ def explorer_tree():
             ensure_all_user_home_dirs()
             user_names = set(get_all_usernames())
             user_names.add(auth_user)
-            try:
-                for entry in os.scandir(BASE_USER_DIR):
-                    if entry.is_dir() and not entry.name.startswith('.') and entry.name != 'static':
-                        user_names.add(entry.name)
-            except (PermissionError, FileNotFoundError):
-                pass
             for uname in sorted(user_names, key=lambda s: s.lower()):
-                udir = get_user_dir(uname)
+                is_prot = (uname in db_users)
+                udir = get_user_dir(uname, create=is_prot)
+                if not os.path.isdir(udir):
+                    continue
                 children.append({
                     "name": uname,
                     "path": f"/{uname}/",
                     "is_home": (uname == auth_user),
+                    "is_protected": is_prot,
                     "children": build_tree(udir, uname)
                 })
         else:
-            udir = get_user_dir(auth_user)
+            udir = get_user_dir(auth_user, create=True)
             children.append({
                 "name": auth_user,
                 "path": f"/{auth_user}/",
                 "is_home": True,
+                "is_protected": True,
                 "children": build_tree(udir, auth_user)
             })
 
@@ -3371,14 +3439,16 @@ def explorer_tree():
         children.append({
             "name": "static",
             "path": "/static/",
+            "is_protected": True,
             "children": [{
                 "name": "templates",
                 "path": "/static/templates/",
+                "is_protected": True,
                 "children": static_templates_tree
             }]
         })
 
-        tree = [{"name": "(root)", "path": "/", "children": children}]
+        tree = [{"name": "(root)", "path": "/", "is_protected": True, "children": children}]
         return jsonify({
             "tree": tree,
             "home_path": f"/{auth_user}/",
@@ -3396,6 +3466,8 @@ def file_explorer():
         return err_resp
     session_user = auth_user_obj.username
     is_admin = is_current_user_admin()
+    db_users = get_db_usernames()
+    all_users = get_all_usernames()
     req_user = (request.json.get('username') if (request.is_json and request.json) else None) or request.args.get('username')
     if req_user and req_user not in ['undefined', 'null', 'None', '']:
         try:
@@ -3404,6 +3476,8 @@ def file_explorer():
             return jsonify({"error": str(pe)}), 403
         if not is_admin and req_user != session_user:
             return jsonify({"error": "Access denied"}), 403
+        if is_admin and req_user != session_user and req_user not in all_users:
+            return jsonify({"error": f"User '{req_user}' not found"}), 404
         auth_user = req_user if is_admin else session_user
     else:
         auth_user = session_user
@@ -3412,9 +3486,17 @@ def file_explorer():
         rel_path = request.args.get('path', '').strip('/')
 
         if rel_path == 'static':
+            tpl_ctime, tpl_mtime = _stat_item_timestamps(os.path.abspath('static/templates'))
             return jsonify({
                 "path": request.args.get('path', ''),
-                "items": [{"name": "templates", "is_dir": True, "size": 0}]
+                "items": [{
+                    "name": "templates",
+                    "is_dir": True,
+                    "size": 0,
+                    "created_at": tpl_ctime,
+                    "modified_at": tpl_mtime,
+                    "is_protected": True
+                }]
             })
 
         if rel_path == '':
@@ -3423,35 +3505,68 @@ def file_explorer():
                 ensure_all_user_home_dirs()
                 user_names = set(get_all_usernames())
                 user_names.add(auth_user)
-                for item in os.listdir(BASE_USER_DIR):
-                    if item.startswith('.') or item == 'static':
-                        continue
-                    item_path = os.path.join(BASE_USER_DIR, item)
-                    if os.path.isdir(item_path):
-                        user_names.add(item)
                 for uname in sorted(user_names, key=lambda s: s.lower()):
-                    get_user_dir(uname)
-                    items.append({"name": uname, "is_dir": True, "size": 0})
+                    is_prot = (uname in db_users)
+                    udir = get_user_dir(uname, create=is_prot)
+                    if not os.path.isdir(udir):
+                        continue
+                    c_iso, m_iso = _stat_item_timestamps(udir)
+                    items.append({
+                        "name": uname,
+                        "is_dir": True,
+                        "size": 0,
+                        "created_at": c_iso,
+                        "modified_at": m_iso,
+                        "is_protected": is_prot
+                    })
             else:
-                get_user_dir(auth_user)
-                items.append({"name": auth_user, "is_dir": True, "size": 0})
-            items.append({"name": "static", "is_dir": True, "size": 0})
+                udir = get_user_dir(auth_user, create=True)
+                c_iso, m_iso = _stat_item_timestamps(udir)
+                items.append({
+                    "name": auth_user,
+                    "is_dir": True,
+                    "size": 0,
+                    "created_at": c_iso,
+                    "modified_at": m_iso,
+                    "is_protected": True
+                })
+            st_c, st_m = _stat_item_timestamps(os.path.abspath('static'))
+            items.append({
+                "name": "static",
+                "is_dir": True,
+                "size": 0,
+                "created_at": st_c,
+                "modified_at": st_m,
+                "is_protected": True
+            })
             return jsonify({"path": "/", "items": items})
 
         try:
-            target_dir = get_secure_path(auth_user, rel_path)
+            target_dir = get_secure_path(auth_user, rel_path, create_user_dir=False)
+            # Only auto-create if requesting an active DB user's own root home directory
             if not os.path.exists(target_dir):
-                os.makedirs(target_dir, exist_ok=True)
+                base_real = os.path.realpath(BASE_USER_DIR)
+                if os.path.dirname(target_dir) == base_real and os.path.basename(target_dir) in db_users:
+                    os.makedirs(target_dir, exist_ok=True)
+                else:
+                    return jsonify({"error": "Folder does not exist."}), 404
+            if not os.path.isdir(target_dir):
+                return jsonify({"error": "Path is not a directory."}), 400
 
             items = []
             for item in os.listdir(target_dir):
                 if item.startswith('.'):
                     continue
                 item_path = os.path.join(target_dir, item)
+                is_d = os.path.isdir(item_path)
+                c_iso, m_iso = _stat_item_timestamps(item_path)
                 items.append({
                     "name": item,
-                    "is_dir": os.path.isdir(item_path),
-                    "size": os.path.getsize(item_path) if not os.path.isdir(item_path) else 0
+                    "is_dir": is_d,
+                    "size": os.path.getsize(item_path) if not is_d else 0,
+                    "created_at": c_iso,
+                    "modified_at": m_iso,
+                    "is_protected": False
                 })
 
             return jsonify({"path": request.args.get('path', ''), "items": items})
@@ -3476,11 +3591,15 @@ def file_explorer():
                 return jsonify({"error": "Cannot move to static directory directly. Only static/templates is allowed."}), 403
 
         try:
-            target_path = get_secure_path(auth_user, rel_path)
-            # Prevent deleting or renaming a user's top-level home directory itself
-            rel_parts = [p for p in rel_path.split('/') if p]
-            if len(rel_parts) == 1 and rel_parts[0] != 'static' and action in ('delete', 'rename', 'move'):
-                return jsonify({"error": "Cannot delete or rename a user's root home folder."}), 403
+            should_create_home = action in ('create_folder', 'write')
+            target_path = get_secure_path(auth_user, rel_path, create_user_dir=should_create_home)
+            # Protect active DB users' top-level home directories (while letting admins delete orphaned top-level folders like nonexistent_*)
+            base_real = os.path.realpath(BASE_USER_DIR)
+            is_top_level_under_base = (os.path.dirname(target_path) == base_real)
+            top_name = os.path.basename(target_path)
+            if is_top_level_under_base and action in ('delete', 'rename', 'move'):
+                if top_name in db_users or not is_admin or action != 'delete':
+                    return jsonify({"error": "Cannot delete or rename an active user's root home folder."}), 403
 
             if action == 'create_folder':
                 if 'username' in session and not is_admin and not has_feature_access('File Explorer: Create Folder', require_write=True):
@@ -5070,74 +5189,175 @@ def manage_saved_chats():
             return jsonify({"success": True})
 
 
-# --- BULK PROCESSOR BACKGROUND QUEUE & WORKER ---
-BULK_QUEUES = {}
+# --- BULK PROCESSOR BACKGROUND QUEUE & WORKER (DB-Backed across Workers & Refreshes) ---
 BULK_LOCK = threading.Lock()
+BULK_LOCAL_THREADS = {}
+BULK_HEARTBEAT_TIMEOUT_SEC = 600  # Recover orphaned running state after 10 min without heartbeat
 
-def _get_user_bulk_state(username):
-    uname = username or 'default_user'
-    with BULK_LOCK:
-        if uname not in BULK_QUEUES:
-            BULK_QUEUES[uname] = {
-                "queue": [],
-                "is_running": False,
-                "is_paused": False,
-                "stop_requested": False,
-                "settings": {},
-                "session_data": {},
-                "worker_thread": None
-            }
-        return BULK_QUEUES[uname]
 
-def _serialize_bulk_task(task):
-    """Return task dictionary for frontend state polling (omits large input codeContent)."""
-    out = {k: v for k, v in task.items() if k != 'codeContent'}
-    if not out.get('pendingDownload'):
+def _load_bulk_item_dict(row):
+    try:
+        d = json.loads(row.task_json or '{}')
+    except Exception:
+        d = {}
+    d['id'] = str(row.task_id)
+    d['status'] = row.status or d.get('status') or 'Ready'
+    return d
+
+
+def _save_bulk_item_dict(row, d):
+    clean = {k: v for k, v in d.items() if k not in ('codeContent', 'outputText')}
+    clean['id'] = str(row.task_id)
+    clean['status'] = row.status or clean.get('status') or 'Ready'
+    row.status = clean['status']
+    row.task_json = json.dumps(clean)
+    row.updated_at = datetime.utcnow()
+
+
+def _serialize_bulk_row(row):
+    out = _load_bulk_item_dict(row)
+    if out.get('pendingDownload') and row.output_text:
+        out['outputText'] = row.output_text
+    else:
         out.pop('outputText', None)
     return out
 
-def _merge_bulk_queue(state, incoming_queue, replace_all=False):
-    """Merge client queue changes with live server queue state."""
-    existing_map = {str(t.get('id')): t for t in state['queue']}
-    if replace_all and not state['is_running']:
-        merged = []
-        for item in incoming_queue:
-            tid = str(item.get('id'))
-            old = existing_map.get(tid, {})
-            new_task = dict(old)
-            new_task.update(item)
-            if 'codeContent' not in item and 'codeContent' in old:
-                new_task['codeContent'] = old['codeContent']
-            merged.append(new_task)
-        state['queue'] = merged
-        return
 
-    merged = []
-    seen_ids = set()
-    for item in incoming_queue:
+def _get_or_create_bulk_runner(username):
+    import time
+    uname = username or 'default_user'
+    runner = db.session.get(BulkRunnerState, uname)
+    if not runner:
+        runner = BulkRunnerState(
+            username=uname,
+            is_running=False,
+            is_paused=False,
+            stop_requested=False,
+            worker_heartbeat=0.0,
+            settings_json='{}',
+            session_json='{}'
+        )
+        db.session.add(runner)
+        db.session.commit()
+    elif runner.is_running:
+        hb = float(runner.worker_heartbeat or 0.0)
+        local_t = BULK_LOCAL_THREADS.get(uname)
+        local_alive = bool(local_t and local_t.is_alive())
+        if not local_alive and hb > 0 and (time.time() - hb) > BULK_HEARTBEAT_TIMEOUT_SEC:
+            runner.is_running = False
+            runner.is_paused = False
+            runner.stop_requested = False
+            stuck_rows = BulkQueueItem.query.filter_by(username=uname, status='Processing').all()
+            for r in stuck_rows:
+                d = _load_bulk_item_dict(r)
+                r.status = 'Ready'
+                _save_bulk_item_dict(r, d)
+            db.session.commit()
+    return runner
+
+
+def _build_bulk_state_payload(username):
+    uname = username or 'default_user'
+    db.session.expire_all()
+    runner = _get_or_create_bulk_runner(uname)
+    rows = (
+        BulkQueueItem.query
+        .filter_by(username=uname)
+        .order_by(BulkQueueItem.sort_order.asc(), BulkQueueItem.id.asc())
+        .all()
+    )
+    run_uids = []
+    for r in rows:
+        d = _load_bulk_item_dict(r)
+        if d.get('workflowRunUid') and d.get('workflowStatus') not in ('Completed', 'Failed', 'Rejected'):
+            run_uids.append(d['workflowRunUid'])
+
+    if run_uids:
+        wf_runs = WorkflowRun.query.filter(WorkflowRun.run_uid.in_(run_uids)).all()
+        wf_map = {wr.run_uid: wr for wr in wf_runs}
+        dirty = False
+        for r in rows:
+            d = _load_bulk_item_dict(r)
+            uid = d.get('workflowRunUid')
+            if uid and uid in wf_map:
+                new_st = wf_map[uid].status
+                new_tok = wf_map[uid].review_token
+                if d.get('workflowStatus') != new_st or (new_tok and d.get('workflowReviewToken') != new_tok):
+                    d['workflowStatus'] = new_st
+                    if new_tok:
+                        d['workflowReviewToken'] = new_tok
+                    _save_bulk_item_dict(r, d)
+                    dirty = True
+        if dirty:
+            db.session.commit()
+
+    return {
+        "queue": [_serialize_bulk_row(r) for r in rows],
+        "is_running": bool(runner.is_running),
+        "is_paused": bool(runner.is_paused)
+    }
+
+
+def _sync_bulk_queue_db(username, incoming_queue, replace_all=False):
+    """Merge client queue edits into DB without ever reverting completed/active statuses back to Ready."""
+    uname = username or 'default_user'
+    runner = _get_or_create_bulk_runner(uname)
+    existing_rows = (
+        BulkQueueItem.query
+        .filter_by(username=uname)
+        .order_by(BulkQueueItem.sort_order.asc(), BulkQueueItem.id.asc())
+        .all()
+    )
+    existing_map = {str(r.task_id): r for r in existing_rows}
+    incoming_ids = {str(item.get('id')) for item in incoming_queue if item.get('id') is not None}
+
+    if replace_all and not runner.is_running:
+        for tid, r in list(existing_map.items()):
+            if tid not in incoming_ids and r.status != 'Processing':
+                db.session.delete(r)
+                existing_map.pop(tid, None)
+
+    editable_fields = [
+        'name', 'type', 'aiModel', 'targetFormat', 'outputType',
+        'delivery', 'serverFolder', 'chatHistory', 'workflowId', 'workflowName', 'remarks',
+        'projTokens', 'projCost', 'projCurrency', 'projSymbol',
+        'uploadTime', 'uploadTimeISO', 'submittedBy'
+    ]
+    protected_statuses = ('Done', 'Processing', 'Error', 'Issues')
+
+    for idx, item in enumerate(incoming_queue):
         tid = str(item.get('id'))
-        seen_ids.add(tid)
-        old = existing_map.get(tid)
-        if not old:
-            merged.append(dict(item))
+        row = existing_map.get(tid)
+        if not row:
+            init_status = item.get('status') or 'Ready'
+            row = BulkQueueItem(
+                username=uname,
+                task_id=tid,
+                sort_order=idx,
+                status=init_status,
+                code_content=item.get('codeContent') or None
+            )
+            _save_bulk_item_dict(row, item)
+            db.session.add(row)
+            existing_map[tid] = row
         else:
-            # Preserve server-side runtime status & metrics if server is actively running
-            new_task = dict(old)
-            editable_fields = [
-                'name', 'type', 'aiModel', 'targetFormat', 'outputType',
-                'delivery', 'serverFolder', 'chatHistory', 'workflowId', 'workflowName', 'remarks',
-                'projTokens', 'projCost', 'projCurrency', 'projSymbol',
-                'uploadTime', 'uploadTimeISO', 'submittedBy'
-            ]
+            cur_dict = _load_bulk_item_dict(row)
             for f in editable_fields:
                 if f in item and item[f] is not None:
-                    new_task[f] = item[f]
+                    cur_dict[f] = item[f]
+            row.sort_order = idx
             if item.get('codeContent'):
-                new_task['codeContent'] = item['codeContent']
-            if not state['is_running'] and 'status' in item:
-                new_task['status'] = item['status']
-            merged.append(new_task)
-    state['queue'] = merged
+                row.code_content = item['codeContent']
+            # Never downgrade Done / Processing / Error / Issues back to Ready via client sync
+            if row.status not in protected_statuses and not runner.is_running:
+                req_st = item.get('status')
+                if req_st in ('Ready', 'Queued', 'Paused'):
+                    row.status = req_st
+                    cur_dict['status'] = req_st
+            _save_bulk_item_dict(row, cur_dict)
+
+    db.session.commit()
+
 
 def _compute_bulk_output_name(task_name, target_fmt_name, fmt_default_filename):
     import re
@@ -5166,65 +5386,89 @@ def _compute_bulk_output_name(task_name, target_fmt_name, fmt_default_filename):
         descriptive_base = pattern or target_fmt_name
     return descriptive_base, descriptive_fixed_ext
 
+
 def _run_bulk_worker(username):
     import time
-    state = _get_user_bulk_state(username)
-    try:
-        while True:
-            with BULK_LOCK:
-                if not state['is_running'] or state['stop_requested']:
+    uname = username or 'default_user'
+    with app.app_context():
+        try:
+            while True:
+                db.session.expire_all()
+                runner = db.session.get(BulkRunnerState, uname)
+                if not runner or not runner.is_running or runner.stop_requested:
                     break
-                is_paused = state['is_paused']
+                runner.worker_heartbeat = time.time()
+                is_paused = bool(runner.is_paused)
+                db.session.commit()
 
-            if is_paused:
-                time.sleep(0.3)
-                continue
+                if is_paused:
+                    time.sleep(0.4)
+                    continue
 
-            # Find next Ready or Queued task
-            target_task = None
-            with BULK_LOCK:
-                for t in state['queue']:
-                    if t.get('status') in ('Ready', 'Queued'):
-                        target_task = t
-                        break
-                if not target_task:
-                    state['is_running'] = False
-                    state['is_paused'] = False
-                    state['stop_requested'] = False
+                # Pick pre-claimed Processing task first, or next Ready / Queued task
+                db.session.expire_all()
+                target_row = (
+                    BulkQueueItem.query
+                    .filter(BulkQueueItem.username == uname, BulkQueueItem.status == 'Processing')
+                    .order_by(BulkQueueItem.sort_order.asc(), BulkQueueItem.id.asc())
+                    .first()
+                )
+                if not target_row:
+                    target_row = (
+                        BulkQueueItem.query
+                        .filter(BulkQueueItem.username == uname, BulkQueueItem.status.in_(('Ready', 'Queued')))
+                        .order_by(BulkQueueItem.sort_order.asc(), BulkQueueItem.id.asc())
+                        .first()
+                    )
+
+                runner = db.session.get(BulkRunnerState, uname)
+                if not target_row:
+                    if runner:
+                        runner.is_running = False
+                        runner.is_paused = False
+                        runner.stop_requested = False
+                        db.session.commit()
                     break
 
+                target_task_id = str(target_row.task_id)
+                target_task = _load_bulk_item_dict(target_row)
+                if target_row.status != 'Processing' or not target_task.get('startTimeStr'):
+                    target_task['startTimeStr'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
+                target_row.status = 'Processing'
                 target_task['status'] = 'Processing'
-                target_task['startTimeStr'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
                 target_task['actualTokens'] = 0
                 target_task['actualCost'] = 0
                 target_task['actualCurrency'] = None
                 target_task['actualSymbol'] = None
                 target_task['errorMsg'] = ''
-                settings = dict(state.get('settings') or {})
-                sess_data = dict(state.get('session_data') or {})
+                _save_bulk_item_dict(target_row, target_task)
+                if runner:
+                    runner.worker_heartbeat = time.time()
+                settings = json.loads((runner.settings_json if runner else '{}') or '{}')
+                sess_data = json.loads((runner.session_json if runner else '{}') or '{}')
+                code_content_val = target_row.code_content or ''
+                db.session.commit()
 
-            start_ts = time.time()
-            try:
-                task_target_fmt = target_task.get('targetFormat') or ''
-                delivery_type = target_task.get('delivery') or 'local'
-                server_folder = target_task.get('serverFolder') or ''
-                output_type = target_task.get('outputType') or 'html'
-                ai_model_val = target_task.get('aiModel') or settings.get('globalModel') or 'Auto'
-                persona = settings.get('persona') or 'act as an expert software engineer'
-                enable_dlp = bool(settings.get('enableDlp', False))
-                preprocess_script = settings.get('preprocessScript') or ''
-                postprocess_script = settings.get('postprocessScript') or ''
+                start_ts = time.time()
+                try:
+                    task_target_fmt = target_task.get('targetFormat') or ''
+                    delivery_type = target_task.get('delivery') or 'local'
+                    server_folder = target_task.get('serverFolder') or ''
+                    output_type = target_task.get('outputType') or 'html'
+                    ai_model_val = target_task.get('aiModel') or settings.get('globalModel') or 'Auto'
+                    persona = settings.get('persona') or 'act as an expert software engineer'
+                    enable_dlp = bool(settings.get('enableDlp', False))
+                    preprocess_script = settings.get('preprocessScript') or ''
+                    postprocess_script = settings.get('postprocessScript') or ''
 
-                # Resolve model and format details inside app_context
-                model_name = ai_model_val
-                model_id = None
-                fmt_default_filename = ''
-                profile_chat_messages = []
+                    model_name = ai_model_val
+                    model_id = None
+                    fmt_default_filename = ''
+                    profile_chat_messages = []
 
-                with app.app_context():
                     m_cfg = None
                     if str(ai_model_val).isdigit():
-                        m_cfg = ModelConfig.query.get(int(ai_model_val))
+                        m_cfg = db.session.get(ModelConfig, int(ai_model_val))
                     if not m_cfg and ai_model_val:
                         m_cfg = ModelConfig.query.filter_by(name=str(ai_model_val)).first()
                     if m_cfg:
@@ -5237,251 +5481,307 @@ def _run_bulk_worker(username):
 
                     chat_hist_id = target_task.get('chatHistory')
                     if chat_hist_id:
-                        sc = SavedChat.query.filter_by(chat_id=str(chat_hist_id), username=username).first()
+                        sc = SavedChat.query.filter_by(chat_id=str(chat_hist_id), username=uname).first()
                         if sc and sc.messages:
                             try:
                                 profile_chat_messages = json.loads(sc.messages)
                             except Exception:
                                 profile_chat_messages = []
 
-                # Determine source code payload
-                if target_task.get('codeContent'):
-                    code = target_task['codeContent']
-                elif target_task.get('type') == 'Server':
-                    code = f"[SERVER_FILE:{target_task.get('name', '')}]"
-                else:
-                    code = target_task.get('name', '')
+                    if code_content_val:
+                        code = code_content_val
+                    elif target_task.get('type') == 'Server':
+                        code = f"[SERVER_FILE:{target_task.get('name', '')}]"
+                    else:
+                        code = target_task.get('name', '')
 
-                descriptive_base, descriptive_fixed_ext = _compute_bulk_output_name(
-                    target_task.get('name', 'output'),
-                    task_target_fmt,
-                    fmt_default_filename
-                )
+                    descriptive_base, descriptive_fixed_ext = _compute_bulk_output_name(
+                        target_task.get('name', 'output'),
+                        task_target_fmt,
+                        fmt_default_filename
+                    )
 
-                output_path = ''
-                if delivery_type == 'server' and server_folder:
-                    clean_folder = server_folder.rstrip('/')
-                    target_ext = '.' + (descriptive_fixed_ext or output_type or 'txt')
-                    output_path = (f"{clean_folder}/" if clean_folder else '') + descriptive_base + target_ext
+                    output_path = ''
+                    if delivery_type == 'server' and server_folder:
+                        clean_folder = server_folder.rstrip('/')
+                        target_ext = '.' + (descriptive_fixed_ext or output_type or 'txt')
+                        output_path = (f"{clean_folder}/" if clean_folder else '') + descriptive_base + target_ext
 
-                instructions = (
-                    f"You are acting as an expert analyst/developer. Generate or convert a complete {task_target_fmt} "
-                    f"output from the provided source content. Format the output appropriately (as structured rich HTML "
-                    f"for document targets, or clean code for code targets). Do NOT include any preamble, explanation, "
-                    f"or markdown code fences — output the final result only."
-                )
+                    instructions = (
+                        f"You are acting as an expert analyst/developer. Generate or convert a complete {task_target_fmt} "
+                        f"output from the provided source content. Format the output appropriately (as structured rich HTML "
+                        f"for document targets, or clean code for code targets). Do NOT include any preamble, explanation, "
+                        f"or markdown code fences — output the final result only."
+                    )
 
-                with app.test_client() as client:
-                    with client.session_transaction() as sess:
-                        for k, v in sess_data.items():
-                            sess[k] = v
-                        if 'username' not in sess:
-                            sess['username'] = username
+                    actual_tokens = 0
+                    actual_cost = 0.0
+                    actual_currency = None
+                    actual_symbol = None
 
-                    # Analyze instructions if chatHistory is configured
-                    instructions_list = []
-                    if profile_chat_messages:
-                        try:
-                            an_res = client.post('/api/analyze_instructions', json={"messages": profile_chat_messages})
-                            if an_res.status_code == 200:
-                                an_data = an_res.get_json() or {}
-                                instructions_list = an_data.get('instructions') or []
-                            else:
-                                instructions_list = [m.get('content', '') for m in profile_chat_messages if m.get('role') == 'user']
-                        except Exception:
-                            instructions_list = [m.get('content', '') for m in profile_chat_messages if m.get('role') == 'user']
-
-                    # Check if stopped or paused before initial conversion
-                    with BULK_LOCK:
-                        if state['stop_requested'] or not state['is_running']:
-                            target_task['status'] = 'Ready'
-                            break
-                        if target_task.get('status') == 'Paused':
-                            continue
-
-                    payload = {
-                        "username": username,
-                        "module": "Bulk Processor",
-                        "remarks": target_task.get('remarks') or '',
-                        "code": code,
-                        "input_file_path": target_task.get('name', '') if target_task.get('type') == 'Server' else '',
-                        "source_name": target_task.get('name', ''),
-                        "action": task_target_fmt,
-                        "instructions": instructions,
-                        "chat_history": [],
-                        "model": model_name,
-                        "model_id": model_id,
-                        "persona": persona,
-                        "enableDlp": enable_dlp,
-                        "output_file_path": output_path,
-                        "template_content": "",
-                        "source_references": [],
-                        "preprocess_script": preprocess_script,
-                        "postprocess_script": postprocess_script
-                    }
-
-                    res = client.post('/api/convert', json=payload)
-                    result = res.get_json(silent=True) or {}
-                    if res.status_code != 200 or result.get('error'):
-                        raise RuntimeError(result.get('error') or f"API error on initial conversion (HTTP {res.status_code})")
-
-                    def _add_actual(r):
+                    def _accum_usage(r):
+                        nonlocal actual_tokens, actual_cost, actual_currency, actual_symbol
                         u = (r or {}).get('usage')
                         if not u:
                             return
-                        with BULK_LOCK:
-                            target_task['actualTokens'] = (target_task.get('actualTokens') or 0) + (u.get('total_tokens') or 0)
-                            target_task['actualCost'] = (target_task.get('actualCost') or 0) + (u.get('cost_preferred') or 0)
-                            target_task['actualCurrency'] = u.get('currency') or target_task.get('actualCurrency')
-                            target_task['actualSymbol'] = u.get('currency_symbol') or target_task.get('actualSymbol')
+                        actual_tokens += int(u.get('total_tokens') or 0)
+                        actual_cost += float(u.get('cost_preferred') or 0.0)
+                        actual_currency = u.get('currency') or actual_currency
+                        actual_symbol = u.get('currency_symbol') or actual_symbol
 
-                    _add_actual(result)
+                    with app.test_client() as client:
+                        with client.session_transaction() as sess:
+                            for k, v in sess_data.items():
+                                sess[k] = v
+                            if 'username' not in sess:
+                                sess['username'] = uname
 
-                    if result.get('saved_file_path'):
-                        output_path = result['saved_file_path']
+                        instructions_list = []
+                        if profile_chat_messages:
+                            try:
+                                an_res = client.post('/api/analyze_instructions', json={"messages": profile_chat_messages})
+                                if an_res.status_code == 200:
+                                    an_data = an_res.get_json() or {}
+                                    instructions_list = an_data.get('instructions') or []
+                                else:
+                                    instructions_list = [m.get('content', '') for m in profile_chat_messages if m.get('role') == 'user']
+                            except Exception:
+                                instructions_list = [m.get('content', '') for m in profile_chat_messages if m.get('role') == 'user']
 
-                    current_output = result.get('output_text') or ''
+                        db.session.expire_all()
+                        runner = db.session.get(BulkRunnerState, uname)
+                        cur_row = BulkQueueItem.query.filter_by(username=uname, task_id=target_task_id).first()
+                        if not runner or runner.stop_requested or not runner.is_running:
+                            if cur_row and cur_row.status == 'Processing':
+                                d = _load_bulk_item_dict(cur_row)
+                                cur_row.status = 'Ready'
+                                _save_bulk_item_dict(cur_row, d)
+                                db.session.commit()
+                            break
+                        if not cur_row or cur_row.status == 'Paused':
+                            continue
+                        runner.worker_heartbeat = time.time()
+                        db.session.commit()
 
-                    # Replay chat history steps sequentially
-                    temp_history = []
-                    aborted_task = False
-                    for user_msg in instructions_list:
-                        with BULK_LOCK:
-                            if state['stop_requested'] or not state['is_running']:
-                                target_task['status'] = 'Ready'
-                                aborted_task = True
-                                break
-                            if target_task.get('status') == 'Paused':
-                                aborted_task = True
-                                break
-                        while True:
-                            with BULK_LOCK:
-                                if not state['is_paused'] or state['stop_requested'] or not state['is_running']:
-                                    break
-                            time.sleep(0.3)
-
-                        temp_history.append({"role": "user", "content": user_msg})
-                        refinement_payload = {
-                            "username": username,
+                        payload = {
+                            "username": uname,
                             "module": "Bulk Processor",
                             "remarks": target_task.get('remarks') or '',
-                            "code": current_output,
+                            "code": code,
+                            "input_file_path": target_task.get('name', '') if target_task.get('type') == 'Server' else '',
                             "source_name": target_task.get('name', ''),
                             "action": task_target_fmt,
-                            "instructions": f"The user previously generated output. Refine it based on this request: {user_msg}. Return the full updated output.",
-                            "chat_history": list(temp_history),
+                            "instructions": instructions,
+                            "chat_history": [],
                             "model": model_name,
                             "model_id": model_id,
                             "persona": persona,
                             "enableDlp": enable_dlp,
                             "output_file_path": output_path,
                             "template_content": "",
-                            "source_references": []
+                            "source_references": [],
+                            "preprocess_script": preprocess_script,
+                            "postprocess_script": postprocess_script
                         }
-                        res = client.post('/api/convert', json=refinement_payload)
+
+                        res = client.post('/api/convert', json=payload)
                         result = res.get_json(silent=True) or {}
                         if res.status_code != 200 or result.get('error'):
-                            raise RuntimeError(result.get('error') or f"API error during refinement step: \"{user_msg}\"")
-                        _add_actual(result)
+                            raise RuntimeError(result.get('error') or f"API error on initial conversion (HTTP {res.status_code})")
+
+                        _accum_usage(result)
+                        if result.get('saved_file_path'):
+                            output_path = result['saved_file_path']
                         current_output = result.get('output_text') or ''
-                        temp_history.append({"role": "assistant", "content": "Output updated as requested."})
 
-                    if aborted_task:
-                        continue
+                        temp_history = []
+                        aborted_task = False
+                        for user_msg in instructions_list:
+                            db.session.expire_all()
+                            runner = db.session.get(BulkRunnerState, uname)
+                            cur_row = BulkQueueItem.query.filter_by(username=uname, task_id=target_task_id).first()
+                            if not runner or runner.stop_requested or not runner.is_running:
+                                if cur_row and cur_row.status == 'Processing':
+                                    d = _load_bulk_item_dict(cur_row)
+                                    cur_row.status = 'Ready'
+                                    _save_bulk_item_dict(cur_row, d)
+                                    db.session.commit()
+                                aborted_task = True
+                                break
+                            if not cur_row or cur_row.status == 'Paused':
+                                aborted_task = True
+                                break
 
-                with BULK_LOCK:
-                    if state['stop_requested'] or not state['is_running']:
-                        target_task['status'] = 'Ready'
-                        break
-                    if target_task.get('status') == 'Paused':
-                        continue
-                    target_task['compTime'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
-                    target_task['elapsed'] = f"{time.time() - start_ts:.1f}s"
-                    target_task['status'] = 'Done'
-                    if delivery_type == 'local' and current_output:
-                        target_task['outputText'] = current_output
-                        target_task['descriptiveBaseName'] = descriptive_base
-                        target_task['descriptiveFixedExt'] = descriptive_fixed_ext
-                        target_task['pendingDownload'] = True
+                            while True:
+                                db.session.expire_all()
+                                runner = db.session.get(BulkRunnerState, uname)
+                                if not runner or not runner.is_paused or runner.stop_requested or not runner.is_running:
+                                    break
+                                runner.worker_heartbeat = time.time()
+                                db.session.commit()
+                                time.sleep(0.4)
 
-                # Trigger optional saved Workflow for this job (non-blocking)
-                wf_id_val = target_task.get('workflowId')
-                if wf_id_val:
-                    try:
-                        wf_def = _resolve_workflow_by_ref(wf_id_val)
-                        if wf_def:
-                            wf_cfg = json.loads(wf_def.config_json or "{}")
-                            run_uid = f"wfrun_{int(time.time())}_{uuid.uuid4().hex[:6]}"
-                            review_token = uuid.uuid4().hex
-                            wf_ctx = {
-                                "host_url": "http://localhost:8080",
-                                "input_code": current_output or code,
-                                "input_file_path": output_path or (target_task.get('name', '') if target_task.get('type') == 'Server' else ''),
-                                "input_files": [],
+                            temp_history.append({"role": "user", "content": user_msg})
+                            refinement_payload = {
+                                "username": uname,
+                                "module": "Bulk Processor",
+                                "remarks": target_task.get('remarks') or '',
+                                "code": current_output,
                                 "source_name": target_task.get('name', ''),
-                                "source_references": [],
-                                "overrides": {k: v for k, v in {
-                                    "artefact": task_target_fmt,
-                                    "output_type": output_type,
-                                    "target_folder": server_folder,
-                                    "model": model_name,
-                                    "instructions": target_task.get('remarks') or '',
-                                }.items() if v}
+                                "action": task_target_fmt,
+                                "instructions": f"The user previously generated output. Refine it based on this request: {user_msg}. Return the full updated output.",
+                                "chat_history": list(temp_history),
+                                "model": model_name,
+                                "model_id": model_id,
+                                "persona": persona,
+                                "enableDlp": enable_dlp,
+                                "output_file_path": output_path,
+                                "template_content": "",
+                                "source_references": []
                             }
-                            run_rec = WorkflowRun(
-                                run_uid=run_uid,
-                                workflow_id=wf_def.id,
-                                workflow_name=wf_def.name,
-                                status="Running",
-                                triggered_by=username,
-                                trigger_source="Bulk Processor",
-                                current_node_id="node_start",
-                                context_json=json.dumps(wf_ctx),
-                                logs_json="[]",
-                                review_token=review_token,
-                                started_at=datetime.utcnow()
-                            )
-                            db.session.add(run_rec)
-                            db.session.commit()
-                            log_audit(username, "Trigger Workflow (Bulk Processor)", f"Started workflow '{wf_def.name}' (Run {run_uid}) for '{target_task.get('name', '')}'")
+                            res = client.post('/api/convert', json=refinement_payload)
+                            result = res.get_json(silent=True) or {}
+                            if res.status_code != 200 or result.get('error'):
+                                raise RuntimeError(result.get('error') or f"API error during refinement step: \"{user_msg}\"")
+                            _accum_usage(result)
+                            current_output = result.get('output_text') or ''
+                            temp_history.append({"role": "assistant", "content": "Output updated as requested."})
 
-                            with BULK_LOCK:
-                                target_task['workflowRunUid'] = run_uid
-                                target_task['workflowStatus'] = 'Running'
-                                target_task['workflowReviewToken'] = review_token
+                        if aborted_task:
+                            continue
 
-                            def _bg_bulk_wf(target_uid, cfg_dict):
-                                with app.app_context():
-                                    try:
-                                        from workflow_engine import execute_workflow_run
-                                        rec = WorkflowRun.query.filter_by(run_uid=target_uid).first()
-                                        if not rec:
-                                            return
-                                        hlp = _get_workflow_helpers()
-                                        execute_workflow_run(app, db, rec, cfg_dict, hlp, visual_pacing=True)
-                                    except Exception as wf_err:
-                                        print(f"[Bulk Workflow Error] {wf_err}")
-
-                            threading.Thread(target=_bg_bulk_wf, args=(run_uid, wf_cfg), daemon=True).start()
-                    except Exception as wf_trigger_err:
-                        with BULK_LOCK:
-                            target_task['workflowStatus'] = f"Error: {wf_trigger_err}"
-
-            except Exception as e:
-                with BULK_LOCK:
-                    if state['stop_requested']:
-                        target_task['status'] = 'Ready'
+                    db.session.expire_all()
+                    runner = db.session.get(BulkRunnerState, uname)
+                    cur_row = BulkQueueItem.query.filter_by(username=uname, task_id=target_task_id).first()
+                    if not cur_row:
+                        continue
+                    if not runner or runner.stop_requested or not runner.is_running:
+                        d = _load_bulk_item_dict(cur_row)
+                        cur_row.status = 'Ready'
+                        _save_bulk_item_dict(cur_row, d)
+                        db.session.commit()
                         break
-                    target_task['status'] = 'Error'
-                    target_task['compTime'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
-                    target_task['elapsed'] = f"{time.time() - start_ts:.1f}s"
-                    target_task['errorMsg'] = str(e)
-    finally:
-        with BULK_LOCK:
-            state['is_running'] = False
-            state['is_paused'] = False
-            state['stop_requested'] = False
-            state['worker_thread'] = None
+                    if cur_row.status == 'Paused':
+                        continue
+
+                    done_dict = _load_bulk_item_dict(cur_row)
+                    done_dict['compTime'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
+                    done_dict['elapsed'] = f"{time.time() - start_ts:.1f}s"
+                    done_dict['actualTokens'] = actual_tokens
+                    done_dict['actualCost'] = actual_cost
+                    done_dict['actualCurrency'] = actual_currency
+                    done_dict['actualSymbol'] = actual_symbol
+                    cur_row.status = 'Done'
+                    done_dict['status'] = 'Done'
+                    if delivery_type == 'local' and current_output:
+                        cur_row.output_text = current_output
+                        done_dict['descriptiveBaseName'] = descriptive_base
+                        done_dict['descriptiveFixedExt'] = descriptive_fixed_ext
+                        done_dict['pendingDownload'] = True
+                    _save_bulk_item_dict(cur_row, done_dict)
+                    runner.worker_heartbeat = time.time()
+                    db.session.commit()
+
+                    # Trigger optional saved Workflow for this job (non-blocking)
+                    wf_id_val = done_dict.get('workflowId')
+                    if wf_id_val:
+                        try:
+                            wf_def = _resolve_workflow_by_ref(wf_id_val)
+                            if wf_def:
+                                wf_cfg = json.loads(wf_def.config_json or "{}")
+                                run_uid = f"wfrun_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+                                review_token = uuid.uuid4().hex
+                                wf_ctx = {
+                                    "host_url": "http://localhost:8080",
+                                    "input_code": current_output or code,
+                                    "input_file_path": output_path or (done_dict.get('name', '') if done_dict.get('type') == 'Server' else ''),
+                                    "input_files": [],
+                                    "source_name": done_dict.get('name', ''),
+                                    "source_references": [],
+                                    "overrides": {k: v for k, v in {
+                                        "artefact": task_target_fmt,
+                                        "output_type": output_type,
+                                        "target_folder": server_folder,
+                                        "model": model_name,
+                                        "instructions": done_dict.get('remarks') or '',
+                                    }.items() if v}
+                                }
+                                run_rec = WorkflowRun(
+                                    run_uid=run_uid,
+                                    workflow_id=wf_def.id,
+                                    workflow_name=wf_def.name,
+                                    status="Running",
+                                    triggered_by=uname,
+                                    trigger_source="Bulk Processor",
+                                    current_node_id="node_start",
+                                    context_json=json.dumps(wf_ctx),
+                                    logs_json="[]",
+                                    review_token=review_token,
+                                    started_at=datetime.utcnow()
+                                )
+                                db.session.add(run_rec)
+                                cur_row = BulkQueueItem.query.filter_by(username=uname, task_id=target_task_id).first()
+                                if cur_row:
+                                    d2 = _load_bulk_item_dict(cur_row)
+                                    d2['workflowRunUid'] = run_uid
+                                    d2['workflowStatus'] = 'Running'
+                                    d2['workflowReviewToken'] = review_token
+                                    _save_bulk_item_dict(cur_row, d2)
+                                db.session.commit()
+                                log_audit(uname, "Trigger Workflow (Bulk Processor)", f"Started workflow '{wf_def.name}' (Run {run_uid}) for '{done_dict.get('name', '')}'")
+
+                                def _bg_bulk_wf(target_uid, cfg_dict):
+                                    with app.app_context():
+                                        try:
+                                            from workflow_engine import execute_workflow_run
+                                            rec = WorkflowRun.query.filter_by(run_uid=target_uid).first()
+                                            if not rec:
+                                                return
+                                            hlp = _get_workflow_helpers()
+                                            execute_workflow_run(app, db, rec, cfg_dict, hlp, visual_pacing=True)
+                                        except Exception as wf_err:
+                                            print(f"[Bulk Workflow Error] {wf_err}")
+
+                                threading.Thread(target=_bg_bulk_wf, args=(run_uid, wf_cfg), daemon=True).start()
+                        except Exception as wf_trigger_err:
+                            cur_row = BulkQueueItem.query.filter_by(username=uname, task_id=target_task_id).first()
+                            if cur_row:
+                                d2 = _load_bulk_item_dict(cur_row)
+                                d2['workflowStatus'] = f"Error: {wf_trigger_err}"
+                                _save_bulk_item_dict(cur_row, d2)
+                                db.session.commit()
+
+                except Exception as e:
+                    db.session.expire_all()
+                    runner = db.session.get(BulkRunnerState, uname)
+                    cur_row = BulkQueueItem.query.filter_by(username=uname, task_id=target_task_id).first()
+                    if cur_row:
+                        err_dict = _load_bulk_item_dict(cur_row)
+                        if runner and runner.stop_requested:
+                            cur_row.status = 'Ready'
+                            _save_bulk_item_dict(cur_row, err_dict)
+                            db.session.commit()
+                            break
+                        cur_row.status = 'Error'
+                        err_dict['status'] = 'Error'
+                        err_dict['compTime'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
+                        err_dict['elapsed'] = f"{time.time() - start_ts:.1f}s"
+                        err_dict['errorMsg'] = str(e)
+                        _save_bulk_item_dict(cur_row, err_dict)
+                        db.session.commit()
+        finally:
+            try:
+                db.session.expire_all()
+                runner = db.session.get(BulkRunnerState, uname)
+                if runner:
+                    runner.is_running = False
+                    runner.is_paused = False
+                    runner.stop_requested = False
+                    db.session.commit()
+            except Exception:
+                db.session.rollback()
+            with BULK_LOCK:
+                BULK_LOCAL_THREADS.pop(uname, None)
 
 
 @app.route('/api/bulk/state', methods=['GET'])
@@ -5489,29 +5789,7 @@ def get_bulk_state():
     auth_user_obj, err_resp = authenticate_api_or_session(required_features=['Bulk Upload'], require_write=False)
     if err_resp:
         return err_resp
-    username = auth_user_obj.username
-    state = _get_user_bulk_state(username)
-    with BULK_LOCK:
-        run_uids = [
-            t['workflowRunUid'] for t in state['queue']
-            if t.get('workflowRunUid') and t.get('workflowStatus') not in ('Completed', 'Failed', 'Rejected')
-        ]
-    if run_uids:
-        runs = WorkflowRun.query.filter(WorkflowRun.run_uid.in_(run_uids)).all()
-        run_map = {r.run_uid: r for r in runs}
-        with BULK_LOCK:
-            for t in state['queue']:
-                uid = t.get('workflowRunUid')
-                if uid and uid in run_map:
-                    t['workflowStatus'] = run_map[uid].status
-                    if run_map[uid].review_token:
-                        t['workflowReviewToken'] = run_map[uid].review_token
-    with BULK_LOCK:
-        return jsonify({
-            "queue": [_serialize_bulk_task(t) for t in state['queue']],
-            "is_running": state['is_running'],
-            "is_paused": state['is_paused']
-        })
+    return jsonify(_build_bulk_state_payload(auth_user_obj.username))
 
 
 @app.route('/api/bulk/sync', methods=['POST'])
@@ -5521,55 +5799,75 @@ def sync_bulk_queue():
         return err_resp
     data = request.json or {}
     username = auth_user_obj.username
-    state = _get_user_bulk_state(username)
     incoming_queue = data.get('queue')
     replace_all = bool(data.get('replace_all', False))
-    with BULK_LOCK:
-        if isinstance(incoming_queue, list):
-            _merge_bulk_queue(state, incoming_queue, replace_all=replace_all)
-        return jsonify({
-            "queue": [_serialize_bulk_task(t) for t in state['queue']],
-            "is_running": state['is_running'],
-            "is_paused": state['is_paused']
-        })
+    if isinstance(incoming_queue, list):
+        _sync_bulk_queue_db(username, incoming_queue, replace_all=replace_all)
+    return jsonify(_build_bulk_state_payload(username))
 
 
 @app.route('/api/bulk/start', methods=['POST'])
 def start_bulk_queue():
+    import time
     auth_user_obj, err_resp = authenticate_api_or_session(required_features=['Bulk Upload'], require_write=True)
     if err_resp:
         return err_resp
     data = request.json or {}
     username = auth_user_obj.username
-    state = _get_user_bulk_state(username)
+    runner = _get_or_create_bulk_runner(username)
     incoming_queue = data.get('queue')
+    if isinstance(incoming_queue, list):
+        _sync_bulk_queue_db(username, incoming_queue, replace_all=not runner.is_running)
+
+    runner = _get_or_create_bulk_runner(username)
+    runner.settings_json = json.dumps({
+        "globalModel": data.get('globalModel') or 'Auto',
+        "persona": data.get('persona') or 'act as an expert software engineer',
+        "enableDlp": bool(data.get('enableDlp', False)),
+        "preprocessScript": data.get('preprocessScript') or '',
+        "postprocessScript": data.get('postprocessScript') or ''
+    })
+    runner.session_json = json.dumps({
+        "username": username,
+        "roles": list(session.get('roles', [])),
+        "features": list(session.get('features', []))
+    })
+    runner.stop_requested = False
+    runner.is_paused = False
+
     with BULK_LOCK:
-        if isinstance(incoming_queue, list):
-            _merge_bulk_queue(state, incoming_queue, replace_all=not state['is_running'])
-        state['settings'] = {
-            "globalModel": data.get('globalModel') or 'Auto',
-            "persona": data.get('persona') or 'act as an expert software engineer',
-            "enableDlp": bool(data.get('enableDlp', False)),
-            "preprocessScript": data.get('preprocessScript') or '',
-            "postprocessScript": data.get('postprocessScript') or ''
-        }
-        state['session_data'] = {
-            "username": username,
-            "roles": list(session.get('roles', [])),
-            "features": list(session.get('features', []))
-        }
-        state['stop_requested'] = False
-        state['is_paused'] = False
-        if not state['is_running'] or state['worker_thread'] is None or not state['worker_thread'].is_alive():
-            state['is_running'] = True
-            t = threading.Thread(target=_run_bulk_worker, args=(username,), daemon=True)
-            state['worker_thread'] = t
-            t.start()
-        return jsonify({
-            "queue": [_serialize_bulk_task(t) for t in state['queue']],
-            "is_running": state['is_running'],
-            "is_paused": state['is_paused']
-        })
+        local_t = BULK_LOCAL_THREADS.get(username)
+        already_active = bool(
+            (local_t and local_t.is_alive())
+            or (runner.is_running and (time.time() - float(runner.worker_heartbeat or 0.0)) < 25)
+        )
+        if not already_active:
+            first_ready = (
+                BulkQueueItem.query
+                .filter(BulkQueueItem.username == username, BulkQueueItem.status.in_(('Ready', 'Queued')))
+                .order_by(BulkQueueItem.sort_order.asc(), BulkQueueItem.id.asc())
+                .first()
+            )
+            if first_ready:
+                d = _load_bulk_item_dict(first_ready)
+                first_ready.status = 'Processing'
+                d['status'] = 'Processing'
+                d['startTimeStr'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
+                d['errorMsg'] = ''
+                _save_bulk_item_dict(first_ready, d)
+                runner.is_running = True
+                runner.worker_heartbeat = time.time()
+                db.session.commit()
+                t = threading.Thread(target=_run_bulk_worker, args=(username,), daemon=True)
+                BULK_LOCAL_THREADS[username] = t
+                t.start()
+            else:
+                runner.is_running = False
+                db.session.commit()
+        else:
+            db.session.commit()
+
+    return jsonify(_build_bulk_state_payload(username))
 
 
 @app.route('/api/bulk/pause', methods=['POST'])
@@ -5579,17 +5877,13 @@ def pause_bulk_queue():
         return err_resp
     data = request.json or {}
     username = auth_user_obj.username
-    state = _get_user_bulk_state(username)
-    with BULK_LOCK:
-        if 'paused' in data:
-            state['is_paused'] = bool(data['paused'])
-        else:
-            state['is_paused'] = not state['is_paused']
-        return jsonify({
-            "queue": [_serialize_bulk_task(t) for t in state['queue']],
-            "is_running": state['is_running'],
-            "is_paused": state['is_paused']
-        })
+    runner = _get_or_create_bulk_runner(username)
+    if 'paused' in data:
+        runner.is_paused = bool(data['paused'])
+    else:
+        runner.is_paused = not bool(runner.is_paused)
+    db.session.commit()
+    return jsonify(_build_bulk_state_payload(username))
 
 
 @app.route('/api/bulk/stop', methods=['POST'])
@@ -5597,21 +5891,18 @@ def stop_bulk_queue():
     auth_user_obj, err_resp = authenticate_api_or_session(required_features=['Bulk Upload'], require_write=True)
     if err_resp:
         return err_resp
-    data = request.json or {}
     username = auth_user_obj.username
-    state = _get_user_bulk_state(username)
-    with BULK_LOCK:
-        state['stop_requested'] = True
-        state['is_running'] = False
-        state['is_paused'] = False
-        for t in state['queue']:
-            if t.get('status') == 'Processing':
-                t['status'] = 'Ready'
-        return jsonify({
-            "queue": [_serialize_bulk_task(t) for t in state['queue']],
-            "is_running": state['is_running'],
-            "is_paused": state['is_paused']
-        })
+    runner = _get_or_create_bulk_runner(username)
+    runner.stop_requested = True
+    runner.is_running = False
+    runner.is_paused = False
+    proc_rows = BulkQueueItem.query.filter_by(username=username, status='Processing').all()
+    for r in proc_rows:
+        d = _load_bulk_item_dict(r)
+        r.status = 'Ready'
+        _save_bulk_item_dict(r, d)
+    db.session.commit()
+    return jsonify(_build_bulk_state_payload(username))
 
 
 @app.route('/api/bulk/task_action', methods=['POST'])
@@ -5624,35 +5915,42 @@ def bulk_task_action():
     username = auth_user_obj.username
     action = data.get('action')
     task_id = str(data.get('id', ''))
-    state = _get_user_bulk_state(username)
-    with BULK_LOCK:
-        if action == 'delete':
-            state['queue'] = [t for t in state['queue'] if str(t.get('id')) != task_id]
-        elif action == 'clear_done':
-            state['queue'] = [t for t in state['queue'] if t.get('status') in ('Ready', 'Queued', 'Processing', 'Paused')]
-        elif action == 'pause_all':
-            for t in state['queue']:
-                if t.get('status') in ('Processing', 'Ready', 'Queued'):
-                    t['status'] = 'Paused'
-        else:
-            for t in state['queue']:
-                if str(t.get('id')) == task_id:
-                    if action == 'pause' and t.get('status') in ('Ready', 'Queued', 'Processing'):
-                        t['status'] = 'Paused'
-                    elif action == 'resume' and t.get('status') == 'Paused':
-                        t['status'] = 'Ready'
-                    elif action == 'cancel' and t.get('status') in ('Ready', 'Queued', 'Processing', 'Paused'):
-                        t['status'] = 'Error'
-                        t['compTime'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
-                    elif action == 'ack_download':
-                        t['pendingDownload'] = False
-                        t.pop('outputText', None)
-                    break
-        return jsonify({
-            "queue": [_serialize_bulk_task(t) for t in state['queue']],
-            "is_running": state['is_running'],
-            "is_paused": state['is_paused']
-        })
+    if action == 'delete':
+        BulkQueueItem.query.filter_by(username=username, task_id=task_id).delete()
+    elif action == 'clear_done':
+        BulkQueueItem.query.filter(
+            BulkQueueItem.username == username,
+            ~BulkQueueItem.status.in_(('Ready', 'Queued', 'Processing', 'Paused'))
+        ).delete(synchronize_session=False)
+    elif action == 'pause_all':
+        rows = BulkQueueItem.query.filter(
+            BulkQueueItem.username == username,
+            BulkQueueItem.status.in_(('Processing', 'Ready', 'Queued'))
+        ).all()
+        for r in rows:
+            d = _load_bulk_item_dict(r)
+            r.status = 'Paused'
+            _save_bulk_item_dict(r, d)
+    else:
+        r = BulkQueueItem.query.filter_by(username=username, task_id=task_id).first()
+        if r:
+            d = _load_bulk_item_dict(r)
+            if action == 'pause' and r.status in ('Ready', 'Queued', 'Processing'):
+                r.status = 'Paused'
+                _save_bulk_item_dict(r, d)
+            elif action == 'resume' and r.status == 'Paused':
+                r.status = 'Ready'
+                _save_bulk_item_dict(r, d)
+            elif action == 'cancel' and r.status in ('Ready', 'Queued', 'Processing', 'Paused'):
+                r.status = 'Error'
+                d['compTime'] = time.strftime('%I:%M:%S %p').lstrip('0') or time.strftime('%H:%M:%S')
+                _save_bulk_item_dict(r, d)
+            elif action == 'ack_download':
+                d['pendingDownload'] = False
+                r.output_text = None
+                _save_bulk_item_dict(r, d)
+    db.session.commit()
+    return jsonify(_build_bulk_state_payload(username))
 
 
 # ===========================================================================
@@ -6377,7 +6675,17 @@ def manage_workflows():
         wf.updated_at = datetime.utcnow()
         action_label = "Update Workflow"
     else:
+        create_new = bool(data.get('create_new', False))
         existing_name = WorkflowDefinition.query.filter_by(name=name).first()
+        if existing_name and create_new:
+            suffix = 2
+            candidate = f"{name} ({suffix})"
+            while WorkflowDefinition.query.filter_by(name=candidate).first():
+                suffix += 1
+                candidate = f"{name} ({suffix})"
+            name = candidate
+            existing_name = None
+
         if existing_name:
             wf = existing_name
             wf.description = description or wf.description
@@ -6428,6 +6736,54 @@ def toggle_pin_workflow(wf_id):
     return jsonify({"status": "success", "workflow": _serialize_workflow_def(wf)})
 
 
+def _cleanup_workflow_run_workspaces(runs_list, target_users=None):
+    """Remove per-run workflow_workspace/<run_uid> scratch directories for deleted runs,
+    and prune any empty wfrun_* directories (or workflow_workspace itself if empty)."""
+    affected_users = set(target_users or [])
+    for r in (runs_list or []):
+        uname = r.triggered_by or 'admin'
+        affected_users.add(uname)
+        if r.run_uid:
+            try:
+                udir = os.path.join(BASE_USER_DIR, _validate_safe_username(uname))
+                ws_run = os.path.join(udir, 'workflow_workspace', os.path.basename(r.run_uid))
+                if os.path.isdir(ws_run) and _is_within_dir(udir, ws_run):
+                    shutil.rmtree(ws_run, ignore_errors=True)
+            except Exception:
+                pass
+
+    active_uids = {
+        row[0] for row in db.session.query(WorkflowRun.run_uid)
+        .filter(WorkflowRun.status.in_(('Running', 'WaitingApproval')))
+        .all()
+        if row[0]
+    }
+    for uname in affected_users:
+        try:
+            udir = os.path.join(BASE_USER_DIR, _validate_safe_username(uname))
+            ws_root = os.path.join(udir, 'workflow_workspace')
+            if not os.path.isdir(ws_root):
+                continue
+            for entry in os.scandir(ws_root):
+                if not entry.is_dir() or entry.name in active_uids:
+                    continue
+                # Prune empty directories (ignoring __pycache__ or empty review_attachments)
+                has_real_files = False
+                for root_d, dirs_d, files_d in os.walk(entry.path):
+                    if os.path.basename(root_d) == '__pycache__':
+                        continue
+                    real_f = [fn for fn in files_d if not fn.startswith('.') and not fn.endswith('.pyc')]
+                    if real_f:
+                        has_real_files = True
+                        break
+                if not has_real_files:
+                    shutil.rmtree(entry.path, ignore_errors=True)
+            if not any(True for _ in os.scandir(ws_root)):
+                os.rmdir(ws_root)
+        except Exception:
+            pass
+
+
 @app.route('/api/workflows/<int:wf_id>/reset_runs', methods=['POST'])
 def reset_workflow_runs(wf_id):
     user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=True)
@@ -6436,9 +6792,48 @@ def reset_workflow_runs(wf_id):
     wf = db.session.get(WorkflowDefinition, wf_id)
     if not wf:
         return jsonify({"error": "Workflow not found."}), 404
-    deleted_count = WorkflowRun.query.filter_by(workflow_id=wf_id).delete()
+    runs_to_del = WorkflowRun.query.filter_by(workflow_id=wf_id).all()
+    deleted_count = len(runs_to_del)
+    for r in runs_to_del:
+        db.session.delete(r)
     db.session.commit()
+    _cleanup_workflow_run_workspaces(runs_to_del, target_users=[user.username])
     log_audit(user.username, "Reset Workflow Runs", f"Cleared {deleted_count} run(s) and timers for workflow '{wf.name}' (ID {wf_id})")
+    return jsonify({"status": "success", "deleted_runs": deleted_count})
+
+
+@app.route('/api/workflows/runs/clear', methods=['POST'])
+def clear_all_workflow_runs():
+    from workflow_engine import OUTBOX_MESSAGES
+    user, err_resp = authenticate_api_or_session(required_features=['Workflow Manager'], require_write=True)
+    if err_resp:
+        return err_resp
+    data = request.get_json(silent=True) or {}
+    wf_id = data.get('workflow_id')
+    q = WorkflowRun.query
+    if wf_id and str(wf_id).isdigit():
+        q = q.filter_by(workflow_id=int(wf_id))
+    if not is_current_user_admin():
+        q = q.filter_by(triggered_by=user.username)
+    runs_to_del = q.all()
+    deleted_count = len(runs_to_del)
+    del_uids = {r.run_uid for r in runs_to_del if r.run_uid}
+    for r in runs_to_del:
+        db.session.delete(r)
+    db.session.commit()
+
+    if not wf_id:
+        if is_current_user_admin():
+            OUTBOX_MESSAGES.clear()
+        else:
+            OUTBOX_MESSAGES[:] = [m for m in OUTBOX_MESSAGES if m.get('run_uid') not in del_uids]
+    else:
+        OUTBOX_MESSAGES[:] = [m for m in OUTBOX_MESSAGES if m.get('run_uid') not in del_uids]
+
+    target_u = list(get_all_usernames()) if (is_current_user_admin() and not wf_id) else [user.username]
+    _cleanup_workflow_run_workspaces(runs_to_del, target_users=target_u)
+    scope_desc = f"workflow ID {wf_id}" if wf_id else "all workflows"
+    log_audit(user.username, "Clear Workflow Logs & Runs", f"Cleared {deleted_count} recorded run(s) and logs ({scope_desc})")
     return jsonify({"status": "success", "deleted_runs": deleted_count})
 
 

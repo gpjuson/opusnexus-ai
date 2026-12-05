@@ -552,6 +552,30 @@ Respond with ONLY a valid JSON object (no markdown fences, no commentary) matchi
 OUTBOX_MESSAGES = []
 
 
+def _prune_empty_run_workspace(user_dir, run_uid):
+    """Remove workflow_workspace/<run_uid> if no non-cache artefact files remain."""
+    if not user_dir or not run_uid:
+        return
+    try:
+        ws_root = os.path.join(user_dir, "workflow_workspace")
+        ws_run = os.path.join(ws_root, os.path.basename(run_uid))
+        if not os.path.isdir(ws_run):
+            return
+        has_real_files = False
+        for root_d, _, files_d in os.walk(ws_run):
+            if os.path.basename(root_d) == "__pycache__":
+                continue
+            if any(not fn.startswith(".") and not fn.endswith(".pyc") for fn in files_d):
+                has_real_files = True
+                break
+        if not has_real_files:
+            shutil.rmtree(ws_run, ignore_errors=True)
+            if os.path.isdir(ws_root) and not any(True for _ in os.scandir(ws_root)):
+                os.rmdir(ws_root)
+    except Exception:
+        pass
+
+
 def send_workflow_email(recipient, subject, body, run_uid=None, review_url=None):
     """Send an email via SMTP if configured, and always record it in OUTBOX_MESSAGES
     so users can view sent emails and click review URLs directly in the UI."""
@@ -1704,6 +1728,7 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 run_record.status = "Completed"
                 run_record.completed_at = datetime.utcnow()
                 _append_log(current_id, nlabel, "Completed", "Workflow completed successfully.")
+                _prune_empty_run_workspace(user_dir, run_record.run_uid)
                 log_audit(username, "Workflow Completed", f"Workflow '{run_record.workflow_name}' (Run {run_record.run_uid}) completed.")
                 return run_record
 
@@ -1723,10 +1748,12 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
             run_record.status = "Failed"
             run_record.completed_at = datetime.utcnow()
             db.session.commit()
+            _prune_empty_run_workspace(user_dir, run_record.run_uid)
             return run_record
 
     if run_record.status == "Running":
         run_record.status = "Completed"
         run_record.completed_at = datetime.utcnow()
         _append_log("node_end", "End", "Completed", "Workflow execution finished.")
+        _prune_empty_run_workspace(user_dir, run_record.run_uid)
     return run_record

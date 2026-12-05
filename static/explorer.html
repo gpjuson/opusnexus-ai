@@ -67,6 +67,8 @@
                             <tr>
                                 <th>Type</th>
                                 <th>Name</th>
+                                <th>Created</th>
+                                <th>Modified</th>
                                 <th>Size (Bytes)</th>
                                 <th>Actions</th>
                             </tr>
@@ -96,12 +98,15 @@
                 const res = await fetch(`/api/explorer?username=${USERNAME}&path=${path}`);
                 const data = await res.json();
                 const tbody = document.querySelector('#explorerTable tbody');
-                if (data.error) { tbody.innerHTML = `<tr><td colspan="4">Error: ${data.error}</td></tr>`; return; }
+                if (data.error) { tbody.innerHTML = `<tr><td colspan="6">Error: ${data.error}</td></tr>`; return; }
 
+                const fmtDt = (iso) => iso ? new Date(iso).toLocaleString() : '—';
                 tbody.innerHTML = data.items.map(i => `
                     <tr>
                         <td><span class="material-symbols-outlined">${i.is_dir ? 'folder' : 'draft'}</span></td>
                         <td><a href="${i.is_dir ? '#' : `/api/explorer_download?username=${USERNAME}&path=${path}${i.name}`}" onclick="${i.is_dir ? `loadExplorer('${path}${i.name}/'); return false;` : ''}">${i.name}</a></td>
+                        <td>${fmtDt(i.created_at)}</td>
+                        <td>${fmtDt(i.modified_at)}</td>
                         <td>${i.size}</td>
                         <td>
                             <button class="btn-sm" style="background:#ffe3e3; color:#c92a2a;" onclick="explorerAction('delete', '${path}${i.name}')">Delete</button>

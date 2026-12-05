@@ -15,6 +15,8 @@ const WorkflowManager = (() => {
     let runPollTimer = null;
     let inspectedLogNodeId = null;
     let fullLogFilter = 'all';
+    let runsScope = 'all';
+    let saveBannerTimer = null;
     let isDraggingNode = false;
     let lastLayoutCache = null;
     let workflowSearchQuery = '';
@@ -128,7 +130,7 @@ const WorkflowManager = (() => {
     }
 
     function setupDialogCloseHandlers() {
-        ['wfNodeDialog', 'wfRunDialog', 'wfRunsModal', 'wfTagDialog', 'wfOutboxDialog', 'wfNodeLogDialog', 'wfFullLogDialog'].forEach(id => {
+        ['wfNodeDialog', 'wfRunDialog', 'wfRunsModal', 'wfTagDialog', 'wfOutboxDialog', 'wfNodeLogDialog'].forEach(id => {
             const dlg = document.getElementById(id);
             if (dlg && !dlg._boundCloseReset) {
                 dlg.addEventListener('close', () => {
@@ -141,6 +143,20 @@ const WorkflowManager = (() => {
                         inspectedLogNodeId = null;
                     }
                 });
+                // Fallback for browsers without native <dialog closedby="any"> support
+                if (!('closedBy' in HTMLDialogElement.prototype) && dlg.getAttribute('closedby') === 'any') {
+                    dlg.addEventListener('click', (event) => {
+                        if (event.target !== dlg) return;
+                        const rect = dlg.getBoundingClientRect();
+                        const inside = (
+                            rect.top <= event.clientY &&
+                            event.clientY <= rect.top + rect.height &&
+                            rect.left <= event.clientX &&
+                            event.clientX <= rect.left + rect.width
+                        );
+                        if (!inside) dlg.close();
+                    });
+                }
                 dlg._boundCloseReset = true;
             }
         });
@@ -549,6 +565,7 @@ const WorkflowManager = (() => {
             }
             syncWorkflowEditorFields();
             renderFlowchart();
+            await saveCurrentWorkflow({ bannerText: 'Flowchart & prompt auto-saved!' });
         } catch (e) {
             alert('Error generating workflow: ' + e.message);
         } finally {
@@ -559,8 +576,10 @@ const WorkflowManager = (() => {
         }
     }
 
-    async function saveCurrentWorkflow() {
-        if (!canWriteWorkflow() || !currentWorkflow) return;
+    async function saveCurrentWorkflow(opts = {}) {
+        if (!canWriteWorkflow() || !currentWorkflow) return false;
+        const silent = Boolean(opts && opts.silent);
+        const bannerText = (opts && opts.bannerText) || 'Auto-saved!';
         const nameEl = document.getElementById('wfNameInput');
         const descEl = document.getElementById('wfDescInput');
         const promptEl = document.getElementById('wfMetaPromptInput');
@@ -568,6 +587,7 @@ const WorkflowManager = (() => {
         currentWorkflow.name = (nameEl ? nameEl.value.trim() : currentWorkflow.name) || 'Untitled Workflow';
         currentWorkflow.description = descEl ? descEl.value.trim() : (currentWorkflow.description || '');
         currentWorkflow.meta_prompt = promptEl ? promptEl.value.trim() : (currentWorkflow.meta_prompt || '');
+        const isCreatingNew = !currentWorkflow.id;
 
         try {
             const res = await fetch('/api/workflows', {
@@ -575,6 +595,7 @@ const WorkflowManager = (() => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     id: currentWorkflow.id,
+                    create_new: isCreatingNew,
                     name: currentWorkflow.name,
                     description: currentWorkflow.description,
                     meta_prompt: currentWorkflow.meta_prompt,
@@ -583,19 +604,27 @@ const WorkflowManager = (() => {
             });
             const data = await res.json();
             if (!res.ok || data.error) {
-                alert(data.error || 'Failed to save workflow.');
-                return;
+                if (!silent) alert(data.error || 'Failed to save workflow.');
+                return false;
             }
             currentWorkflow = data.workflow;
-            await loadWorkflows(currentWorkflow.id);
-            const statusBanner = document.getElementById('wfSaveBanner');
-            if (statusBanner) {
-                statusBanner.style.display = 'inline-flex';
-                statusBanner.innerText = 'Saved workflow & meta-prompt!';
-                setTimeout(() => { statusBanner.style.display = 'none'; }, 2800);
+            const listRes = await fetch('/api/workflows');
+            if (listRes.ok) {
+                workflows = await listRes.json();
+                renderWorkflowList();
             }
+            syncWorkflowEditorFields();
+            const statusBanner = document.getElementById('wfSaveBanner');
+            if (statusBanner && (!silent || opts.bannerText)) {
+                statusBanner.style.display = 'inline-flex';
+                statusBanner.innerText = bannerText;
+                if (saveBannerTimer) clearTimeout(saveBannerTimer);
+                saveBannerTimer = setTimeout(() => { statusBanner.style.display = 'none'; }, 2600);
+            }
+            return true;
         } catch (e) {
-            alert('Error saving workflow: ' + e.message);
+            if (!silent) alert('Error saving workflow: ' + e.message);
+            return false;
         }
     }
 
@@ -1068,6 +1097,7 @@ const WorkflowManager = (() => {
             if (hasMoved) {
                 isDraggingNode = false;
                 renderFlowchart();
+                saveCurrentWorkflow({ silent: true, bannerText: 'Diagram layout auto-saved!' });
             } else {
                 isDraggingNode = false;
                 handleNodeClick(nodeId);
@@ -1085,6 +1115,7 @@ const WorkflowManager = (() => {
             delete n.y;
         });
         renderFlowchart();
+        saveCurrentWorkflow({ silent: true, bannerText: 'Auto-layout saved!' });
     }
 
     function adjustZoom(delta) {
@@ -1257,105 +1288,22 @@ const WorkflowManager = (() => {
         }).join('');
     }
 
-    function openFullLogModal() {
-        const dlg = document.getElementById('wfFullLogDialog');
-        if (!dlg) return;
-        renderFullLogModalContent();
-        if (!dlg.open) dlg.showModal();
+    async function openFullLogModal() {
+        const nodeLogDlg = document.getElementById('wfNodeLogDialog');
+        if (nodeLogDlg && nodeLogDlg.open) nodeLogDlg.close();
+        await openRunsModal();
     }
 
     function setFullLogFilter(mode) {
         fullLogFilter = mode || 'all';
-        renderFullLogModalContent();
+        renderActiveRunDetails();
     }
 
-    function renderFullLogModalContent() {
-        const bodyEl = document.getElementById('wfFullLogBody');
-        if (!bodyEl) return;
-
-        const btnAll = document.getElementById('wfFullLogFilterAll');
-        const btnErr = document.getElementById('wfFullLogFilterErr');
-        if (btnAll) {
-            btnAll.style.background = fullLogFilter === 'all' ? '#e8f0fe' : '';
-            btnAll.style.borderColor = fullLogFilter === 'all' ? '#006494' : '';
-        }
-        if (btnErr) {
-            btnErr.style.background = fullLogFilter === 'errors' ? '#fff3cd' : '';
-            btnErr.style.borderColor = fullLogFilter === 'errors' ? '#d97706' : '';
-        }
-
-        if (!activeRun) {
-            bodyEl.innerHTML = `<div style="padding:20px; text-align:center; color:#64748b;">No workflow execution selected yet. Run a workflow or select a run from the right panel to view the full log across all nodes.</div>`;
-            return;
-        }
-
-        const ctx = activeRun.context || {};
-        const allLogs = Array.isArray(activeRun.logs) ? activeRun.logs : [];
-        const filteredLogs = fullLogFilter === 'errors'
-            ? allLogs.filter(lg => lg.status === 'Failed' || lg.status === 'Warning' || lg.stderr)
-            : allLogs;
-
-        const headerSummary = `
-            <div style="background:#0f172a; color:#e2e8f0; border-radius:8px; padding:12px 16px; font-family:monospace; font-size:12px; display:flex; flex-direction:column; gap:4px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                    <span style="font-weight:700; color:#38bdf8; font-size:13px;">WORKFLOW RUN: ${esc(activeRun.run_uid)} (${esc(activeRun.workflow_name || '')})</span>
-                    <span class="badge" style="background:${activeRun.status === 'Completed' ? '#166534' : (activeRun.status === 'Running' ? '#0284c7' : (activeRun.status === 'Failed' ? '#991b1b' : '#b45309'))}; color:#fff; font-size:11px;">
-                        ${activeRun.status === 'Running' ? '⟳ RUNNING LIVE' : esc(activeRun.status)}
-                    </span>
-                </div>
-                <div style="display:flex; flex-wrap:wrap; gap:16px; color:#94a3b8; font-size:11.5px;">
-                    <span><strong>Started:</strong> ${esc(activeRun.started_at || 'N/A')}</span>
-                    <span><strong>Ended:</strong> ${esc(activeRun.completed_at || (activeRun.status === 'Running' ? 'Running...' : 'N/A'))}</span>
-                    <span><strong>Total Elapsed:</strong> <span style="color:#4ade80;">${esc(activeRun.total_elapsed_display || ctx.total_elapsed_display || 'In progress')}</span></span>
-                    <span><strong>Steps Logged:</strong> ${allLogs.length}</span>
-                </div>
-            </div>
-        `;
-
-        if (!filteredLogs.length) {
-            bodyEl.innerHTML = `
-                ${headerSummary}
-                <div style="padding:20px; text-align:center; color:#64748b; background:#f8fafc; border-radius:8px; border:1px solid #e2e8f0;">
-                    ${fullLogFilter === 'errors' ? 'No errors or warnings recorded in this workflow execution.' : 'Waiting for step logs...'}
-                </div>
-            `;
-            return;
-        }
-
-        const rowsHtml = filteredLogs.map((lg, idx) => {
-            const isErr = (lg.status === 'Failed' || lg.status === 'Warning');
-            const isRun = (lg.status === 'Running');
-            const borderCol = isRun ? '#0284c7' : (lg.status === 'Completed' ? '#1b7e3c' : (lg.status === 'WaitingApproval' ? '#d97706' : (lg.status === 'Warning' ? '#e65100' : '#ba1a1a')));
-            const startStr = lg.start_time || lg.started_at || 'N/A';
-            const endStr = isRun ? 'Running...' : (lg.end_time || lg.ended_at || 'N/A');
-            const elapsedStr = isRun ? 'Running...' : (lg.elapsed_display || `${lg.elapsed_ms || 0} ms`);
-
-            return `
-                <div style="border:1px solid #e2e8f0; border-left:4px solid ${borderCol}; border-radius:6px; padding:10px 14px; background:${isErr ? '#fffafa' : '#ffffff'};">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                        <div style="font-weight:700; font-size:12.5px; color:#0f172a; display:flex; align-items:center; gap:6px;">
-                            <span style="color:#64748b; font-family:monospace;">[${idx + 1}]</span>
-                            <span>${esc(lg.node_label)}</span>
-                            <code style="font-size:10.5px; color:#64748b; background:#f1f5f9; padding:1px 5px; border-radius:4px;">${esc(lg.node_id)}</code>
-                            ${lg.iteration ? `<span class="badge" style="background:#ede7f6; color:#4527a0; font-size:10px;">Loop #${lg.iteration}</span>` : ''}
-                        </div>
-                        <div style="display:flex; align-items:center; gap:8px; font-family:monospace; font-size:11px;">
-                            <span style="color:#475569;">${esc(startStr)} → ${esc(endStr)}</span>
-                            <span class="badge" style="background:#e8f4fa; color:#006494; font-size:10.5px;">⏱ ${esc(elapsedStr)}</span>
-                            <span class="badge" style="background:${isErr ? '#fee2e2' : (isRun ? '#e0f2fe' : '#dcfce7')}; color:${isErr ? '#991b1b' : (isRun ? '#0369a1' : '#166534')}; font-size:10.5px;">
-                                ${isRun ? '<span class="wf-spinner"></span> ' : ''}${esc(lg.status)}
-                            </span>
-                        </div>
-                    </div>
-                    <div style="font-size:12px; color:#1e293b; margin-top:6px; white-space:pre-wrap; word-break:break-word;">${esc(lg.details || '')}</div>
-                    ${lg.command ? `<pre style="margin:6px 0 0 0; background:#0f172a; color:#38bdf8; padding:6px 10px; border-radius:4px; font-size:11px; overflow-x:auto;">$ ${esc(lg.command)}</pre>` : ''}
-                    ${lg.stderr ? `<pre style="margin:6px 0 0 0; background:#2a0a0a; color:#fecaca; padding:8px 10px; border-radius:4px; font-size:11px; overflow-x:auto; white-space:pre-wrap;">STDERR:\n${esc(lg.stderr)}</pre>` : ''}
-                    ${lg.stdout ? `<pre style="margin:6px 0 0 0; background:#0f172a; color:#e2e8f0; padding:8px 10px; border-radius:4px; font-size:11px; overflow-x:auto; white-space:pre-wrap;">STDOUT:\n${esc(lg.stdout)}</pre>` : ''}
-                </div>
-            `;
-        }).join('');
-
-        bodyEl.innerHTML = `${headerSummary}<div style="display:flex; flex-direction:column; gap:8px;">${rowsHtml}</div>`;
+    async function setRunsScope(scope) {
+        runsScope = scope === 'current' ? 'current' : 'all';
+        await loadRuns(runsScope === 'current' && currentWorkflow ? currentWorkflow.id : null);
+        renderRunsList();
+        renderActiveRunDetails();
     }
 
     function formatPlainTextFullLog() {
@@ -1727,6 +1675,7 @@ const WorkflowManager = (() => {
         }
 
         renderFlowchart();
+        await saveCurrentWorkflow({ bannerText: 'Step settings auto-saved!' });
     }
 
     // -----------------------------------------------------------------------
@@ -1735,11 +1684,15 @@ const WorkflowManager = (() => {
 
     async function runWorkflowImmediately() {
         if (!currentWorkflow) {
-            alert('Please select or save a workflow first.');
+            alert('Please select or create a workflow first.');
             return;
         }
+        if (canWriteWorkflow()) {
+            const saved = await saveCurrentWorkflow({ silent: true, bannerText: 'Auto-saved before run!' });
+            if (!saved && !currentWorkflow.id) return;
+        }
         if (!currentWorkflow.id) {
-            alert('Please click "Save Workflow" before running it.');
+            alert('Unable to save workflow before running.');
             return;
         }
         try {
@@ -1754,7 +1707,7 @@ const WorkflowManager = (() => {
                 return;
             }
             activeRun = data.run;
-            await loadRuns(currentWorkflow.id);
+            await loadRuns(runsScope === 'current' ? currentWorkflow.id : null);
             renderFlowchart();
             renderActiveRunDetails();
 
@@ -1768,13 +1721,17 @@ const WorkflowManager = (() => {
         }
     }
 
-    function openRunModal() {
+    async function openRunModal() {
         if (!currentWorkflow) {
-            alert('Please select or save a workflow first.');
+            alert('Please select or create a workflow first.');
             return;
         }
+        if (canWriteWorkflow()) {
+            const saved = await saveCurrentWorkflow({ silent: true, bannerText: 'Auto-saved!' });
+            if (!saved && !currentWorkflow.id) return;
+        }
         if (!currentWorkflow.id) {
-            alert('Please click "Save Workflow" before running it.');
+            alert('Unable to save workflow before running.');
             return;
         }
         const dlg = document.getElementById('wfRunDialog');
@@ -1818,14 +1775,10 @@ const WorkflowManager = (() => {
                 if (nodeLogDlg && nodeLogDlg.open && inspectedLogNodeId) {
                     renderNodeLogModalContent(inspectedLogNodeId);
                 }
-                const fullLogDlg = document.getElementById('wfFullLogDialog');
-                if (fullLogDlg && fullLogDlg.open) {
-                    renderFullLogModalContent();
-                }
 
                 if (updated.status !== 'Running') {
                     stopRunPolling();
-                    await loadRuns(currentWorkflow ? currentWorkflow.id : null);
+                    await loadRuns(runsScope === 'current' && currentWorkflow ? currentWorkflow.id : null);
                     renderFlowchart();
                     renderActiveRunDetails();
                     if (updated.status === 'Completed' && updated.context && updated.context.auto_download) {
@@ -1839,7 +1792,12 @@ const WorkflowManager = (() => {
     }
 
     async function executeCurrentWorkflow() {
-        if (!currentWorkflow || !currentWorkflow.id) return;
+        if (!currentWorkflow) return;
+        if (canWriteWorkflow()) {
+            const saved = await saveCurrentWorkflow({ silent: true });
+            if (!saved && !currentWorkflow.id) return;
+        }
+        if (!currentWorkflow.id) return;
         const runBtn = document.getElementById('wfConfirmRunBtn');
         const fileInput = document.getElementById('wfRunFileInput');
         const serverPathInput = document.getElementById('wfRunServerPath');
@@ -1944,20 +1902,22 @@ const WorkflowManager = (() => {
             el.innerHTML = `<div style="font-size:12px; color:#74777f; padding:10px;">No executions recorded yet. Click "Run Workflow" to start.</div>`;
             return;
         }
-        el.innerHTML = workflowRuns.slice(0, 15).map(r => {
+        el.innerHTML = workflowRuns.slice(0, 50).map(r => {
             const isSel = activeRun && activeRun.run_uid === r.run_uid;
             const badgeBg = r.status === 'Completed' ? '#d4edda' : (r.status === 'WaitingApproval' ? '#fff3cd' : (r.status === 'Failed' ? '#f8d7da' : '#cce5ff'));
             const badgeFg = r.status === 'Completed' ? '#155724' : (r.status === 'WaitingApproval' ? '#856404' : (r.status === 'Failed' ? '#721c24' : '#004085'));
             const elapsedStr = r.total_elapsed_display || (r.context && r.context.total_elapsed_display) || '';
+            const titleLabel = (r.context && r.context.filename) ? r.context.filename : r.run_uid;
             return `
                 <div class="wf-run-item ${isSel ? 'active' : ''}" onclick="WorkflowManager.selectRun('${esc(r.run_uid)}')">
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                        <span style="font-weight:700; font-size:12px; color:#1a1c1e;">${esc(r.context && r.context.filename ? r.context.filename : r.run_uid)}</span>
-                        <span style="display:inline-flex; align-items:center; gap:4px;">
+                        <span style="font-weight:700; font-size:12px; color:#1a1c1e; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(titleLabel)}">${esc(titleLabel)}</span>
+                        <span style="display:inline-flex; align-items:center; gap:4px; flex-shrink:0;">
                             ${elapsedStr ? `<span class="badge" style="background:#e8f0fe; color:#006494; font-size:9.5px;">⏱ ${esc(elapsedStr)}</span>` : ''}
                             <span class="badge" style="background:${badgeBg}; color:${badgeFg}; font-size:10px;">${esc(r.status)}</span>
                         </span>
                     </div>
+                    <div style="font-size:10.5px; color:#006494; font-weight:600; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(r.workflow_name || '')}</div>
                     <div style="font-size:11px; color:#5f6368; margin-top:2px; display:flex; justify-content:space-between;">
                         <span>Via ${esc(r.trigger_source)}</span>
                         <span>${esc(r.started_at)}</span>
@@ -1969,16 +1929,29 @@ const WorkflowManager = (() => {
 
     function renderActiveRunDetails() {
         const container = document.getElementById('wfActiveRunTrace');
+        const btnAll = document.getElementById('wfFullLogFilterAll');
+        const btnErr = document.getElementById('wfFullLogFilterErr');
+        if (btnAll) {
+            btnAll.style.background = fullLogFilter === 'all' ? '#e8f0fe' : '';
+            btnAll.style.borderColor = fullLogFilter === 'all' ? '#006494' : '';
+        }
+        if (btnErr) {
+            btnErr.style.background = fullLogFilter === 'errors' ? '#fff3cd' : '';
+            btnErr.style.borderColor = fullLogFilter === 'errors' ? '#d97706' : '';
+        }
         if (!container) return;
         if (!activeRun) {
-            container.innerHTML = `<div style="font-size:12px; color:#74777f; padding:12px;">Select a run above to inspect step logs, compile output, or review links.</div>`;
+            container.innerHTML = `<div style="font-size:12px; color:#64748b; padding:24px; text-align:center; background:#f8fafc; border-radius:8px; border:1px solid #e2e8f0;">No workflow execution selected. Run a workflow or select a recorded run on the left to inspect its step trace, artefacts, and full logs.</div>`;
             return;
         }
         const ctx = activeRun.context || {};
-        const logs = activeRun.logs || [];
+        const allLogs = Array.isArray(activeRun.logs) ? activeRun.logs : [];
+        const filteredLogs = fullLogFilter === 'errors'
+            ? allLogs.filter(lg => lg.status === 'Failed' || lg.status === 'Warning' || lg.stderr)
+            : allLogs;
 
         let actionsBar = `
-            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                 <a href="${esc(activeRun.download_url)}" class="btn-secondary btn-sm" style="text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-size:11.5px; padding:5px 10px;">
                     <span class="material-symbols-outlined" style="font-size:15px;">download</span> Download Artefact
                 </a>
@@ -1992,24 +1965,40 @@ const WorkflowManager = (() => {
         }
         actionsBar += `</div>`;
 
-        const totalElapsed = activeRun.total_elapsed_display || ctx.total_elapsed_display || 'N/A';
-        const runTimingSummary = `
-            <div style="background:#f0f4f9; border:1px solid #d8e2ef; border-radius:6px; padding:7px 10px; margin-bottom:10px; font-size:11px; color:#334155; display:flex; flex-direction:column; gap:3px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span><strong>Run Start:</strong> <code>${esc(activeRun.started_at || 'N/A')}</code></span>
-                    <span class="badge" style="background:#006494; color:#fff; font-size:10px;">Total Elapsed: ${esc(totalElapsed)}</span>
+        const totalElapsed = activeRun.total_elapsed_display || ctx.total_elapsed_display || 'In progress';
+        const headerSummary = `
+            <div style="background:#0f172a; color:#e2e8f0; border-radius:8px; padding:12px 16px; font-family:monospace; font-size:12px; display:flex; flex-direction:column; gap:5px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <span style="font-weight:700; color:#38bdf8; font-size:13px;">WORKFLOW RUN: ${esc(activeRun.run_uid)} (${esc(activeRun.workflow_name || '')})</span>
+                    <span class="badge" style="background:${activeRun.status === 'Completed' ? '#166534' : (activeRun.status === 'Running' ? '#0284c7' : (activeRun.status === 'Failed' ? '#991b1b' : '#b45309'))}; color:#fff; font-size:11px;">
+                        ${activeRun.status === 'Running' ? '⟳ RUNNING LIVE' : esc(activeRun.status)}
+                    </span>
                 </div>
-                <div>
-                    <strong>Run End:</strong> <code>${esc(activeRun.completed_at || (activeRun.status === 'WaitingApproval' ? 'Paused (Awaiting Review)' : 'In Progress'))}</code>
+                <div style="display:flex; flex-wrap:wrap; gap:16px; color:#94a3b8; font-size:11.5px;">
+                    <span><strong>Started:</strong> ${esc(activeRun.started_at || 'N/A')}</span>
+                    <span><strong>Ended:</strong> ${esc(activeRun.completed_at || (activeRun.status === 'WaitingApproval' ? 'Paused (Awaiting Review)' : (activeRun.status === 'Running' ? 'Running...' : 'N/A')))}</span>
+                    <span><strong>Total Elapsed:</strong> <span style="color:#4ade80;">${esc(totalElapsed)}</span></span>
+                    <span><strong>Steps Logged:</strong> ${allLogs.length}</span>
                 </div>
-                <div>
-                    <strong>Saved Server Path:</strong> <code>${esc(ctx.saved_path || 'N/A')}</code>
-                    ${ctx.compile_status ? ` · <strong>Compile:</strong> <code>${esc(ctx.compile_status)}</code>` : ''}
+                <div style="display:flex; flex-wrap:wrap; gap:16px; color:#cbd5e1; font-size:11.5px;">
+                    <span><strong>Saved Server Path:</strong> <code>${esc(ctx.saved_path || ctx.current_file_rel || 'N/A')}</code></span>
+                    ${ctx.compile_status ? `<span><strong>Compile:</strong> <code>${esc(ctx.compile_status)}</code></span>` : ''}
                 </div>
             </div>
         `;
 
-        const stepsHtml = logs.map((lg, idx) => {
+        if (!filteredLogs.length) {
+            container.innerHTML = `
+                ${actionsBar}
+                ${headerSummary}
+                <div style="padding:20px; text-align:center; color:#64748b; background:#f8fafc; border-radius:8px; border:1px solid #e2e8f0;">
+                    ${fullLogFilter === 'errors' ? 'No errors or warnings recorded in this workflow execution.' : 'Waiting for step logs...'}
+                </div>
+            `;
+            return;
+        }
+
+        const stepsHtml = filteredLogs.map((lg, idx) => {
             const isRun = (lg.status === 'Running');
             const isErr = (lg.status === 'Failed' || lg.status === 'Warning');
             const borderCol = isRun ? '#0284c7' : (lg.status === 'Completed' ? '#1b7e3c' : (lg.status === 'WaitingApproval' ? '#d97706' : (lg.status === 'Warning' ? '#e65100' : '#ba1a1a')));
@@ -2017,48 +2006,68 @@ const WorkflowManager = (() => {
             const endStr = isRun ? 'Running...' : (lg.end_time || lg.ended_at || lg.timestamp || 'N/A');
             const elapsedStr = isRun ? 'Running...' : (lg.elapsed_display || (lg.elapsed_ms !== undefined ? `${lg.elapsed_ms} ms` : '0 ms'));
             return `
-                <div onclick="WorkflowManager.openNodeLogModal('${esc(lg.node_id)}')" title="Click to open detailed node log" style="cursor:pointer; border-left:3px solid ${borderCol}; padding:6px 8px 6px 10px; margin-bottom:7px; background:${isErr ? '#fff8f8' : '#fafbfd'}; border-radius:0 6px 6px 0; border-top:1px solid #eef1f6; border-right:1px solid #eef1f6; border-bottom:1px solid #eef1f6;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; font-weight:700; color:#1a1c1e; gap:6px;">
-                        <span>${idx + 1}. ${esc(lg.node_label)} ${lg.iteration ? `<span class="badge" style="background:#ede7f6; color:#4527a0; font-size:9.5px;">Loop #${lg.iteration}</span>` : ''}</span>
-                        <span style="display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">
-                            <span class="badge" style="background:#e8f4fa; color:#006494; font-size:10px; font-family:monospace;">${isRun ? '<span class="wf-spinner"></span> ' : '⏱ '}${esc(elapsedStr)}</span>
-                            <span style="font-weight:600; color:${isErr ? '#b91c1c' : '#555'}; font-size:10.5px;">${esc(lg.status)}</span>
-                        </span>
+                <div style="border:1px solid #e2e8f0; border-left:4px solid ${borderCol}; border-radius:6px; padding:10px 14px; background:${isErr ? '#fffafa' : '#ffffff'};">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div onclick="WorkflowManager.openNodeLogModal('${esc(lg.node_id)}')" title="Click to inspect step details & settings" style="cursor:pointer; font-weight:700; font-size:12.5px; color:#0f172a; display:flex; align-items:center; gap:6px;">
+                            <span style="color:#64748b; font-family:monospace;">[${idx + 1}]</span>
+                            <span>${esc(lg.node_label)}</span>
+                            <code style="font-size:10.5px; color:#64748b; background:#f1f5f9; padding:1px 5px; border-radius:4px;">${esc(lg.node_id)}</code>
+                            ${lg.iteration ? `<span class="badge" style="background:#ede7f6; color:#4527a0; font-size:10px;">Loop #${lg.iteration}</span>` : ''}
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; font-family:monospace; font-size:11px;">
+                            <span style="color:#475569;">${esc(startStr)} → ${esc(endStr)}</span>
+                            <span class="badge" style="background:#e8f4fa; color:#006494; font-size:10.5px;">${isRun ? '<span class="wf-spinner"></span> ' : '⏱ '}${esc(elapsedStr)}</span>
+                            <span class="badge" style="background:${isErr ? '#fee2e2' : (isRun ? '#e0f2fe' : '#dcfce7')}; color:${isErr ? '#991b1b' : (isRun ? '#0369a1' : '#166534')}; font-size:10.5px;">
+                                ${isRun ? '<span class="wf-spinner"></span> ' : ''}${esc(lg.status)}
+                            </span>
+                        </div>
                     </div>
-                    <div style="font-size:10.5px; color:#5f6368; font-family:monospace; margin-top:3px; background:#f1f5f9; padding:2px 6px; border-radius:4px; display:flex; flex-wrap:wrap; gap:10px;">
-                        <span><strong>Start:</strong> ${esc(startStr)}</span>
-                        <span><strong>End:</strong> ${esc(endStr)}</span>
-                        <span><strong>Elapsed:</strong> ${esc(elapsedStr)}</span>
-                    </div>
-                    <div style="font-size:11.5px; color:#333; margin-top:4px; white-space:pre-wrap; word-break:break-word;">${esc(lg.details)}</div>
+                    <div style="font-size:12px; color:#1e293b; margin-top:6px; white-space:pre-wrap; word-break:break-word;">${esc(lg.details || '')}</div>
+                    ${lg.command ? `<pre style="margin:6px 0 0 0; background:#0f172a; color:#38bdf8; padding:6px 10px; border-radius:4px; font-size:11px; overflow-x:auto;">$ ${esc(lg.command)}</pre>` : ''}
+                    ${lg.stderr ? `<pre style="margin:6px 0 0 0; background:#2a0a0a; color:#fecaca; padding:8px 10px; border-radius:4px; font-size:11px; overflow-x:auto; white-space:pre-wrap;">STDERR:\n${esc(lg.stderr)}</pre>` : ''}
+                    ${lg.stdout ? `<pre style="margin:6px 0 0 0; background:#0f172a; color:#e2e8f0; padding:8px 10px; border-radius:4px; font-size:11px; overflow-x:auto; white-space:pre-wrap;">STDOUT:\n${esc(lg.stdout)}</pre>` : ''}
+                    ${lg.output_preview ? `<details style="margin-top:6px;"><summary style="cursor:pointer; font-size:11px; color:#006494; font-weight:600;">Generated Output Preview</summary><pre style="margin:6px 0 0 0; background:#f8fafc; border:1px solid #e2e8f0; color:#1e293b; padding:8px 10px; border-radius:4px; font-size:11px; max-height:220px; overflow:auto; white-space:pre-wrap;">${esc(lg.output_preview)}</pre></details>` : ''}
                 </div>
             `;
         }).join('');
 
         container.innerHTML = `
             ${actionsBar}
-            ${runTimingSummary}
-            <div>${stepsHtml}</div>
+            ${headerSummary}
+            <div style="display:flex; flex-direction:column; gap:8px;">${stepsHtml}</div>
         `;
     }
 
     // -----------------------------------------------------------------------
-    // Previous Runs Modal & Node-Level Outbox / Review Link Viewer
+    // Unified Runs & Execution Logs Modal + Clear All Logs & Runs
     // -----------------------------------------------------------------------
 
     async function openRunsModal() {
         const dlg = document.getElementById('wfRunsModal');
         if (!dlg) return;
-        await loadRuns(currentWorkflow ? currentWorkflow.id : null);
-        renderRunsList();
-        renderActiveRunDetails();
+        const scopeSel = document.getElementById('wfRunsScopeSelect');
+        if (scopeSel) scopeSel.value = runsScope;
+        await loadRuns(runsScope === 'current' && currentWorkflow ? currentWorkflow.id : null);
+        if (activeRun && !workflowRuns.some(r => r.run_uid === activeRun.run_uid)) {
+            activeRun = workflowRuns[0] || null;
+        }
+        if (activeRun && activeRun.run_uid && !Array.isArray(activeRun.logs)) {
+            await selectRun(activeRun.run_uid);
+        } else {
+            renderRunsList();
+            renderActiveRunDetails();
+        }
         if (!dlg.open) dlg.showModal();
     }
 
     async function refreshRunsModal() {
-        await loadRuns(currentWorkflow ? currentWorkflow.id : null);
-        renderRunsList();
-        renderActiveRunDetails();
+        await loadRuns(runsScope === 'current' && currentWorkflow ? currentWorkflow.id : null);
+        if (activeRun && activeRun.run_uid) {
+            await selectRun(activeRun.run_uid);
+        } else {
+            renderRunsList();
+            renderActiveRunDetails();
+        }
     }
 
     async function openOutboxModal(nodeId = null) {
@@ -2135,31 +2144,34 @@ const WorkflowManager = (() => {
         });
     }
 
-    async function resetWorkflowLogsAndTimers() {
-        if (!currentWorkflow || !currentWorkflow.id) {
-            stopRunPolling();
-            activeRun = null;
-            runs = [];
-            renderFlowchart();
-            renderActiveRunDetails();
-            return;
-        }
-        if (!confirm(`Reset all timers and clear all run logs for "${currentWorkflow.name}"?`)) return;
+    async function clearAllWorkflowRunsAndLogs() {
+        if (!canWriteWorkflow()) return alert('Permission Denied: You do not have permission to clear workflow runs.');
+        if (!confirm('Clear ALL workflow execution logs, timers, and previous recorded runs?')) return;
         stopRunPolling();
         try {
-            const res = await fetch(`/api/workflows/${currentWorkflow.id}/reset_runs`, { method: 'POST' });
+            const res = await fetch('/api/workflows/runs/clear', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({})
+            });
             const data = await res.json();
             if (!res.ok || data.error) {
-                alert(data.error || 'Failed to reset workflow logs.');
+                alert(data.error || 'Failed to clear workflow logs and runs.');
                 return;
             }
             activeRun = null;
-            runs = [];
+            workflowRuns = [];
+            renderRunsList();
             renderFlowchart();
             renderActiveRunDetails();
+            if (typeof updateDiskSpace === 'function') updateDiskSpace();
         } catch (e) {
             alert('Network error: ' + e.message);
         }
+    }
+
+    async function resetWorkflowLogsAndTimers() {
+        return clearAllWorkflowRunsAndLogs();
     }
 
     function openReviewModal(reviewUrl) {
@@ -2226,6 +2238,7 @@ const WorkflowManager = (() => {
         openNodeLogModal,
         openFullLogModal,
         setFullLogFilter,
+        setRunsScope,
         copyFullLog,
         downloadFullLog,
         openNodeInspector,
@@ -2239,6 +2252,7 @@ const WorkflowManager = (() => {
         adjustZoom,
         openOutboxModal,
         openReviewModal,
+        clearAllWorkflowRunsAndLogs,
         resetWorkflowLogsAndTimers,
         openSamplePromptsWindow
     };
