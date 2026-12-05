@@ -17,6 +17,13 @@ const WorkflowManager = (() => {
     let fullLogFilter = 'all';
     let isDraggingNode = false;
     let lastLayoutCache = null;
+    let workflowSearchQuery = '';
+    let tagEditWorkflowId = null;
+    let tagEditColor = '#006494';
+    let tagEditIcon = 'account_tree';
+
+    const TAG_COLORS = ['#006494', '#1b7e3c', '#7c3aed', '#c62828', '#ef6c00', '#ad1457', '#00695c', '#283593', '#0284c7', '#455a64'];
+    const TAG_ICONS = ['account_tree', 'code', 'description', 'rocket_launch', 'bug_report', 'mail', 'rate_review', 'cloud_upload', 'bolt', 'folder_open', 'security', 'auto_awesome'];
 
     const NODE_TYPE_META = {
         start:         { icon: 'play_circle',      color: '#006494', bg: '#e8f4fa', label: 'Start' },
@@ -91,7 +98,7 @@ const WorkflowManager = (() => {
     }
 
     function setupDialogCloseHandlers() {
-        ['wfNodeDialog', 'wfRunDialog', 'wfApiDialog', 'wfOutboxDialog', 'wfNodeLogDialog', 'wfFullLogDialog'].forEach(id => {
+        ['wfNodeDialog', 'wfRunDialog', 'wfRunsModal', 'wfTagDialog', 'wfOutboxDialog', 'wfNodeLogDialog', 'wfFullLogDialog'].forEach(id => {
             const dlg = document.getElementById(id);
             if (dlg && !dlg._boundCloseReset) {
                 dlg.addEventListener('close', () => {
@@ -133,28 +140,203 @@ const WorkflowManager = (() => {
         }
     }
 
+    function filterWorkflows(query) {
+        workflowSearchQuery = String(query || '').trim().toLowerCase();
+        renderWorkflowList();
+    }
+
     function renderWorkflowList() {
         const listEl = document.getElementById('wfSavedList');
         if (!listEl) return;
+        const filtered = workflowSearchQuery
+            ? workflows.filter(wf =>
+                (wf.name || '').toLowerCase().includes(workflowSearchQuery) ||
+                (wf.description || '').toLowerCase().includes(workflowSearchQuery) ||
+                (wf.meta_prompt || '').toLowerCase().includes(workflowSearchQuery)
+              )
+            : workflows;
+
         if (!workflows.length) {
-            listEl.innerHTML = `<div style="font-size:12px; color:#74777f; padding:12px; text-align:center;">No workflows yet. Create one using the Meta-Prompt builder.</div>`;
+            listEl.innerHTML = `<div style="font-size:12px; color:#74777f; padding:12px; text-align:center;">No workflows yet. Create one using the Meta-Prompt builder below.</div>`;
             return;
         }
-        listEl.innerHTML = workflows.map(wf => {
+        if (!filtered.length) {
+            listEl.innerHTML = `<div style="font-size:12px; color:#74777f; padding:12px; text-align:center;">No workflows match "${esc(workflowSearchQuery)}".</div>`;
+            return;
+        }
+        const canWrite = canWriteWorkflow();
+        listEl.innerHTML = filtered.map(wf => {
             const active = currentWorkflow && currentWorkflow.id === wf.id;
             const nodeCount = (wf.config && wf.config.nodes) ? wf.config.nodes.length : 0;
+            const tagColor = wf.tag_color || '#006494';
+            const tagIcon = wf.tag_icon || 'account_tree';
             return `
                 <div class="wf-list-item ${active ? 'active' : ''}" onclick="WorkflowManager.selectWorkflow(${wf.id})">
-                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
-                        <div style="font-weight:600; font-size:13px; color:#1a1c1e; line-height:1.3;">${esc(wf.name)}</div>
-                        <span class="badge" style="background:#e8f0fe; color:#006494; font-size:10px; flex-shrink:0;">${nodeCount} steps</span>
-                    </div>
-                    <div style="font-size:11px; color:#5f6368; margin-top:4px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">
-                        ${esc(wf.description || wf.meta_prompt || '')}
+                    <div style="display:flex; align-items:flex-start; gap:8px;">
+                        <span title="Customize tag &amp; icon" onclick="event.stopPropagation(); WorkflowManager.openTagDialog(${wf.id})" style="width:28px; height:28px; border-radius:7px; background:${esc(tagColor)}; color:#ffffff; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,0.16);">
+                            <span class="material-symbols-outlined" style="font-size:16px;">${esc(tagIcon)}</span>
+                        </span>
+                        <div style="flex:1; min-width:0;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                                <div style="font-weight:600; font-size:13px; color:#1a1c1e; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(wf.name)}">${esc(wf.name)}</div>
+                                <span class="badge" style="background:#e8f0fe; color:#006494; font-size:10px; flex-shrink:0;">${nodeCount} steps</span>
+                            </div>
+                            <div style="font-size:11px; color:#5f6368; margin-top:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">
+                                ${esc(wf.description || wf.meta_prompt || 'No description')}
+                            </div>
+                            ${canWrite ? `
+                            <div style="display:flex; align-items:center; justify-content:flex-end; gap:4px; margin-top:6px; padding-top:5px; border-top:1px solid #eef1f6;">
+                                <button type="button" class="btn-secondary btn-sm" onclick="event.stopPropagation(); WorkflowManager.openTagDialog(${wf.id})" title="Change Colourful Tag / Icon" style="padding:2px 6px; font-size:10.5px; display:inline-flex; align-items:center; gap:3px;">
+                                    <span class="material-symbols-outlined" style="font-size:13px;">palette</span> Tag
+                                </button>
+                                <button type="button" class="btn-secondary btn-sm" onclick="event.stopPropagation(); WorkflowManager.renameWorkflowById(${wf.id})" title="Edit Workflow Title" style="padding:2px 6px; font-size:10.5px; display:inline-flex; align-items:center; gap:3px;">
+                                    <span class="material-symbols-outlined" style="font-size:13px;">edit</span> Rename
+                                </button>
+                                <button type="button" class="btn-secondary btn-sm" onclick="event.stopPropagation(); WorkflowManager.deleteWorkflowById(${wf.id})" title="Delete Workflow" style="padding:2px 6px; font-size:10.5px; color:#ba1a1a; display:inline-flex; align-items:center; gap:3px;">
+                                    <span class="material-symbols-outlined" style="font-size:13px;">delete</span>
+                                </button>
+                            </div>
+                            ` : ''}
+                        </div>
                     </div>
                 </div>
             `;
         }).join('');
+    }
+
+    function openTagDialog(wfId) {
+        if (!canWriteWorkflow()) return;
+        const wf = workflows.find(w => w.id === wfId);
+        if (!wf) return;
+        tagEditWorkflowId = wf.id;
+        tagEditColor = wf.tag_color || '#006494';
+        tagEditIcon = wf.tag_icon || 'account_tree';
+        const nameEl = document.getElementById('wfTagTargetName');
+        if (nameEl) nameEl.textContent = wf.name;
+        renderTagPickers();
+        const dlg = document.getElementById('wfTagDialog');
+        if (dlg) dlg.showModal();
+    }
+
+    function renderTagPickers() {
+        const colorEl = document.getElementById('wfTagColorPicker');
+        const iconEl = document.getElementById('wfTagIconPicker');
+        if (colorEl) {
+            colorEl.innerHTML = TAG_COLORS.map(c => `
+                <button type="button" onclick="WorkflowManager.selectTagColor('${c}')" style="width:28px; height:28px; border-radius:50%; background:${c}; border:${tagEditColor === c ? '3px solid #1a1c1e' : '2px solid #ffffff'}; box-shadow:0 0 0 1px #cbd5e1; cursor:pointer;" title="${c}"></button>
+            `).join('');
+        }
+        if (iconEl) {
+            iconEl.innerHTML = TAG_ICONS.map(ic => {
+                const selected = tagEditIcon === ic;
+                return `
+                    <button type="button" onclick="WorkflowManager.selectTagIcon('${ic}')" style="height:38px; border-radius:8px; border:1.5px solid ${selected ? tagEditColor : '#d8e2ef'}; background:${selected ? tagEditColor : '#f8fafd'}; color:${selected ? '#ffffff' : '#334155'}; display:inline-flex; align-items:center; justify-content:center; cursor:pointer;" title="${ic}">
+                        <span class="material-symbols-outlined" style="font-size:19px;">${ic}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+    }
+
+    function selectTagColor(color) {
+        tagEditColor = color;
+        renderTagPickers();
+    }
+
+    function selectTagIcon(icon) {
+        tagEditIcon = icon;
+        renderTagPickers();
+    }
+
+    async function saveWorkflowTag() {
+        if (!canWriteWorkflow() || !tagEditWorkflowId) return;
+        const wf = workflows.find(w => w.id === tagEditWorkflowId);
+        if (!wf) return;
+        try {
+            const res = await fetch('/api/workflows', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id: wf.id,
+                    name: wf.name,
+                    tag_color: tagEditColor,
+                    tag_icon: tagEditIcon
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || data.error) {
+                alert(data.error || 'Failed to update workflow tag.');
+                return;
+            }
+            const dlg = document.getElementById('wfTagDialog');
+            if (dlg && dlg.open) dlg.close();
+            await loadWorkflows(currentWorkflow ? currentWorkflow.id : wf.id);
+        } catch (e) {
+            alert('Error updating workflow tag: ' + e.message);
+        }
+    }
+
+    async function renameWorkflowById(wfId) {
+        if (!canWriteWorkflow()) return;
+        const wf = workflows.find(w => w.id === wfId);
+        if (!wf) return;
+        const newName = prompt('Enter new workflow title:', wf.name);
+        if (newName === null) return;
+        const trimmed = newName.trim();
+        if (!trimmed) { alert('Workflow title cannot be empty.'); return; }
+        if (trimmed === wf.name) return;
+        try {
+            const res = await fetch('/api/workflows', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: wf.id, name: trimmed })
+            });
+            const data = await res.json();
+            if (!res.ok || data.error) {
+                alert(data.error || 'Failed to rename workflow.');
+                return;
+            }
+            if (currentWorkflow && currentWorkflow.id === wf.id) {
+                currentWorkflow.name = trimmed;
+                const nameEl = document.getElementById('wfNameInput');
+                if (nameEl) nameEl.value = trimmed;
+            }
+            await loadWorkflows(currentWorkflow ? currentWorkflow.id : wf.id);
+        } catch (e) {
+            alert('Error renaming workflow: ' + e.message);
+        }
+    }
+
+    async function deleteWorkflowById(wfId) {
+        if (!canWriteWorkflow() || !wfId) return;
+        const wf = workflows.find(w => w.id === wfId);
+        const label = wf ? wf.name : `ID ${wfId}`;
+        if (!confirm(`Delete workflow "${label}"?`)) return;
+        try {
+            const res = await fetch(`/api/workflows/${wfId}`, { method: 'DELETE' });
+            if (res.ok) {
+                if (currentWorkflow && currentWorkflow.id === wfId) {
+                    currentWorkflow = null;
+                }
+                await loadWorkflows();
+            } else {
+                const d = await res.json();
+                alert(d.error || 'Failed to delete workflow.');
+            }
+        } catch (e) {
+            alert('Error deleting workflow: ' + e.message);
+        }
+    }
+
+    function toggleMetaPromptDock() {
+        const body = document.getElementById('wfMetaPromptBody');
+        const btn = document.getElementById('wfMetaPromptToggleBtn');
+        if (!body || !btn) return;
+        const isHidden = body.style.display === 'none';
+        body.style.display = isHidden ? 'flex' : 'none';
+        btn.innerHTML = isHidden
+            ? '<span class="material-symbols-outlined" style="font-size: 15px;">expand_more</span> Hide'
+            : '<span class="material-symbols-outlined" style="font-size: 15px;">expand_less</span> Show';
     }
 
     function selectWorkflow(wfId) {
@@ -919,8 +1101,17 @@ const WorkflowManager = (() => {
             `;
         }
 
+        const emailReviewAction = (node.type === 'email' || node.type === 'human_review') ? `
+            <div style="margin-bottom:10px; display:flex; justify-content:flex-end;">
+                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openOutboxModal('${esc(node.id)}')" style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:5px 10px;">
+                    <span class="material-symbols-outlined" style="font-size:15px;">mail</span> View Email &amp; Review Link
+                </button>
+            </div>
+        ` : '';
+
         if (!activeRun) {
             bodyEl.innerHTML = `
+                ${emailReviewAction}
                 <div style="padding:18px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; color:#475569; font-size:13px;">
                     No workflow execution is currently selected. Click <strong>Run Workflow</strong> to execute and watch live logs for <strong>${esc(node.label)}</strong>, or click <strong>Configure Step Settings</strong> above to edit its parameters.
                 </div>
@@ -933,6 +1124,7 @@ const WorkflowManager = (() => {
                 ? `<div style="display:flex; align-items:center; gap:8px; color:#0369a1; font-weight:600;"><span class="wf-spinner"></span> Workflow is currently running — waiting to reach this step...</div>`
                 : `<div>This step was not reached or executed in run <code>${esc(activeRun.run_uid)}</code> (Status: <strong>${esc(activeRun.status)}</strong>).</div>`;
             bodyEl.innerHTML = `
+                ${emailReviewAction}
                 <div style="padding:18px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; color:#475569; font-size:13px;">
                     ${runStateNote}
                 </div>
@@ -940,7 +1132,7 @@ const WorkflowManager = (() => {
             return;
         }
 
-        bodyEl.innerHTML = nodeLogs.map((lg, idx) => {
+        bodyEl.innerHTML = emailReviewAction + nodeLogs.map((lg, idx) => {
             const isErr = (lg.status === 'Failed' || lg.status === 'Warning');
             const isRun = (lg.status === 'Running');
             const borderCol = isRun ? '#0284c7' : (lg.status === 'Completed' ? '#1b7e3c' : (lg.status === 'WaitingApproval' ? '#d97706' : (lg.status === 'Warning' ? '#e65100' : '#ba1a1a')));
@@ -1332,6 +1524,11 @@ const WorkflowManager = (() => {
                     <input type="checkbox" id="wfNodeCfg_include_review_url" ${cfg.include_review_url ? 'checked' : ''}>
                     Include interactive Document Review &amp; Approval URL
                 </label>
+                <div style="margin-top:8px; padding-top:8px; border-top:1px solid #e6e9f2; display:flex; justify-content:flex-start;">
+                    <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openOutboxModal('${esc(node.id)}')" style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
+                        <span class="material-symbols-outlined" style="font-size:15px;">mail</span> View Email &amp; Review Link
+                    </button>
+                </div>
             `;
         } else if (node.type === 'human_review') {
             dynamicFields = `
@@ -1342,6 +1539,11 @@ const WorkflowManager = (() => {
                 <div class="config-group">
                     <label>Default Approved Server Folder</label>
                     <input type="text" id="wfNodeCfg_approved_folder" class="text-input" value="${esc(cfg.approved_folder || 'approved_documents')}">
+                </div>
+                <div style="margin-top:8px; padding-top:8px; border-top:1px solid #e6e9f2; display:flex; justify-content:flex-start;">
+                    <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openOutboxModal('${esc(node.id)}')" style="display:inline-flex; align-items:center; gap:5px; font-size:12px;">
+                        <span class="material-symbols-outlined" style="font-size:15px;">rate_review</span> View Email &amp; Review Link
+                    </button>
                 </div>
             `;
         }
@@ -1722,39 +1924,62 @@ const WorkflowManager = (() => {
     }
 
     // -----------------------------------------------------------------------
-    // CLI & REST API Snippets Dialog + Outbox Viewer
+    // Previous Runs Modal & Node-Level Outbox / Review Link Viewer
     // -----------------------------------------------------------------------
 
-    function openApiSnippetModal() {
-        const dlg = document.getElementById('wfApiDialog');
+    async function openRunsModal() {
+        const dlg = document.getElementById('wfRunsModal');
         if (!dlg) return;
-        const wfName = (currentWorkflow && currentWorkflow.name) ? currentWorkflow.name : 'Enterprise Code & Document Master Workflow';
-        const host = window.location.origin || 'http://localhost:8080';
-        const user = (typeof currentUsername !== 'undefined' && currentUsername) ? currentUsername : 'admin';
-
-        const cliSnippet = `# 1. Trigger this Workflow from CLI (Basic Auth):\npython3 cli.py -u ${user} -p "<YOUR_PASSWORD>" \\\n  --workflow "${wfName}" \\\n  -i sources/infobasic/CUST.VIP.EXTRACT.b \\\n  --json\n\n# 2. Direct Nexus Studio Conversion from CLI (Basic Auth):\npython3 cli.py -u ${user} -p "<YOUR_PASSWORD>" \\\n  --artefact "L3 Java" \\\n  -i sources/infobasic/CUST.VIP.EXTRACT.b \\\n  -o output/CustVipExtract.java`;
-
-        const restSnippet = `# 1. Trigger this Workflow via REST API (Basic Auth):\ncurl -u "${user}:<YOUR_PASSWORD>" \\\n  -X POST "${host}/api/v1/workflows/execute" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "workflow": "${wfName}",\n    "source_name": "CUST.VIP.EXTRACT.b",\n    "code": "PROGRAM CUST.VIP.EXTRACT\\nCRT \\"HELLO\\"\\nEND"\n  }'\n\n# 2. Nexus Studio Conversion via REST API (Basic Auth):\ncurl -u "${user}:<YOUR_PASSWORD>" \\\n  -X POST "${host}/api/v1/studio/convert" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "artefact": "L3 Java",\n    "source_name": "CUST.VIP.EXTRACT.b",\n    "code": "PROGRAM CUST.VIP.EXTRACT\\nCRT \\"HELLO\\"\\nEND"\n  }'\n\n# 3. Bulk Processor Batch Conversion via REST API (Basic Auth):\ncurl -u "${user}:<YOUR_PASSWORD>" \\\n  -X POST "${host}/api/v1/bulk/convert" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "artefact": "BRD",\n    "server_folder": "bulk_outputs",\n    "items": [\n      {"name": "req1.txt", "code": "Customer onboarding requirements..."}\n    ]\n  }'`;
-
-        document.getElementById('wfCliSnippetCode').textContent = cliSnippet;
-        document.getElementById('wfRestSnippetCode').textContent = restSnippet;
-        dlg.showModal();
+        await loadRuns(currentWorkflow ? currentWorkflow.id : null);
+        renderRunsList();
+        renderActiveRunDetails();
+        if (!dlg.open) dlg.showModal();
     }
 
-    async function openOutboxModal() {
+    async function refreshRunsModal() {
+        await loadRuns(currentWorkflow ? currentWorkflow.id : null);
+        renderRunsList();
+        renderActiveRunDetails();
+    }
+
+    async function openOutboxModal(nodeId = null) {
         const dlg = document.getElementById('wfOutboxDialog');
         if (!dlg) return;
         const listEl = document.getElementById('wfOutboxList');
-        listEl.innerHTML = 'Loading workflow email notifications...';
-        dlg.showModal();
+        listEl.innerHTML = 'Loading workflow email notifications &amp; review links...';
+        if (!dlg.open) dlg.showModal();
+
+        let nodeSummaryHtml = '';
+        if (nodeId && currentWorkflow && currentWorkflow.config) {
+            const node = (currentWorkflow.config.nodes || []).find(n => n.id === nodeId);
+            if (node) {
+                const cfg = node.config || {};
+                const targetEmail = node.type === 'human_review'
+                    ? (cfg.reviewer_email || 'reviewer@opusnexus.ai')
+                    : (cfg.recipient || 'developer@opusnexus.ai');
+                const reviewUrl = activeRun && activeRun.review_url ? activeRun.review_url : '';
+                nodeSummaryHtml = `
+                    <div style="border:1px solid #cde0f5; background:#f0f7ff; border-radius:8px; padding:12px; margin-bottom:14px; font-size:12.5px;">
+                        <div style="font-weight:700; color:#004b70; margin-bottom:4px;">Step: ${esc(node.label)}</div>
+                        <div><strong>Configured Email:</strong> <code>${esc(targetEmail)}</code></div>
+                        ${node.type === 'email' && cfg.subject ? `<div style="margin-top:3px;"><strong>Subject Template:</strong> <code>${esc(cfg.subject)}</code></div>` : ''}
+                        ${reviewUrl ? `<div style="margin-top:8px;"><a href="${esc(reviewUrl)}" target="_blank" class="btn-primary btn-sm" style="display:inline-flex; align-items:center; gap:4px; text-decoration:none; font-size:11.5px; padding:5px 10px;"><span class="material-symbols-outlined" style="font-size:15px;">open_in_new</span> Open Active Run Review Link</a></div>` : `<div style="margin-top:4px; color:#5f6368; font-size:11.5px;">Run this workflow to generate a live Document Review Link and dispatched email record.</div>`}
+                    </div>
+                `;
+            }
+        }
+
         try {
             const res = await fetch('/api/workflows/outbox');
             const msgs = await res.json();
             if (!Array.isArray(msgs) || !msgs.length) {
-                listEl.innerHTML = `<div style="padding:16px; color:#666; text-align:center;">No workflow emails have been dispatched yet.</div>`;
+                listEl.innerHTML = nodeSummaryHtml + `<div style="padding:16px; color:#666; text-align:center;">No workflow emails have been dispatched yet.</div>`;
                 return;
             }
-            listEl.innerHTML = msgs.map(m => `
+            const wfName = currentWorkflow && currentWorkflow.name ? currentWorkflow.name.toLowerCase() : '';
+            const matching = wfName ? msgs.filter(m => (m.subject || '').toLowerCase().includes(wfName) || (m.body || '').toLowerCase().includes(wfName)) : msgs;
+            const displayMsgs = matching.length ? matching : msgs;
+            listEl.innerHTML = nodeSummaryHtml + displayMsgs.map(m => `
                 <div style="border:1px solid #d8dce6; border-radius:8px; padding:12px; margin-bottom:10px; background:#fafbfd;">
                     <div style="display:flex; justify-content:space-between; font-size:12px; color:#555; margin-bottom:4px;">
                         <span><strong>To:</strong> ${esc(m.to)}</span>
@@ -1766,19 +1991,27 @@ const WorkflowManager = (() => {
                 </div>
             `).join('');
         } catch (e) {
-            listEl.innerHTML = `<div style="color:#ba1a1a;">Error loading emails: ${esc(e.message)}</div>`;
+            listEl.innerHTML = nodeSummaryHtml + `<div style="color:#ba1a1a;">Error loading emails: ${esc(e.message)}</div>`;
         }
     }
 
     return {
         init,
         loadWorkflows,
+        filterWorkflows,
         selectWorkflow,
         createNewWorkflow,
         applyPresetPrompt,
         generateFromMetaPrompt,
         saveCurrentWorkflow,
         deleteCurrentWorkflow,
+        deleteWorkflowById,
+        renameWorkflowById,
+        openTagDialog,
+        selectTagColor,
+        selectTagIcon,
+        saveWorkflowTag,
+        toggleMetaPromptDock,
         startNodeDrag,
         resetNodePositions,
         handleNodeClick,
@@ -1791,9 +2024,10 @@ const WorkflowManager = (() => {
         clearStepAttachedFiles,
         openRunModal,
         executeCurrentWorkflow,
+        openRunsModal,
+        refreshRunsModal,
         selectRun,
         adjustZoom,
-        openApiSnippetModal,
         openOutboxModal
     };
 })();

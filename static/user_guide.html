@@ -276,13 +276,13 @@
             <h2>Using the Workflow Manager</h2>
             <p>The <strong>Workflow Manager</strong> is a native, visual automation engine built directly into OpusNexus AI. Accessible from the main Dashboard (and governed by the <strong>Workflow Manager</strong> role permission), it enables you to design, visualize, save, and execute end-to-end pipelines that combine AI conversion with post-processing steps such as automated code compilation, AI self-healing fix loops, Git/repository pushes, email notifications, and human-in-the-loop document review.</p>
 
-            <h3 id="workflow-meta-prompt" style="margin-top: 20px; color: var(--brand-color);">1. Chat-to-Workflow Meta-Prompt Builder</h3>
-            <p>Instead of manually wiring complex nodes, you can describe your workflow in plain English using a single <strong>Meta-Prompt</strong>:</p>
+            <h3 id="workflow-meta-prompt" style="margin-top: 20px; color: var(--brand-color);">1. Saved Workflows &amp; Chat-to-Workflow Meta-Prompt Builder</h3>
+            <p>The left panel is dedicated to <strong>Saved Workflows</strong> (with search, colourful tag/icon customization, title renaming, and delete actions), while the <strong>Chat-to-Workflow Meta-Prompt</strong> window sits directly below the flowchart diagram:</p>
             <ul>
-                <li><strong>Load a Preset or Saved Workflow:</strong> Select from the built-in templates (<em>Unified Code &amp; Document Pipeline</em>, <em>Source Code Compile &amp; Self-Heal Pipeline</em>, or <em>Document Generation &amp; Human Review Pipeline</em>) or any previously saved workflow in the top dropdown.</li>
-                <li><strong>Write or Edit the Meta-Prompt:</strong> In the <strong>Chat-to-Workflow Meta-Prompt Builder</strong> panel on the left, describe what you want the pipeline to do (for example: <em>"Upload files to server folder 'workflow_inputs', convert using Bulk Processor to L3 Java, compile with 'javac {file}', if compile fails loop AI fix up to 3 times, if compile succeeds move to 'compiled_ready', push to GitHub, and email dev@company.com"</em>).</li>
-                <li><strong>Parse &amp; Render Flowchart:</strong> Click <strong>Generate Flowchart from Meta-Prompt</strong>. OpusNexus parses your intent in the background, generates the structured workflow JSON configuration (<code>nodes</code> and <code>edges</code> with conditional branches and loops), and immediately renders an interactive SVG flowchart in the center canvas.</li>
-                <li><strong>Save, Retrieve &amp; Edit:</strong> Both the <strong>Meta-Prompt</strong> and the generated <strong>Workflow JSON</strong> are saved together when you click <strong>Save Workflow</strong>. You can retrieve any saved workflow later, edit its meta-prompt or click any node in the flowchart to fine-tune its parameters (target artefact, scripts, folder paths, email recipients, or max retries), or inspect the raw JSON via <strong>Advanced JSON Config</strong>.</li>
+                <li><strong>Load, Search, Tag, Rename, or Delete Saved Workflows:</strong> Use the left <strong>Saved Workflows</strong> panel to search by name or description, assign a colourful icon tag for quick visual identification, rename a workflow title, or delete a workflow.</li>
+                <li><strong>Write or Edit the Meta-Prompt:</strong> In the <strong>Chat-to-Workflow Meta-Prompt</strong> panel below the diagram (which can be collapsed or expanded anytime), select a preset template or describe what you want the pipeline to do in plain English (for example: <em>"Upload files to server folder 'workflow_inputs', convert using Bulk Processor to L3 Java, compile with 'javac {file}', if compile fails loop AI fix up to 3 times, if compile succeeds move to 'compiled_ready', push to GitHub, and email dev@company.com"</em>).</li>
+                <li><strong>Parse &amp; Render Flowchart:</strong> Click <strong>Build Flowchart from Meta-Prompt</strong>. OpusNexus parses your intent in the background, generates the structured workflow JSON configuration (<code>nodes</code> and <code>edges</code> with conditional branches and loops), and immediately renders an interactive SVG flowchart in the center canvas.</li>
+                <li><strong>Save, Retrieve &amp; Inspect Runs:</strong> Both the <strong>Meta-Prompt</strong> and the generated <strong>Workflow JSON</strong> are saved together when you click <strong>Approve &amp; Save</strong>. Use <strong>Previous Runs &amp; Trace</strong> at the top of the diagram to open the popup modal showing past runs and the <strong>Step Execution Trace &amp; Artefacts</strong>, or click <strong>Full Log</strong> for the complete log across all nodes. For CLI and REST API usage examples, refer to the <a href="#rest-api-reference">CLI &amp; REST API v1 Reference</a> sections in this guide.</li>
             </ul>
 
             <h3 id="workflow-nodes" style="margin-top: 20px; color: var(--brand-color);">2. Flowchart Steps, IF Conditions &amp; Loops</h3>
@@ -347,7 +347,7 @@
                     </tr>
                     <tr>
                         <td><code>email</code><br><strong>Send Email Notification</strong></td>
-                        <td>Sends an email to the developer or reviewer (<code>to</code>, <code>subject</code>, <code>include_review_url</code>) via SMTP (if configured via <code>SMTP_HOST</code>) and logs every message to the built-in <strong>Workflow Email Outbox</strong> so links can be inspected directly in the UI.</td>
+                        <td>Sends an email to the developer or reviewer (<code>to</code>, <code>subject</code>, <code>include_review_url</code>) via SMTP (if configured via <code>SMTP_HOST</code>) and logs every message so you can click <strong>View Email &amp; Review Link</strong> directly inside that step's log or settings dialog.</td>
                     </tr>
                     <tr>
                         <td><code>doc_review</code><br><strong>Human Document Review</strong></td>
@@ -361,7 +361,7 @@
             </table>
 
             <h3 id="workflow-doc-review" style="margin-top: 20px; color: var(--brand-color);">3. Human Document Review &amp; Approval Loop</h3>
-            <p>When a workflow reaches a <strong>Document Review</strong> step (or emails a document review link), the recipient opens <code>/review.html?token=&lt;review_token&gt;</code> (also accessible directly from the <strong>Run Monitor &amp; Logs</strong> panel or the <strong>Email Outbox</strong> button in Workflow Manager):</p>
+            <p>When a workflow reaches a <strong>Document Review</strong> step (or emails a document review link), the recipient opens <code>/review.html?token=&lt;review_token&gt;</code> (also accessible directly from the <strong>Previous Runs &amp; Trace</strong> modal or by clicking <strong>View Email &amp; Review Link</strong> inside the Email / Human Review step):</p>
             <ul>
                 <li><strong>Live Document Preview:</strong> The review page renders the generated document directly in the browser (or displays previous reviewer comments and current revision count).</li>
                 <li><strong>If the Reviewer is Happy (Approve):</strong>

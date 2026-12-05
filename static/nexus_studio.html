@@ -681,6 +681,63 @@
                 height: auto;
             }
         }
+        .advisor-plan-body {
+            font-family: var(--font);
+            font-size: 13px;
+            line-height: 1.6;
+            color: var(--on-surface);
+        }
+        .advisor-plan-body h1, .advisor-plan-body h2, .advisor-plan-body h3, .advisor-plan-body h4 {
+            margin: 12px 0 6px 0;
+            color: var(--primary);
+            font-weight: 600;
+            line-height: 1.3;
+        }
+        .advisor-plan-body h1 { font-size: 16px; }
+        .advisor-plan-body h2 { font-size: 15px; }
+        .advisor-plan-body h3 { font-size: 14px; }
+        .advisor-plan-body h4 { font-size: 13px; }
+        .advisor-plan-body h1:first-child, .advisor-plan-body h2:first-child, .advisor-plan-body h3:first-child {
+            margin-top: 0;
+        }
+        .advisor-plan-body p { margin: 0 0 8px 0; }
+        .advisor-plan-body p:last-child { margin-bottom: 0; }
+        .advisor-plan-body ul, .advisor-plan-body ol {
+            margin: 4px 0 10px 0;
+            padding-left: 20px;
+        }
+        .advisor-plan-body li { margin-bottom: 4px; }
+        .advisor-plan-body code {
+            background: #e9eef6;
+            padding: 1px 5px;
+            border-radius: 4px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 12px;
+        }
+        .advisor-plan-body pre {
+            background: #eef2f8;
+            border: 1px solid #d8dee9;
+            border-radius: 6px;
+            padding: 10px 12px;
+            overflow-x: auto;
+            margin: 8px 0;
+        }
+        .advisor-plan-body pre code {
+            background: transparent;
+            padding: 0;
+        }
+        .advisor-plan-body blockquote {
+            margin: 8px 0;
+            padding: 6px 12px;
+            border-left: 3px solid var(--primary);
+            background: #eef4fa;
+            border-radius: 0 6px 6px 0;
+        }
+        .advisor-plan-body hr {
+            border: none;
+            border-top: 1px solid #d8dee9;
+            margin: 10px 0;
+        }
     </style>
 </head>
 <body>
@@ -1039,7 +1096,7 @@
         </div>
         <div class="modal-body" style="display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow-y: auto;">
             <p style="font-size:12px; color:var(--outline); margin:0;">The AI Advisor has prepared an implementation plan. Review and add optional instructions before proceeding:</p>
-            <div id="advisorPlanContent" style="max-height: 250px; overflow-y: auto; background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:12px; font-size:13px; font-family:monospace; white-space:pre-wrap;"></div>
+            <div id="advisorPlanContent" class="advisor-plan-body" style="max-height: 300px; overflow-y: auto; background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:14px 16px;"></div>
             <div class="config-group" style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
                 <label style="font-size:12px; font-weight:bold;">Optional Comments or Guidance:</label>
                 <textarea id="advisorCommentsText" class="text-input" style="min-height:70px; height:90px; resize:vertical; font-family:inherit; padding:8px 12px;" placeholder="e.g., Focus on section 3, add security section..."></textarea>
@@ -2224,6 +2281,96 @@ function toggleMaximizeAdvisorModal() {
     }
 }
 
+function formatAdvisorPlanHtml(rawText) {
+    if (!rawText) return '';
+    const esc = (s) => String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const inlineFmt = (s) => esc(s)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+        .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+
+    const lines = String(rawText).replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let inCode = false;
+    let codeBuf = [];
+    let listType = null;
+
+    const closeList = () => {
+        if (listType) {
+            out.push(`</${listType}>`);
+            listType = null;
+        }
+    };
+
+    for (const line of lines) {
+        if (line.trim().startsWith('```')) {
+            closeList();
+            if (inCode) {
+                out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`);
+                codeBuf = [];
+                inCode = false;
+            } else {
+                inCode = true;
+            }
+            continue;
+        }
+        if (inCode) {
+            codeBuf.push(line);
+            continue;
+        }
+
+        const trimmed = line.trim();
+        if (!trimmed) {
+            closeList();
+            continue;
+        }
+        if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+            closeList();
+            out.push('<hr>');
+            continue;
+        }
+        const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+        if (hMatch) {
+            closeList();
+            const lvl = hMatch[1].length;
+            out.push(`<h${lvl}>${inlineFmt(hMatch[2])}</h${lvl}>`);
+            continue;
+        }
+        const ulMatch = trimmed.match(/^[-*+]\s+(.+)$/);
+        if (ulMatch) {
+            if (listType !== 'ul') { closeList(); out.push('<ul>'); listType = 'ul'; }
+            out.push(`<li>${inlineFmt(ulMatch[1])}</li>`);
+            continue;
+        }
+        const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+        if (olMatch) {
+            if (listType !== 'ol') { closeList(); out.push('<ol>'); listType = 'ol'; }
+            out.push(`<li>${inlineFmt(olMatch[1])}</li>`);
+            continue;
+        }
+        const bqMatch = trimmed.match(/^>\s?(.*)$/);
+        if (bqMatch) {
+            closeList();
+            out.push(`<blockquote>${inlineFmt(bqMatch[1])}</blockquote>`);
+            continue;
+        }
+        closeList();
+        out.push(`<p>${inlineFmt(trimmed)}</p>`);
+    }
+    if (inCode && codeBuf.length) {
+        out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`);
+    }
+    closeList();
+    return out.join('');
+}
+
 function showAdvisorModal(planText, onApprove, onDiscard) {
     const modal = document.getElementById('advisorModal');
     const content = document.getElementById('advisorPlanContent');
@@ -2231,7 +2378,7 @@ function showAdvisorModal(planText, onApprove, onDiscard) {
     const approveBtn = document.getElementById('advisorApproveBtn');
     const discardBtn = document.getElementById('advisorDiscardBtn');
     
-    content.innerText = planText;
+    content.innerHTML = formatAdvisorPlanHtml(planText || '');
     commentsText.value = '';
     modal.style.display = 'flex';
     

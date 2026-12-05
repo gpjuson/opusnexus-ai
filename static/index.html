@@ -1557,9 +1557,9 @@
 
             <!-- ═══ WORKFLOW MANAGER MODULE VIEW ═══ -->
             <div id="view-workflow" class="module-view" style="flex-direction: row; gap: 10px; overflow: hidden;">
-                <!-- Left Column: Saved Workflows & Chat-to-Workflow Meta-Prompt Builder (Resizable) -->
-                <div id="wfLeftCol" class="pane" style="width: 340px; min-width: 230px; max-width: 680px; flex: none; padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto;">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                <!-- Left Column: Saved Workflows (Dedicated, Resizable) -->
+                <div id="wfLeftCol" class="pane" style="width: 320px; min-width: 230px; max-width: 680px; flex: none; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
                         <span style="font-size: 13px; font-weight: 700; color: #1a1c1e; display: flex; align-items: center; gap: 6px;">
                             <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">account_tree</span>
                             Saved Workflows
@@ -1568,40 +1568,21 @@
                             <span class="material-symbols-outlined" style="font-size: 15px;">add</span> New
                         </button>
                     </div>
-                    <div id="wfSavedList" style="display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; padding-right: 2px;"></div>
-
-                    <!-- Chat-to-Workflow Meta-Prompt Builder -->
-                    <div style="background: #f8fafd; border: 1px solid #d8e2ef; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <label for="wfMetaPromptInput" style="font-size: 12px; font-weight: 700; color: #004b70; display: flex; align-items: center; gap: 5px;">
-                                <span class="material-symbols-outlined" style="font-size: 16px;">magic_button</span>
-                                Chat-to-Workflow Meta-Prompt
-                            </label>
-                            <span style="font-size: 10px; color: #5f6368;">Saved &amp; Editable</span>
-                        </div>
-                        <div style="display: flex; gap: 4px; flex-wrap: wrap;">
-                            <button type="button" class="btn-secondary btn-sm" style="font-size: 10.5px; padding: 3px 7px;" onclick="WorkflowManager.applyPresetPrompt('master')">Master Code + Doc Flow</button>
-                            <button type="button" class="btn-secondary btn-sm" style="font-size: 10.5px; padding: 3px 7px;" onclick="WorkflowManager.applyPresetPrompt('code_compile')">Code Compile &amp; Git</button>
-                            <button type="button" class="btn-secondary btn-sm" style="font-size: 10.5px; padding: 3px 7px;" onclick="WorkflowManager.applyPresetPrompt('doc_review')">Doc Review Loop</button>
-                        </div>
-                        <textarea id="wfMetaPromptInput" class="instruction-area" style="flex: 1; min-height: 150px; font-size: 12px; line-height: 1.45;" placeholder="Describe your workflow in natural language (e.g., upload files, convert via Nexus Studio, IF source code compile and loop AI fix on error then push to GitHub, IF document email reviewer URL and loop AI revision on comments)..."></textarea>
-                        <div style="display: flex; justify-content: flex-start; flex-shrink: 0;">
-                            <button type="button" id="wfGenerateBtn" class="btn-primary btn-sm" onclick="WorkflowManager.generateFromMetaPrompt()" style="flex: 0 0 auto; width: auto; height: 34px; padding: 6px 14px; font-size: 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
-                                <span class="material-symbols-outlined" style="font-size: 16px;">auto_fix_high</span>
-                                Build Flowchart from Meta-Prompt
-                            </button>
-                        </div>
+                    <div style="position: relative; flex-shrink: 0;">
+                        <span class="material-symbols-outlined" style="position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #74777f; pointer-events: none;">search</span>
+                        <input type="text" id="wfSearchInput" class="text-input" placeholder="Search saved workflows..." oninput="WorkflowManager.filterWorkflows(this.value)" style="padding-left: 30px; font-size: 12px; width: 100%; box-sizing: border-box;">
                     </div>
+                    <div id="wfSavedList" style="display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px;"></div>
                 </div>
 
                 <!-- Drag Resizer for Left Column -->
                 <div id="wfLeftColResizer" class="wf-col-resizer" title="Drag to resize left panel"></div>
 
-                <!-- Center Column: Interactive Visual Flowchart Canvas -->
+                <!-- Center Column: Interactive Visual Flowchart Canvas + Bottom Chat-to-Workflow Meta-Prompt -->
                 <div class="pane" style="flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden;">
                     <!-- Top Workflow Action Bar (Two Rows) -->
-                    <div style="padding: 10px 16px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; flex-direction: column; gap: 8px;">
-                        <!-- Row 1: Workflow Name & Description (Left) + Full Log & Run Workflow (Right) -->
+                    <div style="padding: 10px 16px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;">
+                        <!-- Row 1: Workflow Name & Description (Left) + Previous Runs, Full Log & Run Workflow (Right) -->
                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
                             <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 220px;">
                                 <input type="text" id="wfNameInput" class="text-input" placeholder="Workflow Name" style="font-weight: 700; font-size: 13.5px; width: 240px;">
@@ -1609,6 +1590,9 @@
                                 <span id="wfSaveBanner" class="badge badge-done" style="display: none; font-size: 11px;">Saved!</span>
                             </div>
                             <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openRunsModal()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="View Previous Runs and Step Execution Trace &amp; Artefacts">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">history</span> Previous Runs &amp; Trace
+                                </button>
                                 <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openFullLogModal()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="View Full Execution Log of All Nodes">
                                     <span class="material-symbols-outlined" style="font-size: 16px;">article</span> Full Log
                                 </button>
@@ -1618,15 +1602,10 @@
                             </div>
                         </div>
 
-                        <!-- Row 2: Emails/Review Links & CLI/REST API (Left) + Magnifiers, Approve & Save, Trash (Right) -->
+                        <!-- Row 2: Flowchart Legend Hint (Left) + Layout, Zoom, Approve & Save, Trash (Right) -->
                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid #e6e9f2;">
-                            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openOutboxModal()" style="flex: 0 0 auto; padding: 5px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">mail</span> Emails / Review Links
-                                </button>
-                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openApiSnippetModal()" style="flex: 0 0 auto; padding: 5px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">terminal</span> CLI &amp; REST API
-                                </button>
+                            <div style="font-size: 11px; color: #5f6368;">
+                                Drag any node to move it · Click any node to view its log or edit its step settings.
                             </div>
                             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                 <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.resetNodePositions()" title="Reset Node Positions to Auto-Layout" style="flex: 0 0 auto; padding: 5px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 3px;">
@@ -1650,38 +1629,43 @@
                     </div>
 
                     <!-- Flowchart Legend -->
-                    <div style="padding: 6px 16px; background: #fafbfd; border-bottom: 1px solid #eef1f6; display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #5f6368; flex-wrap: wrap; gap: 8px;">
-                        <span>Drag any node to move it · Click any node to view its log or edit its step settings.</span>
-                        <div style="display: flex; align-items: center; gap: 12px;">
-                            <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:10px; height:10px; border-radius:2px; background:#fff8e1; border:2px solid #b26a00; display:inline-block;"></span> IF Condition</span>
-                            <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:14px; height:2px; background:#7c3aed; display:inline-block;"></span> ↻ AI Loop (Retry)</span>
-                            <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:10px; height:10px; border-radius:50%; background:#1b7e3c; display:inline-block;"></span> True / Approved</span>
-                            <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:10px; height:10px; border-radius:50%; background:#c62828; display:inline-block;"></span> False / Error</span>
-                        </div>
+                    <div style="padding: 5px 16px; background: #fafbfd; border-bottom: 1px solid #eef1f6; display: flex; align-items: center; justify-content: flex-end; font-size: 11px; color: #5f6368; flex-wrap: wrap; gap: 12px; flex-shrink: 0;">
+                        <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:10px; height:10px; border-radius:2px; background:#fff8e1; border:2px solid #b26a00; display:inline-block;"></span> IF Condition</span>
+                        <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:14px; height:2px; background:#7c3aed; display:inline-block;"></span> ↻ AI Loop (Retry)</span>
+                        <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:10px; height:10px; border-radius:50%; background:#1b7e3c; display:inline-block;"></span> True / Approved</span>
+                        <span style="display:inline-flex; align-items:center; gap:4px;"><span style="width:10px; height:10px; border-radius:50%; background:#c62828; display:inline-block;"></span> False / Error</span>
                     </div>
 
                     <!-- Scrollable Flowchart Canvas -->
-                    <div id="wfFlowchartCanvas" style="flex: 1; overflow: auto; background: radial-gradient(#d8dee9 1px, transparent 1px); background-size: 18px 18px; background-color: #f9fbfd; position: relative;"></div>
-                </div>
+                    <div id="wfFlowchartCanvas" style="flex: 1; min-height: 200px; overflow: auto; background: radial-gradient(#d8dee9 1px, transparent 1px); background-size: 18px 18px; background-color: #f9fbfd; position: relative;"></div>
 
-                <!-- Right Column: Live Execution Monitor & Step Logs -->
-                <div class="pane" style="width: 320px; min-width: 260px; max-width: 400px; flex: none; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;">
-                    <div style="font-size: 13px; font-weight: 700; color: #1a1c1e; display: flex; align-items: center; justify-content: space-between;">
-                        <span style="display: flex; align-items: center; gap: 6px;">
-                            <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">monitoring</span>
-                            Workflow Runs
-                        </span>
-                        <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.loadWorkflows()" style="padding: 3px 8px; font-size: 11px;">Refresh</button>
+                    <!-- Bottom Chat-to-Workflow Meta-Prompt Window (like Nexus Studio) -->
+                    <div id="wfMetaPromptDock" style="flex-shrink: 0; background: #f8fafd; border-top: 1px solid #d8e2ef; padding: 10px 16px; display: flex; flex-direction: column; gap: 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <label for="wfMetaPromptInput" style="font-size: 12px; font-weight: 700; color: #004b70; display: flex; align-items: center; gap: 5px; margin: 0;">
+                                    <span class="material-symbols-outlined" style="font-size: 16px;">magic_button</span>
+                                    Chat-to-Workflow Meta-Prompt
+                                </label>
+                                <span style="font-size: 10px; color: #5f6368; background: #e8eef6; padding: 2px 7px; border-radius: 999px;">Saved &amp; Editable</span>
+                                <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                                    <button type="button" class="btn-secondary btn-sm" style="font-size: 10.5px; padding: 2px 8px;" onclick="WorkflowManager.applyPresetPrompt('master')">Master Code + Doc Flow</button>
+                                    <button type="button" class="btn-secondary btn-sm" style="font-size: 10.5px; padding: 2px 8px;" onclick="WorkflowManager.applyPresetPrompt('code_compile')">Code Compile &amp; Git</button>
+                                    <button type="button" class="btn-secondary btn-sm" style="font-size: 10.5px; padding: 2px 8px;" onclick="WorkflowManager.applyPresetPrompt('doc_review')">Doc Review Loop</button>
+                                </div>
+                            </div>
+                            <button type="button" id="wfMetaPromptToggleBtn" class="btn-secondary btn-sm" onclick="WorkflowManager.toggleMetaPromptDock()" style="padding: 2px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 3px;" title="Collapse/Expand Meta-Prompt">
+                                <span class="material-symbols-outlined" style="font-size: 15px;">expand_more</span> Hide
+                            </button>
+                        </div>
+                        <div id="wfMetaPromptBody" style="display: flex; gap: 10px; align-items: flex-end;">
+                            <textarea id="wfMetaPromptInput" class="instruction-area" style="flex: 1; min-height: 68px; max-height: 180px; height: 76px; resize: vertical; font-size: 12px; line-height: 1.45;" placeholder="Describe your workflow in natural language (e.g., upload files, convert via Nexus Studio, IF source code compile and loop AI fix on error then push to GitHub, IF document email reviewer URL and loop AI revision on comments)..."></textarea>
+                            <button type="button" id="wfGenerateBtn" class="btn-primary btn-sm" onclick="WorkflowManager.generateFromMetaPrompt()" style="flex: 0 0 auto; width: auto; height: 38px; padding: 6px 14px; font-size: 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
+                                <span class="material-symbols-outlined" style="font-size: 16px;">auto_fix_high</span>
+                                Build Flowchart from Meta-Prompt
+                            </button>
+                        </div>
                     </div>
-                    <div id="wfRunsHistoryList" style="display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto;"></div>
-
-                    <div style="border-top: 1px solid #e0e2ec; padding-top: 10px; font-size: 12.5px; font-weight: 700; color: #1a1c1e; display: flex; align-items: center; justify-content: space-between; gap: 6px;">
-                        <span>Step Execution Trace &amp; Artefacts</span>
-                        <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openFullLogModal()" style="padding: 3px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 3px;">
-                            <span class="material-symbols-outlined" style="font-size: 14px;">article</span> Full Log
-                        </button>
-                    </div>
-                    <div id="wfActiveRunTrace" style="flex: 1; overflow-y: auto;"></div>
                 </div>
             </div>
 
@@ -1745,26 +1729,61 @@
                 </div>
             </dialog>
 
-            <dialog id="wfApiDialog" class="wf-dialog" aria-labelledby="wfApiDialogTitle" style="max-width: 720px;">
-                <div style="padding: 14px 20px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center;">
-                    <h3 id="wfApiDialogTitle" style="margin: 0; font-size: 16px;">CLI &amp; REST API Integration (Basic Authentication)</h3>
-                    <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close" autofocus><span class="material-symbols-outlined">close</span></button></form>
+            <dialog id="wfRunsModal" class="wf-dialog" aria-labelledby="wfRunsModalTitle" style="max-width: 960px; width: 92vw;">
+                <div style="padding: 14px 20px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                    <h3 id="wfRunsModalTitle" style="margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px;">
+                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">history</span>
+                        Previous Workflow Runs &amp; Step Execution Trace
+                    </h3>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.refreshRunsModal()" style="padding: 4px 10px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;">
+                            <span class="material-symbols-outlined" style="font-size: 15px;">refresh</span> Refresh
+                        </button>
+                        <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close" autofocus><span class="material-symbols-outlined">close</span></button></form>
+                    </div>
                 </div>
-                <div style="padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; max-height: 74vh; overflow-y: auto;">
-                    <div style="font-size: 12.5px; color: #444;">
-                        Both the CLI and REST API enforce OpusNexus security via <strong>Basic Authentication</strong>. Only registered, active users are permitted.
+                <div style="display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px 20px; max-height: 74vh; min-height: 360px; overflow: hidden;">
+                    <div style="display: flex; flex-direction: column; gap: 8px; border-right: 1px solid #e0e2ec; padding-right: 14px; min-height: 0; overflow: hidden;">
+                        <div style="font-size: 12.5px; font-weight: 700; color: #1a1c1e; display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                            <span class="material-symbols-outlined" style="font-size: 17px; color: var(--md-sys-color-primary);">monitoring</span>
+                            Workflow Runs
+                        </div>
+                        <div id="wfRunsHistoryList" style="display: flex; flex-direction: column; gap: 6px; flex: 1; overflow-y: auto;"></div>
                     </div>
-                    <div>
-                        <div style="font-weight: 700; font-size: 12.5px; margin-bottom: 6px; color: #006494;">Command-Line Interface (<code>cli.py</code>)</div>
-                        <pre id="wfCliSnippetCode" style="background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; font-size: 11.5px; overflow-x: auto; margin: 0;"></pre>
-                    </div>
-                    <div>
-                        <div style="font-weight: 700; font-size: 12.5px; margin-bottom: 6px; color: #006494;">REST API v1 (<code>/api/v1/...</code>)</div>
-                        <pre id="wfRestSnippetCode" style="background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; font-size: 11.5px; overflow-x: auto; margin: 0;"></pre>
+                    <div style="display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden;">
+                        <div style="font-size: 12.5px; font-weight: 700; color: #1a1c1e; flex-shrink: 0;">
+                            Step Execution Trace &amp; Artefacts
+                        </div>
+                        <div id="wfActiveRunTrace" style="flex: 1; overflow-y: auto; padding-right: 4px;"></div>
                     </div>
                 </div>
                 <div style="padding: 12px 20px; background: #fafbfd; border-top: 1px solid #e0e2ec; display: flex; justify-content: flex-end;">
                     <form method="dialog" style="margin:0;"><button type="submit" value="close" class="btn-primary">Close</button></form>
+                </div>
+            </dialog>
+
+            <dialog id="wfTagDialog" class="wf-dialog" aria-labelledby="wfTagDialogTitle" style="max-width: 440px;">
+                <div style="padding: 14px 20px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; justify-content: space-between; align-items: center;">
+                    <h3 id="wfTagDialogTitle" style="margin: 0; font-size: 15.5px; display: flex; align-items: center; gap: 6px;">
+                        <span class="material-symbols-outlined" style="color: var(--md-sys-color-primary);">palette</span>
+                        Customize Workflow Tag &amp; Icon
+                    </h3>
+                    <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close"><span class="material-symbols-outlined">close</span></button></form>
+                </div>
+                <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;">
+                    <div style="font-size: 12.5px; color: #475569;">Choose an icon and colour badge for <strong id="wfTagTargetName"></strong>:</div>
+                    <div>
+                        <div style="font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 6px;">Colour</div>
+                        <div id="wfTagColorPicker" style="display: flex; gap: 8px; flex-wrap: wrap;"></div>
+                    </div>
+                    <div>
+                        <div style="font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 6px;">Icon</div>
+                        <div id="wfTagIconPicker" style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;"></div>
+                    </div>
+                </div>
+                <div style="padding: 12px 20px; background: #fafbfd; border-top: 1px solid #e0e2ec; display: flex; justify-content: flex-end; gap: 8px;">
+                    <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-secondary">Cancel</button></form>
+                    <button type="button" class="btn-primary" onclick="WorkflowManager.saveWorkflowTag()">Save Tag</button>
                 </div>
             </dialog>
 

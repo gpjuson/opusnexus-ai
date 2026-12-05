@@ -519,6 +519,8 @@ class WorkflowDefinition(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     is_enabled = db.Column(db.Boolean, default=True)
+    tag_icon = db.Column(db.String(50), nullable=True, default='account_tree')
+    tag_color = db.Column(db.String(30), nullable=True, default='#006494')
 
 class WorkflowRun(db.Model):
     __tablename__ = 'workflow_run'
@@ -1293,6 +1295,8 @@ with app.app_context():
         "ALTER TABLE format_config ADD COLUMN guardrails TEXT",
         "ALTER TABLE role ADD COLUMN description VARCHAR(255) DEFAULT ''",
         "ALTER TABLE role_features ADD COLUMN access_level VARCHAR(20) DEFAULT 'write'",
+        "ALTER TABLE workflow_definition ADD COLUMN tag_icon VARCHAR(50) DEFAULT 'account_tree'",
+        "ALTER TABLE workflow_definition ADD COLUMN tag_color VARCHAR(30) DEFAULT '#006494'",
     ]:
         try:
             db.session.execute(db.text(_ddl))
@@ -2515,6 +2519,7 @@ def get_config():
                     "default_ai_model": f.default_ai_model or '',
                     "guardrails": f.guardrails or '',
                     "default_output_filename": f.default_output_filename or '',
+                    "default_references": f.default_references if isinstance(f.default_references, list) else [],
                     "target_language": f.target_language or '',
                     "default_output_type": f.default_output_type or 'html'
                 } for f in formats
@@ -2562,6 +2567,7 @@ def manage_formats():
                 "default_ai_model": f.default_ai_model or '',
                 "guardrails": f.guardrails or '',
                 "default_output_filename": f.default_output_filename or '',
+                "default_references": f.default_references if isinstance(f.default_references, list) else [],
                 "target_language": f.target_language or '',
                 "default_output_type": f.default_output_type or 'html'
             } for f in formats
@@ -2590,6 +2596,16 @@ def manage_formats():
         fmt.default_ai_model = data.get('default_ai_model', fmt.default_ai_model if format_id else '')
         fmt.guardrails = data.get('guardrails', fmt.guardrails if format_id else '')
         fmt.default_output_filename = data.get('default_output_filename', fmt.default_output_filename if format_id else '')
+        if 'default_references' in data:
+            raw_refs = data.get('default_references')
+            if isinstance(raw_refs, list):
+                fmt.default_references = [str(r).strip() for r in raw_refs if str(r).strip()]
+            elif isinstance(raw_refs, str):
+                fmt.default_references = [r.strip() for r in raw_refs.splitlines() if r.strip()]
+            else:
+                fmt.default_references = []
+        elif not format_id:
+            fmt.default_references = []
         fmt.target_language = data.get('target_language', fmt.target_language if format_id else '').strip()
         out_type = (data.get('default_output_type') or (fmt.default_output_type if format_id else 'html')).strip().lower().lstrip('.') or 'html'
         if out_type not in ['html', 'pdf', 'txt', 'csv', 'docx', 'xlsx']:
@@ -5729,6 +5745,8 @@ def _serialize_workflow_def(wf):
         "created_at": wf.created_at.strftime("%Y-%m-%d %H:%M:%S") if wf.created_at else "",
         "updated_at": wf.updated_at.strftime("%Y-%m-%d %H:%M:%S") if wf.updated_at else "",
         "is_enabled": bool(wf.is_enabled),
+        "tag_icon": wf.tag_icon or "account_tree",
+        "tag_color": wf.tag_color or "#006494",
     }
 
 
@@ -5819,6 +5837,7 @@ def api_v1_list_artefacts():
                 "default_ai_model": f.default_ai_model or "",
                 "default_output_type": f.default_output_type or "html",
                 "default_output_filename": f.default_output_filename or "",
+                "default_references": f.default_references if isinstance(f.default_references, list) else [],
                 "target_language": f.target_language or "",
                 "enable_dlp": bool(f.enable_dlp),
                 "template_path": f.template_path or "",
@@ -6266,7 +6285,9 @@ def manage_workflows():
     name = (data.get('name') or '').strip()
     description = (data.get('description') or '').strip()
     meta_prompt = (data.get('meta_prompt') or '').strip()
-    config = data.get('config') or {"version": "1.0", "nodes": [], "edges": []}
+    config = data.get('config') if 'config' in data else {"version": "1.0", "nodes": [], "edges": []}
+    tag_icon = (data.get('tag_icon') or '').strip()
+    tag_color = (data.get('tag_color') or '').strip()
 
     if not name:
         return jsonify({"error": "Workflow name is required."}), 400
@@ -6288,9 +6309,16 @@ def manage_workflows():
         if existing_name:
             return jsonify({"error": f"Another workflow named '{name}' already exists."}), 400
         wf.name = name
-        wf.description = description
-        wf.meta_prompt = meta_prompt
-        wf.config_json = json.dumps(config)
+        if 'description' in data:
+            wf.description = description
+        if 'meta_prompt' in data:
+            wf.meta_prompt = meta_prompt
+        if 'config' in data:
+            wf.config_json = json.dumps(config)
+        if tag_icon:
+            wf.tag_icon = tag_icon
+        if tag_color:
+            wf.tag_color = tag_color
         wf.updated_at = datetime.utcnow()
         action_label = "Update Workflow"
     else:
@@ -6299,7 +6327,12 @@ def manage_workflows():
             wf = existing_name
             wf.description = description or wf.description
             wf.meta_prompt = meta_prompt or wf.meta_prompt
-            wf.config_json = json.dumps(config)
+            if 'config' in data:
+                wf.config_json = json.dumps(config)
+            if tag_icon:
+                wf.tag_icon = tag_icon
+            if tag_color:
+                wf.tag_color = tag_color
             wf.updated_at = datetime.utcnow()
             action_label = "Update Workflow"
         else:
@@ -6309,7 +6342,9 @@ def manage_workflows():
                 meta_prompt=meta_prompt,
                 config_json=json.dumps(config),
                 created_by=user.username,
-                is_enabled=True
+                is_enabled=True,
+                tag_icon=tag_icon or 'account_tree',
+                tag_color=tag_color or '#006494',
             )
             db.session.add(wf)
             action_label = "Create Workflow"
