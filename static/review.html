@@ -69,8 +69,60 @@
             gap: 20px;
             flex: 1;
         }
+        .review-split {
+            display: flex;
+            flex: 1;
+            min-height: 520px;
+        }
+        .artefact-explorer {
+            width: 260px;
+            flex-shrink: 0;
+            border-right: 1px solid var(--border);
+            background: #fafbfd;
+            display: flex;
+            flex-direction: column;
+        }
+        .artefact-explorer-header {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            font-weight: 700;
+            color: #334155;
+            background: #f4f6fb;
+        }
+        .artefact-explorer-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .artefact-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            background: #fff;
+            transition: background 0.15s, border-color 0.15s;
+        }
+        .artefact-item:hover {
+            background: #f1f5f9;
+        }
+        .artefact-item.active {
+            background: #e8f0fe;
+            border-color: #93c5fd;
+        }
         @media (max-width: 980px) {
             .container { grid-template-columns: 1fr; }
+            .review-split { flex-direction: column; }
+            .artefact-explorer { width: 100%; border-right: none; border-bottom: 1px solid var(--border); max-height: 220px; }
         }
         .card {
             background: #fff;
@@ -234,8 +286,22 @@
                 <span>Submitted By: <strong id="metaUser">-</strong></span>
                 <span>AI Revision Loop: <strong id="metaRevision">0</strong></span>
             </div>
-            <div class="doc-preview" id="docPreviewContent">
-                Loading document preview...
+            <div class="review-split">
+                <div class="artefact-explorer" id="artefactExplorerPanel">
+                    <div class="artefact-explorer-header">
+                        <span>Artefacts (<span id="artefactCount">0</span>)</span>
+                        <label style="display:inline-flex; align-items:center; gap:5px; font-weight:500; cursor:pointer;">
+                            <input type="checkbox" id="selectAllArtefactsChk" checked onchange="toggleAllArtefacts(this.checked)" style="accent-color:var(--primary);">
+                            Select All
+                        </label>
+                    </div>
+                    <div class="artefact-explorer-list" id="artefactExplorerList">
+                        <div style="font-size:12px; color:var(--muted); padding:10px;">Loading artefacts...</div>
+                    </div>
+                </div>
+                <div class="doc-preview" id="docPreviewContent" style="flex:1;">
+                    Loading document preview...
+                </div>
             </div>
         </div>
 
@@ -249,6 +315,9 @@
                     </h2>
                 </div>
                 <div style="padding: 18px;">
+                    <div id="selectedFilesSummary" style="font-size:12px; color:#334155; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:8px; padding:8px 12px; margin-bottom:12px;">
+                        Applying decision to <strong id="selectedFilesCount">0</strong> selected file(s).
+                    </div>
                     <div id="decisionBanner" style="display:none; padding:12px; border-radius:8px; margin-bottom:14px; font-size:13px;"></div>
 
                     <!-- Option 1: Approve -->
@@ -311,9 +380,80 @@
     <script>
         const params = new URLSearchParams(window.location.search);
         const reviewToken = params.get('token') || '';
+        let reviewFiles = [];
+        let activeFileIndex = 0;
+        let selectedFilePaths = new Set();
 
         function escapeHtml(s) {
             return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function updateSelectedSummary() {
+            const countEl = document.getElementById('selectedFilesCount');
+            if (countEl) countEl.innerText = selectedFilePaths.size;
+            const allChk = document.getElementById('selectAllArtefactsChk');
+            if (allChk && reviewFiles.length > 0) {
+                allChk.checked = selectedFilePaths.size === reviewFiles.length;
+                allChk.indeterminate = selectedFilePaths.size > 0 && selectedFilePaths.size < reviewFiles.length;
+            }
+        }
+
+        function toggleAllArtefacts(checked) {
+            selectedFilePaths.clear();
+            if (checked) {
+                reviewFiles.forEach(f => { if (f.path) selectedFilePaths.add(f.path); });
+            }
+            renderArtefactExplorer();
+            updateSelectedSummary();
+        }
+
+        function toggleArtefactSelection(path, checked, evt) {
+            if (evt) evt.stopPropagation();
+            if (checked) selectedFilePaths.add(path);
+            else selectedFilePaths.delete(path);
+            updateSelectedSummary();
+        }
+
+        function selectArtefactForPreview(idx) {
+            if (idx < 0 || idx >= reviewFiles.length) return;
+            activeFileIndex = idx;
+            const fileObj = reviewFiles[idx];
+            document.getElementById('docTitle').innerText = fileObj.name || 'Generated Document';
+            document.getElementById('downloadDocBtn').href = fileObj.download_url || `/api/review/${encodeURIComponent(reviewToken)}/download`;
+            const previewEl = document.getElementById('docPreviewContent');
+            const outText = fileObj.content || '';
+            if (outText.trim().startsWith('<')) {
+                previewEl.innerHTML = outText;
+            } else {
+                previewEl.innerHTML = `<pre style="white-space:pre-wrap; font-family:monospace; font-size:12.5px; line-height:1.5;">${escapeHtml(outText)}</pre>`;
+            }
+            renderArtefactExplorer();
+        }
+
+        function renderArtefactExplorer() {
+            const listEl = document.getElementById('artefactExplorerList');
+            const countEl = document.getElementById('artefactCount');
+            if (countEl) countEl.innerText = reviewFiles.length;
+            if (!listEl) return;
+            if (!reviewFiles.length) {
+                listEl.innerHTML = '<div style="font-size:12px; color:var(--muted); padding:10px;">No files found.</div>';
+                return;
+            }
+            listEl.innerHTML = reviewFiles.map((f, idx) => {
+                const isActive = idx === activeFileIndex;
+                const isChecked = f.path ? selectedFilePaths.has(f.path) : true;
+                const stColor = f.status === 'Approved' ? '#1b7e3c' : (f.status === 'Revised' ? '#006494' : '#b45309');
+                const stBg = f.status === 'Approved' ? '#d4edda' : (f.status === 'Revised' ? '#e8f0fe' : '#fff3cd');
+                return `
+                    <div class="artefact-item ${isActive ? 'active' : ''}" onclick="selectArtefactForPreview(${idx})">
+                        <input type="checkbox" ${isChecked ? 'checked' : ''} onclick="toggleArtefactSelection('${escapeHtml(f.path)}', this.checked, event)" style="margin-top:3px; accent-color:var(--primary); cursor:pointer;">
+                        <div style="flex:1; min-width:0;">
+                            <div style="font-size:12.5px; font-weight:600; color:#1a1c1e; word-break:break-word;">${escapeHtml(f.name)}</div>
+                            <span style="display:inline-block; margin-top:3px; padding:1px 6px; border-radius:999px; font-size:10px; font-weight:600; background:${stBg}; color:${stColor};">${escapeHtml(f.status || 'Pending')}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
         }
 
         async function loadReviewData() {
@@ -345,12 +485,25 @@
                 badge.innerText = data.status;
                 badge.className = 'badge ' + (data.status === 'Completed' ? 'badge-completed' : (data.status === 'WaitingApproval' ? 'badge-waiting' : 'badge-running'));
 
-                const outText = data.output_text || '';
-                const previewEl = document.getElementById('docPreviewContent');
-                if (outText.trim().startsWith('<')) {
-                    previewEl.innerHTML = outText;
+                reviewFiles = Array.isArray(data.files) ? data.files : [];
+                if (selectedFilePaths.size === 0 && reviewFiles.length > 0) {
+                    reviewFiles.forEach(f => { if (f.path) selectedFilePaths.add(f.path); });
+                }
+                if (activeFileIndex >= reviewFiles.length) activeFileIndex = 0;
+
+                if (reviewFiles.length > 0) {
+                    selectArtefactForPreview(activeFileIndex);
+                    updateSelectedSummary();
                 } else {
-                    previewEl.innerHTML = `<pre style="white-space:pre-wrap; font-family:inherit;">${escapeHtml(outText)}</pre>`;
+                    const outText = data.output_text || '';
+                    const previewEl = document.getElementById('docPreviewContent');
+                    if (outText.trim().startsWith('<')) {
+                        previewEl.innerHTML = outText;
+                    } else {
+                        previewEl.innerHTML = `<pre style="white-space:pre-wrap; font-family:inherit;">${escapeHtml(outText)}</pre>`;
+                    }
+                    renderArtefactExplorer();
+                    updateSelectedSummary();
                 }
 
                 const logsEl = document.getElementById('reviewLogsList');
@@ -374,6 +527,11 @@
             const targetFolder = document.getElementById('approveServerFolder').value.trim() || 'approved_documents';
             const filesInput = document.getElementById('reviewAttachments');
 
+            if (reviewFiles.some(f => f.path) && selectedFilePaths.size === 0) {
+                alert('Please select at least one file/artefact in the left panel to apply your decision.');
+                return;
+            }
+
             if (decision === 'rejected' && !comments && (!filesInput.files || filesInput.files.length === 0)) {
                 alert('Please enter your review comments or attach reference document(s) so the AI knows how to improve the document.');
                 return;
@@ -385,14 +543,15 @@
             banner.style.background = '#e8f0fe';
             banner.style.color = '#004085';
             banner.innerText = decision === 'approved'
-                ? 'Approving document and storing in server folder...'
-                : 'Submitting feedback & attachments — AI is revising the document...';
+                ? `Approving ${selectedFilePaths.size || 1} selected file(s) and storing in server folder...`
+                : `Submitting feedback & attachments for ${selectedFilePaths.size || 1} selected file(s) — AI is revising...`;
 
             try {
                 const formData = new FormData();
                 formData.append('decision', decision);
                 formData.append('comments', comments);
                 formData.append('target_folder', targetFolder);
+                formData.append('selected_files', JSON.stringify(Array.from(selectedFilePaths)));
                 if (filesInput && filesInput.files) {
                     for (let i = 0; i < filesInput.files.length; i++) {
                         formData.append('attachments', filesInput.files[i]);

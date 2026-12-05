@@ -6599,21 +6599,60 @@ def get_review_document(token):
 
     ctx = json.loads(run_rec.context_json or "{}")
     logs = json.loads(run_rec.logs_json or "[]")
+    user_dir = get_user_dir(run_rec.triggered_by or "admin")
+    produced = ctx.get("produced_files") or []
+    if not produced:
+        single_rel = ctx.get("saved_path") or ctx.get("current_file_rel") or ""
+        if single_rel:
+            produced = [single_rel]
+
+    file_statuses = ctx.get("review_file_statuses") or {}
+    files_payload = []
+    for rel_p in produced:
+        abs_p = os.path.join(user_dir, rel_p)
+        content_txt = ""
+        if os.path.isfile(abs_p):
+            try:
+                content_txt = read_any_file(abs_p)
+            except Exception:
+                try:
+                    with open(abs_p, "r", encoding="utf-8", errors="ignore") as f:
+                        content_txt = f.read()
+                except Exception:
+                    content_txt = ""
+        files_payload.append({
+            "path": rel_p,
+            "name": os.path.basename(rel_p),
+            "content": content_txt,
+            "status": file_statuses.get(rel_p) or ("Approved" if run_rec.status == "Completed" else "Pending"),
+            "download_url": f"/api/review/{token}/download?file={rel_p}"
+        })
+
+    if not files_payload and (ctx.get("output_text") or ""):
+        files_payload.append({
+            "path": "",
+            "name": ctx.get("filename") or "Generated_Document.html",
+            "content": ctx.get("output_text") or "",
+            "status": "Approved" if run_rec.status == "Completed" else "Pending",
+            "download_url": f"/api/review/{token}/download"
+        })
+
     return jsonify({
         "run_uid": run_rec.run_uid,
         "workflow_name": run_rec.workflow_name,
         "status": run_rec.status,
         "triggered_by": run_rec.triggered_by,
-        "filename": ctx.get("filename") or "Generated_Document.docx",
+        "filename": ctx.get("filename") or (files_payload[0]["name"] if files_payload else "Generated_Document.docx"),
         "artefact_name": ctx.get("artefact_name") or "Document",
         "output_ext": ctx.get("output_ext") or "docx",
-        "output_text": ctx.get("output_text") or "",
+        "output_text": (files_payload[0]["content"] if files_payload else (ctx.get("output_text") or "")),
         "saved_path": ctx.get("saved_path") or ctx.get("current_file_rel") or "",
         "approved_folder": ctx.get("approved_folder") or "approved_documents",
         "doc_revision_count": ctx.get("doc_revision_count") or 0,
         "review_decision": ctx.get("review_decision") or "",
         "review_comments": ctx.get("review_comments") or "",
         "download_url": f"/api/review/{token}/download",
+        "files": files_payload,
         "logs": logs
     })
 
@@ -6625,11 +6664,12 @@ def download_review_document(token):
         return jsonify({"error": "Invalid review token."}), 404
 
     ctx = json.loads(run_rec.context_json or "{}")
-    rel_path = ctx.get("saved_path") or ctx.get("current_file_rel") or ""
+    req_file = (request.args.get('file') or '').strip()
+    rel_path = req_file or ctx.get("saved_path") or ctx.get("current_file_rel") or ""
     user_dir = get_user_dir(run_rec.triggered_by or "admin")
     if rel_path:
-        abs_path = os.path.join(user_dir, rel_path)
-        if os.path.isfile(abs_path):
+        abs_path = safe_join(user_dir, rel_path.lstrip('/'))
+        if abs_path and _is_within_dir(user_dir, abs_path) and os.path.isfile(abs_path):
             return send_file(abs_path, as_attachment=True, download_name=os.path.basename(abs_path))
 
     out_text = ctx.get("output_text") or ""
@@ -6662,12 +6702,18 @@ def submit_review_decision(token):
         decision = (request.form.get('decision') or '').strip().lower()
         comments = (request.form.get('comments') or '').strip()
         target_folder = (request.form.get('target_folder') or '').strip()
+        raw_selected = request.form.get('selected_files') or '[]'
+        try:
+            selected_files = json.loads(raw_selected) if isinstance(raw_selected, str) else []
+        except Exception:
+            selected_files = []
         uploaded_files = request.files.getlist('attachments')
     else:
         data = request.get_json(silent=True) or {}
         decision = (data.get('decision') or '').strip().lower()
         comments = (data.get('comments') or '').strip()
         target_folder = (data.get('target_folder') or '').strip()
+        selected_files = data.get('selected_files') or []
         uploaded_files = []
 
     if decision not in ('approved', 'approve', 'rejected', 'reject', 'revise'):
@@ -6702,6 +6748,12 @@ def submit_review_decision(token):
     ctx["review_comments"] = comments
     ctx["review_attachments"] = attachment_records
     ctx["review_decision_ready"] = True
+    if isinstance(selected_files, list) and selected_files:
+        ctx["selected_review_files"] = [str(s) for s in selected_files if s]
+        statuses = ctx.get("review_file_statuses") or {}
+        for s in ctx["selected_review_files"]:
+            statuses[s] = "Approved" if norm_decision == "approved" else "Revised"
+        ctx["review_file_statuses"] = statuses
     if target_folder:
         ctx.setdefault("overrides", {})["target_folder"] = target_folder
 

@@ -1283,9 +1283,10 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     "approved_outputs"
                 )
                 operation = (ncfg.get("operation") or "copy").lower()
+                selected_rev = context.get("selected_review_files") or []
                 produced = context.get("produced_files") or []
                 curr_rel = context.get("current_file_rel") or context.get("saved_path") or ""
-                rels_to_move = produced if produced else ([curr_rel] if curr_rel else [])
+                rels_to_move = selected_rev if selected_rev else (produced if produced else ([curr_rel] if curr_rel else []))
 
                 if rels_to_move:
                     os.makedirs(dest_dir, exist_ok=True)
@@ -1521,9 +1522,6 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 att_text_blocks = []
                 for att in attachments:
                     att_text_blocks.append(f"--- Reviewer Attached Document ({att.get('name', 'attachment')}) ---\n{att.get('content', '')}")
-                combined_input = current_doc
-                if att_text_blocks:
-                    combined_input += "\n\nADDITIONAL REFERENCE DOCUMENTS ATTACHED BY REVIEWER:\n" + "\n\n".join(att_text_blocks)
 
                 revise_instructions = (
                     f"{ncfg.get('instructions') or 'Improve the document based on reviewer feedback.'}\n\n"
@@ -1531,31 +1529,51 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     f"Incorporate all reviewer comments and information from any attached documents to produce a complete, updated '{artefact}' document."
                 )
 
+                selected_rev = context.get("selected_review_files") or []
+                produced = context.get("produced_files") or []
+                curr_rel_default = context.get("current_file_rel") or f"workflow_workspace/{run_record.run_uid}/revised_{rev_count}.{ext}"
+                target_rels = selected_rev if selected_rev else (produced if produced else [curr_rel_default])
+
+                revised_names = []
+                last_improved_doc = current_doc
                 with app.test_client() as client:
                     with client.session_transaction() as sess:
                         sess["username"] = username
                         sess["roles"] = ["Admin", "Analyst"]
-                    resp = client.post(
-                        "/api/convert",
-                        json={
-                            "username": username,
-                            "module": "Workflow (AI Document Revision)",
-                            "code": combined_input,
-                            "source_name": context.get("filename") or f"Document.{ext}",
-                            "action": artefact,
-                            "model": ncfg.get("model") or "Auto",
-                            "instructions": revise_instructions
-                        }
-                    )
-                    res_data = resp.get_json(silent=True) or {}
+                    for target_rel in target_rels:
+                        abs_file = os.path.join(user_dir, target_rel)
+                        file_content = current_doc
+                        if target_rel and os.path.isfile(abs_file):
+                            try:
+                                with open(abs_file, "r", encoding="utf-8", errors="ignore") as rf:
+                                    file_content = rf.read()
+                            except Exception:
+                                pass
+                        combined_input = file_content
+                        if att_text_blocks:
+                            combined_input += "\n\nADDITIONAL REFERENCE DOCUMENTS ATTACHED BY REVIEWER:\n" + "\n\n".join(att_text_blocks)
 
-                improved_doc = res_data.get("output_text") or current_doc
-                context["output_text"] = improved_doc
+                        resp = client.post(
+                            "/api/convert",
+                            json={
+                                "username": username,
+                                "module": "Workflow (AI Document Revision)",
+                                "code": combined_input,
+                                "source_name": os.path.basename(target_rel) if target_rel else (context.get("filename") or f"Document.{ext}"),
+                                "action": artefact,
+                                "model": ncfg.get("model") or "Auto",
+                                "instructions": revise_instructions
+                            }
+                        )
+                        res_data = resp.get_json(silent=True) or {}
+                        improved_doc = res_data.get("output_text") or file_content
+                        last_improved_doc = improved_doc
+                        if target_rel:
+                            write_artefact_file(abs_file, improved_doc, ext, fmt, username, helpers)
+                            revised_names.append(os.path.basename(target_rel))
 
-                curr_rel = context.get("current_file_rel") or f"workflow_workspace/{run_record.run_uid}/revised_{rev_count}.{ext}"
-                abs_file = os.path.join(user_dir, curr_rel)
-                write_artefact_file(abs_file, improved_doc, ext, fmt, username, helpers)
-                context["saved_path"] = curr_rel
+                context["output_text"] = last_improved_doc
+                context["saved_path"] = target_rels[-1] if target_rels else curr_rel_default
 
                 # Reset review decision so next human_review pauses for the new version
                 context["review_decision"] = None
