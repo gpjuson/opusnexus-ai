@@ -6620,11 +6620,12 @@ def get_review_document(token):
                         content_txt = f.read()
                 except Exception:
                     content_txt = ""
+        default_status = "Approved" if (run_rec.status == "Completed" and not file_statuses) else "Pending"
         files_payload.append({
             "path": rel_p,
             "name": os.path.basename(rel_p),
             "content": content_txt,
-            "status": file_statuses.get(rel_p) or ("Approved" if run_rec.status == "Completed" else "Pending"),
+            "status": file_statuses.get(rel_p) or default_status,
             "download_url": f"/api/review/{token}/download?file={rel_p}"
         })
 
@@ -6747,16 +6748,63 @@ def submit_review_decision(token):
     ctx["review_decision"] = norm_decision
     ctx["review_comments"] = comments
     ctx["review_attachments"] = attachment_records
-    ctx["review_decision_ready"] = True
     if isinstance(selected_files, list) and selected_files:
         ctx["selected_review_files"] = [str(s) for s in selected_files if s]
-        statuses = ctx.get("review_file_statuses") or {}
+    else:
+        ctx["selected_review_files"] = []
+
+    statuses = ctx.get("review_file_statuses") or {}
+    if ctx["selected_review_files"]:
         for s in ctx["selected_review_files"]:
             statuses[s] = "Approved" if norm_decision == "approved" else "Revised"
         ctx["review_file_statuses"] = statuses
+
     if target_folder:
         ctx.setdefault("overrides", {})["target_folder"] = target_folder
 
+    # Check if partial approval on a multi-file run: store selected files now, keep WaitingApproval for remaining files
+    produced_list = ctx.get("produced_files") or []
+    remaining_unapproved = [p for p in produced_list if statuses.get(p) != "Approved"]
+    if norm_decision == "approved" and len(produced_list) > 1 and remaining_unapproved:
+        dest_folder_rel = target_folder or ctx.get("approved_folder") or "approved_documents"
+        try:
+            dest_dir = get_secure_path(run_rec.triggered_by or "admin", dest_folder_rel.strip("/"))
+        except Exception:
+            dest_dir = os.path.join(user_dir, "approved_documents")
+        os.makedirs(dest_dir, exist_ok=True)
+        stored_rels = []
+        for rel_item in (ctx["selected_review_files"] or []):
+            src_abs = os.path.join(user_dir, rel_item)
+            dest_abs = os.path.join(dest_dir, os.path.basename(rel_item))
+            if os.path.isfile(src_abs) and os.path.abspath(src_abs) != os.path.abspath(dest_abs):
+                shutil.copy2(src_abs, dest_abs)
+            stored_rels.append(os.path.relpath(dest_abs, user_dir).replace("\\", "/"))
+        if stored_rels:
+            ctx["saved_path"] = stored_rels[-1]
+        logs = json.loads(run_rec.logs_json or "[]")
+        logs.append({
+            "node_id": run_rec.current_node_id or "node_human_review",
+            "node_label": "Human Document Review",
+            "status": "WaitingApproval",
+            "details": f"Approved & stored {len(stored_rels)} selected file(s) to '{dest_folder_rel}/'. {len(remaining_unapproved)} file(s) still pending review."
+        })
+        run_rec.logs_json = json.dumps(logs)
+        run_rec.context_json = json.dumps(ctx)
+        run_rec.status = "WaitingApproval"
+        db.session.commit()
+        return jsonify({
+            "status": "success",
+            "decision": norm_decision,
+            "partial": True,
+            "remaining_count": len(remaining_unapproved),
+            "run": _serialize_workflow_run(run_rec, include_output=True)
+        })
+
+    # If all files are now approved, ensure move_file processes all produced_files
+    if norm_decision == "approved" and produced_list and not remaining_unapproved:
+        ctx["selected_review_files"] = produced_list
+
+    ctx["review_decision_ready"] = True
     run_rec.context_json = json.dumps(ctx)
     run_rec.status = "Running"
     db.session.commit()
