@@ -8054,7 +8054,14 @@
             tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#888; padding:24px;">Loading trash...</td></tr>';
             try {
                 const res = await fetch(`/api/explorer/trash?username=${encodeURIComponent(currentUsername)}`);
+                const ct = res.headers.get('content-type') || '';
+                if (!ct.includes('application/json')) {
+                    throw new Error(`HTTP ${res.status} — server may need a restart to load the Trash endpoint.`);
+                }
                 const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.error || `HTTP ${res.status}`);
+                }
                 const items = data.items || [];
                 if (!items.length) {
                     tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#888; padding:24px;">Trash is empty.</td></tr>';
@@ -8076,7 +8083,7 @@
                     </tr>
                 `).join('');
             } catch (e) {
-                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#ba1a1a; padding:24px;">Failed to load trash.</td></tr>';
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#ba1a1a; padding:24px;">Failed to load trash: ${escapeHtml(e.message || 'Unknown error')}</td></tr>`;
             }
         }
 
