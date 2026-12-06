@@ -1075,7 +1075,18 @@ def repair_index(action, db_path=None):
         actions_done.append(f"Remapped {len(remapped)} stale collection path(s) to current server root")
 
     if action in ("prune_orphans", "full_repair"):
+        stale_cols_removed = 0
         with _connect(path) as conn:
+            cols = conn.execute("SELECT id, folder_path FROM collections").fetchall()
+            for c in cols:
+                fp = c["folder_path"] or ""
+                if not fp or not os.path.isdir(fp):
+                    cids = [r["id"] for r in conn.execute("SELECT id FROM chunks WHERE collection_id = ?", (c["id"],)).fetchall()]
+                    for cid in cids:
+                        conn.execute("DELETE FROM chunks_fts WHERE chunk_id = ?", (cid,))
+                    conn.execute("DELETE FROM collections WHERE id = ?", (c["id"],))
+                    stale_cols_removed += 1
+
             docs = conn.execute("SELECT id, abs_path FROM documents").fetchall()
             missing_ids = [d["id"] for d in docs if not os.path.isfile(d["abs_path"])]
             for did in missing_ids:
@@ -1086,7 +1097,7 @@ def repair_index(action, db_path=None):
             conn.execute("DELETE FROM chunks WHERE document_id NOT IN (SELECT id FROM documents)")
             conn.execute("DELETE FROM documents WHERE collection_id NOT IN (SELECT id FROM collections)")
             conn.execute("DELETE FROM chunks_fts WHERE chunk_id NOT IN (SELECT id FROM chunks)")
-        actions_done.append(f"Pruned {len(missing_ids)} missing-file document(s) and orphaned records")
+        actions_done.append(f"Removed {stale_cols_removed} stale collection(s), {len(missing_ids)} missing-file document(s), and orphaned records")
 
     if action in ("rebuild_fts", "full_repair"):
         with _connect(path) as conn:

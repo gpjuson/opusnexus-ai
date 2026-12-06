@@ -3,3 +3,6 @@ instance/.secret_key
 __pycache__/
 .venv/
 venv/
+instance/opusnexus.db-shm
+instance/opusnexus.db-wal
+

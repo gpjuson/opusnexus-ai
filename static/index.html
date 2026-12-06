@@ -10703,7 +10703,10 @@
                                 <td>${c.doc_count || 0}</td>
                                 <td>${c.chunk_count || 0}</td>
                                 <td style="font-size:12px; color:#5f6368;">${c.last_indexed_at ? escapeHtml(new Date(c.last_indexed_at).toLocaleString()) : 'Never'}</td>
-                                ${canWrite ? `<td style="text-align:center;"><button class="btn-secondary btn-sm" onclick="controlRagIndexing('start', false, ['${escapeHtml(c.slug)}'])" ${isActive ? 'disabled' : ''}>Sync</button></td>` : ''}
+                                ${canWrite ? `<td style="text-align:center; white-space:nowrap;">
+                                    <button class="btn-secondary btn-sm" onclick="controlRagIndexing('start', false, ['${escapeHtml(c.slug)}'])" ${isActive ? 'disabled' : ''}>Sync</button>
+                                    <button class="btn-sm" onclick="deleteRagCollectionAdmin('${escapeHtml(c.slug)}', '${escapeHtml(c.name)}')" style="background:#fff0f0; color:#ba1a1a; margin-left:4px;" ${isActive ? 'disabled' : ''} title="Remove collection from RAG index">Delete</button>
+                                </td>` : ''}
                             </tr>
                         `).join('');
                     }
@@ -10736,6 +10739,14 @@
             });
             const data = await res.json();
             if (!res.ok) return alert(data.error || `Action '${action}' failed`);
+            await refreshRagIndexingAdmin();
+        }
+
+        async function deleteRagCollectionAdmin(slug, name) {
+            if (!confirm(`Remove collection "${name}" (${slug}) from the RAG index? (Files on disk will not be deleted.)`)) return;
+            const res = await fetch(`/api/rag/collections/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Failed to delete collection');
             await refreshRagIndexingAdmin();
         }
 
