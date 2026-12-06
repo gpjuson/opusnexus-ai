@@ -26,7 +26,7 @@ SUPPORTED_RAG_EXTENSIONS = {
 
 EXCLUDED_DIR_NAMES = {
     "workflow_workspace", "exports", "bulk_test_out",
-    "__pycache__", ".git", "node_modules", ".venv", "venv",
+    "__pycache__", ".git", "node_modules", ".venv", "venv", "_archive",
 }
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
@@ -104,6 +104,20 @@ def init_rag_db(db_path=None):
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS common_kb_versions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+                rel_path TEXT NOT NULL,
+                filename TEXT NOT NULL,
+                sha256 TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1,
+                uploaded_by TEXT NOT NULL DEFAULT '',
+                uploaded_at TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                archive_path TEXT NOT NULL DEFAULT '',
+                notes TEXT NOT NULL DEFAULT ''
+            );
         """)
 
 
@@ -117,8 +131,8 @@ def _compute_sha256(file_path):
 
 def make_collection_slug(scope, owner, name):
     clean = re.sub(r"[^a-zA-Z0-9_-]+", "_", (name or "default").strip().lower()).strip("_") or "default"
-    if scope == "global":
-        return f"global:{clean}"
+    if scope in ("global", "common"):
+        return f"{scope}:{clean}"
     clean_owner = re.sub(r"[^a-zA-Z0-9_-]+", "_", (owner or "user").strip().lower()).strip("_") or "user"
     return f"user:{clean_owner}:{clean}"
 
@@ -158,7 +172,7 @@ def list_collections(username=None, include_global=True, db_path=None):
             rows = conn.execute("SELECT * FROM collections ORDER BY scope ASC, name ASC").fetchall()
         elif include_global:
             rows = conn.execute(
-                "SELECT * FROM collections WHERE scope = 'global' OR (scope = 'user' AND owner = ?) ORDER BY scope ASC, name ASC",
+                "SELECT * FROM collections WHERE scope IN ('global', 'common') OR (scope = 'user' AND owner = ?) ORDER BY scope ASC, name ASC",
                 (username,)
             ).fetchall()
         else:
@@ -450,18 +464,28 @@ def _cosine_sim(a, b):
     return dot / (na * nb)
 
 
-def search_collections(collection_slugs, query_text, top_k=8, max_chars=18000, embed_fn=None, db_path=None):
-    """Search one or more RAG collections using FTS5 BM25 (+ optional vector cosine RRF)."""
+def search_collections(collection_slugs, query_text, top_k=8, max_chars=18000, embed_fn=None, db_path=None, username=None, is_admin=False):
+    """Search one or more RAG collections using FTS5 BM25 (+ optional vector cosine RRF).
+
+    When username is provided and is_admin is False, restricts results to shared ('global', 'common')
+    collections or collections owned by that username.
+    """
     init_rag_db(db_path)
     if not collection_slugs:
         return []
 
     with _connect(db_path) as conn:
         placeholders = ",".join("?" for _ in collection_slugs)
-        cols = conn.execute(
-            f"SELECT id, slug, name FROM collections WHERE slug IN ({placeholders})",
-            tuple(collection_slugs)
-        ).fetchall()
+        if username and not is_admin:
+            cols = conn.execute(
+                f"SELECT id, slug, name FROM collections WHERE slug IN ({placeholders}) AND (scope IN ('global', 'common') OR owner = ?)",
+                tuple(collection_slugs) + (username,)
+            ).fetchall()
+        else:
+            cols = conn.execute(
+                f"SELECT id, slug, name FROM collections WHERE slug IN ({placeholders})",
+                tuple(collection_slugs)
+            ).fetchall()
         if not cols:
             return []
 
@@ -1028,7 +1052,7 @@ def diagnose_index(db_path=None):
 def _extract_relative_app_suffix(raw_path):
     """Extract a known workspace-relative suffix (e.g. global_knowledge_base/..., server_documents/..., static/templates/...) from a stored path."""
     norm = (raw_path or "").replace("\\", "/")
-    for marker in ("global_knowledge_base", "server_documents", "static/templates"):
+    for marker in ("global_knowledge_base", "common_knowledge_base", "server_documents", "static/templates"):
         idx = norm.find("/" + marker)
         if idx != -1:
             return norm[idx + 1:].strip("/")
@@ -1220,3 +1244,261 @@ def delete_backup(filename, db_path=None):
         raise FileNotFoundError(f"Backup '{filename}' not found.")
     os.remove(full)
     return {"status": "success", "deleted": os.path.basename(full)}
+
+
+# ---------------------------------------------------------------------------
+# Self-Service Common Knowledge Base (Dedup, Overlap Check, Versioning)
+# ---------------------------------------------------------------------------
+
+COMMON_KB_SLUG = "common:common_knowledge_base"
+
+
+def get_common_kb_dir():
+    cdir = os.path.abspath("common_knowledge_base")
+    os.makedirs(cdir, exist_ok=True)
+    return cdir
+
+
+def ensure_common_kb_collection(db_path=None):
+    cdir = get_common_kb_dir()
+    return ensure_collection(
+        name="Common Knowledge Base",
+        scope="common",
+        owner="*",
+        folder_path=cdir,
+        description="Self-service shared Common Knowledge Base with duplicate & version protection",
+        slug=COMMON_KB_SLUG,
+        db_path=db_path,
+    )
+
+
+def list_common_kb_versions(db_path=None):
+    init_rag_db(db_path)
+    col = ensure_common_kb_collection(db_path=db_path)
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """SELECT id, rel_path, filename, sha256, version, uploaded_by, uploaded_at, status, archive_path, notes
+               FROM common_kb_versions
+               WHERE collection_id = ?
+               ORDER BY uploaded_at DESC, id DESC""",
+            (col["id"],),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def _check_near_duplicates(col, filename, extracted_text, db_path=None):
+    """Find potential near-duplicates by filename stem or FTS5 content overlap."""
+    matches = []
+    stem = re.sub(r"[^a-z0-9]+", " ", os.path.splitext(filename)[0].lower()).strip()
+    stem_tokens = {t for t in stem.split() if len(t) > 2}
+
+    with _connect(db_path) as conn:
+        existing_docs = conn.execute(
+            "SELECT filename, rel_path FROM documents WHERE collection_id = ?",
+            (col["id"],),
+        ).fetchall()
+        for d in existing_docs:
+            if d["filename"] == filename:
+                continue
+            d_stem = re.sub(r"[^a-z0-9]+", " ", os.path.splitext(d["filename"])[0].lower()).strip()
+            d_tokens = {t for t in d_stem.split() if len(t) > 2}
+            if stem_tokens and d_tokens:
+                overlap = len(stem_tokens & d_tokens) / max(1, min(len(stem_tokens), len(d_tokens)))
+                if overlap >= 0.6:
+                    matches.append({"filename": d["filename"], "reason": f"Similar filename ({int(overlap * 100)}% token match)"})
+
+    if extracted_text and len(extracted_text.strip()) >= 80:
+        sample = extracted_text.strip()[:1200]
+        hits = search_collections([col["slug"]], sample, top_k=3, max_chars=4000, db_path=db_path)
+        seen_names = {m["filename"] for m in matches}
+        for h in hits:
+            if h["filename"] != filename and h["filename"] not in seen_names:
+                matches.append({"filename": h["filename"], "reason": f"High content overlap (score {h['score']})"})
+                seen_names.add(h["filename"])
+    return matches[:5]
+
+
+def upload_to_common_kb(
+    filename,
+    file_bytes,
+    uploaded_by,
+    file_reader_fn=None,
+    force_new_version=False,
+    confirm_overlap=False,
+    notes="",
+    db_path=None,
+):
+    """Validate, deduplicate, version-archive, save, and index a file into the Common Knowledge Base.
+
+    Returns (status_code, result_dict).
+    """
+    init_rag_db(db_path)
+    col = ensure_common_kb_collection(db_path=db_path)
+    clean_name = os.path.basename((filename or "").replace("\\", "/")).strip()
+    if not clean_name or clean_name in (".", "..") or "\x00" in clean_name:
+        return 400, {"error": "Invalid filename."}
+    ext = os.path.splitext(clean_name)[1].lower()
+    if ext not in SUPPORTED_RAG_EXTENSIONS:
+        return 400, {"error": f"Unsupported file type '{ext}' for Common Knowledge Base."}
+
+    sha = hashlib.sha256(file_bytes).hexdigest()
+    cdir = col["folder_path"]
+    os.makedirs(cdir, exist_ok=True)
+    dest_path = os.path.join(cdir, clean_name)
+
+    # 1. Exact SHA-256 duplicate check against active documents
+    with _connect(db_path) as conn:
+        dup_row = conn.execute(
+            "SELECT filename, rel_path FROM documents WHERE collection_id = ? AND sha256 = ?",
+            (col["id"], sha),
+        ).fetchone()
+        if dup_row:
+            return 409, {
+                "error": f"Exact duplicate: identical content already exists as '{dup_row['filename']}'.",
+                "conflict": "exact_duplicate",
+                "existing_filename": dup_row["filename"],
+            }
+
+    # 2. Write to temp file and validate content extraction (catch corrupt/empty files before publishing)
+    import tempfile
+    reader = file_reader_fn or _default_file_reader
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tf:
+            tf.write(file_bytes)
+            tmp_path = tf.name
+        extracted_text, extracted_imgs = reader(tmp_path)
+        has_content = bool((extracted_text or "").strip()) or (ext in IMAGE_EXTS) or bool(extracted_imgs)
+        if not has_content:
+            return 400, {"error": "File appears corrupt or contains no extractable text/content."}
+    except Exception as e:
+        return 400, {"error": f"Could not read/validate file (possibly corrupt): {e}"}
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+
+    # 3. Filename collision check -> require explicit force_new_version
+    current_version = 0
+    with _connect(db_path) as conn:
+        ver_row = conn.execute(
+            "SELECT COALESCE(MAX(version), 0) AS max_ver FROM common_kb_versions WHERE collection_id = ? AND filename = ?",
+            (col["id"], clean_name),
+        ).fetchone()
+        current_version = int(ver_row["max_ver"] or 0)
+
+    if os.path.exists(dest_path) and not force_new_version:
+        return 409, {
+            "error": f"A file named '{clean_name}' already exists (v{max(1, current_version)}). Confirm to upload as a new version (the previous version will be archived).",
+            "conflict": "filename_exists",
+            "existing_filename": clean_name,
+            "current_version": max(1, current_version),
+        }
+
+    # 4. Near-duplicate / overlap check (if not already confirmed and not updating same filename)
+    if not confirm_overlap and not os.path.exists(dest_path):
+        matches = _check_near_duplicates(col, clean_name, extracted_text, db_path=db_path)
+        if matches:
+            return 409, {
+                "error": f"Potential overlap detected with existing document(s): {', '.join(m['filename'] for m in matches)}.",
+                "conflict": "near_duplicate",
+                "matches": matches,
+            }
+
+    # 5. Archive existing version if replacing
+    now_iso = datetime.utcnow().isoformat()
+    if os.path.exists(dest_path):
+        archive_dir = os.path.join(cdir, "_archive")
+        os.makedirs(archive_dir, exist_ok=True)
+        stem, fext = os.path.splitext(clean_name)
+        ts_tag = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+        prev_v = max(1, current_version)
+        arch_name = f"{stem}_v{prev_v}_{ts_tag}{fext}"
+        arch_abs = os.path.join(archive_dir, arch_name)
+        shutil.move(dest_path, arch_abs)
+        with _connect(db_path) as conn:
+            conn.execute(
+                """UPDATE common_kb_versions
+                   SET status = 'archived', archive_path = ?
+                   WHERE collection_id = ? AND filename = ? AND status = 'active'""",
+                (os.path.join("_archive", arch_name).replace("\\", "/"), col["id"], clean_name),
+            )
+            # If the pre-existing file wasn't tracked yet in common_kb_versions, record v1 as archived
+            cnt_prev = conn.execute(
+                "SELECT COUNT(*) FROM common_kb_versions WHERE collection_id = ? AND filename = ?",
+                (col["id"], clean_name),
+            ).fetchone()[0]
+            if cnt_prev == 0:
+                prev_sha = _compute_sha256(arch_abs)
+                conn.execute(
+                    """INSERT INTO common_kb_versions
+                       (collection_id, rel_path, filename, sha256, version, uploaded_by, uploaded_at, status, archive_path, notes)
+                       VALUES (?, ?, ?, ?, 1, ?, ?, 'archived', ?, 'Initial version archived on update')""",
+                    (col["id"], clean_name, clean_name, prev_sha, uploaded_by, now_iso, os.path.join("_archive", arch_name).replace("\\", "/")),
+                )
+                current_version = 1
+
+    # 6. Write new active file, record version, and sync collection
+    with open(dest_path, "wb") as f:
+        f.write(file_bytes)
+
+    new_version = current_version + 1
+    with _connect(db_path) as conn:
+        conn.execute(
+            """INSERT INTO common_kb_versions
+               (collection_id, rel_path, filename, sha256, version, uploaded_by, uploaded_at, status, archive_path, notes)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'active', '', ?)""",
+            (col["id"], clean_name, clean_name, sha, new_version, uploaded_by, now_iso, notes or ""),
+        )
+
+    sync_summary = sync_collection(col["slug"], file_reader_fn=reader, db_path=db_path)
+    return 200, {
+        "status": "success",
+        "filename": clean_name,
+        "version": new_version,
+        "collection": col,
+        "sync": sync_summary,
+    }
+
+
+def rollback_common_kb_version(version_id, actor_username, file_reader_fn=None, db_path=None):
+    """Restore an archived Common KB version as the active version (archiving the current active one)."""
+    init_rag_db(db_path)
+    col = ensure_common_kb_collection(db_path=db_path)
+    cdir = col["folder_path"]
+
+    with _connect(db_path) as conn:
+        target = conn.execute(
+            "SELECT * FROM common_kb_versions WHERE id = ? AND collection_id = ?",
+            (int(version_id), col["id"]),
+        ).fetchone()
+        if not target:
+            raise FileNotFoundError("Version record not found.")
+        target = dict(target)
+
+    if target["status"] == "active":
+        return {"status": "success", "message": "Selected version is already active."}
+
+    arch_rel = target["archive_path"]
+    arch_abs = os.path.join(cdir, arch_rel) if arch_rel else ""
+    if not arch_abs or not os.path.isfile(arch_abs):
+        raise FileNotFoundError("Archived file is missing on disk.")
+
+    with open(arch_abs, "rb") as f:
+        restored_bytes = f.read()
+
+    code, res = upload_to_common_kb(
+        filename=target["filename"],
+        file_bytes=restored_bytes,
+        uploaded_by=actor_username,
+        file_reader_fn=file_reader_fn,
+        force_new_version=True,
+        confirm_overlap=True,
+        notes=f"Rolled back to v{target['version']}",
+        db_path=db_path,
+    )
+    if code != 200:
+        raise RuntimeError(res.get("error", "Rollback failed"))
+    return res

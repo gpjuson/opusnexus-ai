@@ -824,12 +824,12 @@
 
             <!-- Knowledge Base (SQLite RAG) -->
             <div class="config-group" style="margin-top: 8px; padding: 10px; background: #f8f9fa; border: 1px solid #e0e3eb; border-radius: 8px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px;">
                     <label style="margin:0; display:flex; align-items:center; gap:5px; font-size:12px;">
                         <span class="material-symbols-outlined" style="font-size:16px; color:var(--primary);">library_books</span>
                         Knowledge Base (RAG)
                     </label>
-                    <span style="font-size:10.5px; color:var(--outline);">Upload via File Explorer</span>
+                    <button type="button" onclick="openCommonKbModal()" style="background:#fff; border:1px solid #d0d7de; border-radius:6px; padding:2px 8px; font-size:10.5px; font-weight:600; color:var(--primary); cursor:pointer;" title="Upload or manage versions in the shared Common Knowledge Base">Common KB</button>
                 </div>
                 <div id="ragCollectionCheckboxes" style="display:flex; flex-direction:column; gap:4px; max-height:130px; overflow-y:auto; font-size:12px;">
                     <span style="color:var(--outline); font-size:11px;">Loading knowledge bases...</span>
@@ -3876,14 +3876,16 @@ async function loadRagCollections() {
 function renderRagCheckboxes() {
     const box = document.getElementById('ragCollectionCheckboxes');
     if (!box) return;
-    const personalCols = ragCollectionsCache.filter(c => c.scope !== 'global');
-    if (!personalCols.length) {
-        box.innerHTML = '<span style="color:var(--outline); font-size:11px;">No personal Knowledge Bases yet. Upload files into your <code>knowledge_base</code> folder in File Explorer. Global Knowledge Bases are configured per Artefact Type.</span>';
+    const selectableCols = ragCollectionsCache.filter(c => c.scope !== 'global');
+    if (!selectableCols.length) {
+        box.innerHTML = '<span style="color:var(--outline); font-size:11px;">No Personal or Common Knowledge Bases yet. Use "Common KB" above or upload to <code>knowledge_base</code> in File Explorer.</span>';
         return;
     }
     const prevChecked = new Set(getSelectedRagCollections());
-    box.innerHTML = personalCols.map(c => {
-        const badge = '<span style="background:#e6f4ea; color:#137333; padding:1px 5px; border-radius:4px; font-size:10px; font-weight:600;">Personal</span>';
+    box.innerHTML = selectableCols.map(c => {
+        const badge = c.scope === 'common'
+            ? '<span style="background:#fef3c7; color:#92400e; padding:1px 5px; border-radius:4px; font-size:10px; font-weight:600;">Common</span>'
+            : '<span style="background:#e6f4ea; color:#137333; padding:1px 5px; border-radius:4px; font-size:10px; font-weight:600;">Personal</span>';
         const checked = prevChecked.has(c.slug) ? 'checked' : '';
         return `
             <label style="display:flex; align-items:center; gap:6px; cursor:pointer; padding:2px 0;">
@@ -3898,6 +3900,157 @@ function renderRagCheckboxes() {
 
 function getSelectedRagCollections() {
     return Array.from(document.querySelectorAll('.rag-col-cb:checked')).map(el => el.value);
+}
+
+// --- Self-Service Common KB Modal ---
+let _pendingCommonKbFile = null;
+
+function ensureCommonKbDialog() {
+    let dlg = document.getElementById('commonKbDialog');
+    if (dlg) return dlg;
+    dlg = document.createElement('dialog');
+    dlg.id = 'commonKbDialog';
+    dlg.style.cssText = 'width:760px; max-width:94vw; max-height:88vh; border:1px solid #d0d7de; border-radius:14px; padding:0; box-shadow:0 16px 40px rgba(0,0,0,0.2); font-family:inherit;';
+    dlg.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-bottom:1px solid #e0e3eb; background:#f8f9fa;">
+            <strong style="font-size:15px; display:flex; align-items:center; gap:6px;">
+                <span class="material-symbols-outlined" style="color:var(--primary); font-size:20px;">groups</span>
+                Common Knowledge Base (Self-Service &amp; Versioned)
+            </strong>
+            <button type="button" onclick="document.getElementById('commonKbDialog').close()" style="border:1px solid #d0d5dd; background:#fff; border-radius:6px; width:24px; height:24px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">
+                <span class="material-symbols-outlined" style="font-size:15px;">close</span>
+            </button>
+        </div>
+        <div style="padding:16px 18px; overflow-y:auto; max-height:calc(88vh - 60px); display:flex; flex-direction:column; gap:14px;">
+            <div style="background:#f8fafd; border:1px solid #e0e3eb; border-radius:10px; padding:12px;">
+                <div style="font-size:12.5px; font-weight:600; margin-bottom:8px;">Upload Document (with Duplicate, Corrupt &amp; Overlap Protection)</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <input type="file" id="commonKbFileInput" style="font-size:12px; flex:1; min-width:200px;">
+                    <input type="text" id="commonKbNotesInput" placeholder="Version notes (optional)..." style="padding:6px 10px; border:1px solid #d0d7de; border-radius:6px; font-size:12px; flex:1; min-width:160px;">
+                    <button type="button" onclick="submitCommonKbUpload(false, false)" style="background:var(--primary); color:#fff; border:none; border-radius:6px; padding:7px 14px; font-size:12px; font-weight:600; cursor:pointer;">Upload &amp; Index</button>
+                </div>
+                <div id="commonKbUploadFeedback" style="margin-top:8px; font-size:12px;"></div>
+            </div>
+            <div>
+                <div style="font-size:12.5px; font-weight:600; margin-bottom:6px;">Document Versions &amp; Rollback History</div>
+                <div style="overflow-x:auto; border:1px solid #e0e3eb; border-radius:8px;">
+                    <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                        <thead>
+                            <tr style="background:#f4f6fb; text-align:left; border-bottom:1px solid #e0e3eb;">
+                                <th style="padding:8px 10px;">File</th>
+                                <th style="padding:8px 10px;">Ver</th>
+                                <th style="padding:8px 10px;">Status</th>
+                                <th style="padding:8px 10px;">Uploaded By</th>
+                                <th style="padding:8px 10px;">Notes</th>
+                                <th style="padding:8px 10px; text-align:center;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="commonKbVersionsBody">
+                            <tr><td colspan="6" style="padding:14px; text-align:center; color:#888;">Loading...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(dlg);
+    return dlg;
+}
+
+async function openCommonKbModal() {
+    const dlg = ensureCommonKbDialog();
+    const fb = document.getElementById('commonKbUploadFeedback');
+    if (fb) fb.innerHTML = '';
+    dlg.showModal();
+    await loadCommonKbVersions();
+}
+
+async function loadCommonKbVersions() {
+    const tbody = document.getElementById('commonKbVersionsBody');
+    if (!tbody) return;
+    try {
+        const res = await fetch('/api/rag/common/versions');
+        const data = await res.json();
+        const rows = data.versions || [];
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="6" style="padding:14px; text-align:center; color:#888;">No documents in Common Knowledge Base yet.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = rows.map(v => `
+            <tr style="border-bottom:1px solid #f0f2f7;">
+                <td style="padding:7px 10px; font-weight:500;">${escHtml(v.filename)}</td>
+                <td style="padding:7px 10px;">v${v.version}</td>
+                <td style="padding:7px 10px;"><span style="padding:2px 6px; border-radius:8px; font-size:10.5px; font-weight:600; background:${v.status === 'active' ? '#dcfce7' : '#f1f5f9'}; color:${v.status === 'active' ? '#15803d' : '#475569'};">${escHtml(v.status)}</span></td>
+                <td style="padding:7px 10px;">${escHtml(v.uploaded_by)}</td>
+                <td style="padding:7px 10px; color:#5f6368;">${escHtml(v.notes || '—')}</td>
+                <td style="padding:7px 10px; text-align:center;">
+                    ${v.status === 'archived' ? `<button type="button" onclick="rollbackCommonKb(${v.id})" style="background:#eef1f6; border:1px solid #d0d5dd; border-radius:5px; padding:3px 8px; font-size:11px; cursor:pointer;">Rollback</button>` : '<span style="color:#aaa; font-size:11px;">Current</span>'}
+                </td>
+            </tr>
+        `).join('');
+    } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="6" style="padding:14px; color:#ba1a1a;">Failed to load versions.</td></tr>';
+    }
+}
+
+async function submitCommonKbUpload(forceNewVersion, confirmOverlap) {
+    const fileInp = document.getElementById('commonKbFileInput');
+    const notesInp = document.getElementById('commonKbNotesInput');
+    const fb = document.getElementById('commonKbUploadFeedback');
+    const file = (fileInp && fileInp.files && fileInp.files[0]) || _pendingCommonKbFile;
+    if (!file) {
+        if (fb) fb.innerHTML = '<span style="color:#ba1a1a;">Please choose a file first.</span>';
+        return;
+    }
+    _pendingCommonKbFile = file;
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('notes', notesInp ? notesInp.value.trim() : '');
+    if (forceNewVersion) fd.append('force_new_version', 'true');
+    if (confirmOverlap) fd.append('confirm_overlap', 'true');
+
+    if (fb) fb.innerHTML = '<span style="color:#5f6368;">Validating and indexing...</span>';
+    const res = await fetch('/api/rag/common/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+
+    if (res.ok) {
+        _pendingCommonKbFile = null;
+        if (fileInp) fileInp.value = '';
+        if (notesInp) notesInp.value = '';
+        if (fb) fb.innerHTML = `<span style="color:#15803d; font-weight:600;">Uploaded ${escHtml(data.filename)} (v${data.version}) and indexed!</span>`;
+        await loadCommonKbVersions();
+        await loadRagCollections();
+        return;
+    }
+
+    if (data.conflict === 'filename_exists') {
+        fb.innerHTML = `<div style="background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:8px 10px; color:#92400e;">
+            ${escHtml(data.error)}
+            <div style="margin-top:6px;"><button type="button" onclick="submitCommonKbUpload(true, true)" style="background:#b45309; color:#fff; border:none; border-radius:5px; padding:4px 10px; font-size:11.5px; cursor:pointer;">Upload as New Version (Archive v${data.current_version})</button></div>
+        </div>`;
+    } else if (data.conflict === 'near_duplicate') {
+        const listHtml = (data.matches || []).map(m => `<li><strong>${escHtml(m.filename)}</strong> — ${escHtml(m.reason)}</li>`).join('');
+        fb.innerHTML = `<div style="background:#fffbeb; border:1px solid #fde68a; border-radius:6px; padding:8px 10px; color:#92400e;">
+            <strong>Potential Overlap Detected:</strong>
+            <ul style="margin:4px 0 6px 16px; padding:0;">${listHtml}</ul>
+            <button type="button" onclick="submitCommonKbUpload(false, true)" style="background:#b45309; color:#fff; border:none; border-radius:5px; padding:4px 10px; font-size:11.5px; cursor:pointer;">Upload Anyway</button>
+        </div>`;
+    } else {
+        fb.innerHTML = `<span style="color:#ba1a1a;">${escHtml(data.error || 'Upload failed.')}</span>`;
+    }
+}
+
+async function rollbackCommonKb(versionId) {
+    if (!confirm('Restore this archived version as the active version? (The current active version will be archived.)')) return;
+    const res = await fetch('/api/rag/common/rollback', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ version_id: versionId })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || 'Rollback failed');
+    await loadCommonKbVersions();
+    await loadRagCollections();
 }
 </script>
 </body>

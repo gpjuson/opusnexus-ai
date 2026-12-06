@@ -1799,6 +1799,15 @@ def get_secure_path(username, rel_path, allow_base_root=False, create_user_dir=T
             raise PermissionError("Directory traversal attempt detected.")
         return os.path.realpath(secure_path)
 
+    if clean_rel == 'common_knowledge_base' or clean_rel.startswith('common_knowledge_base/'):
+        base_dir = os.path.realpath('common_knowledge_base')
+        os.makedirs(base_dir, exist_ok=True)
+        sub_path = clean_rel[len('common_knowledge_base'):].lstrip('/')
+        secure_path = safe_join(base_dir, sub_path) if sub_path else base_dir
+        if secure_path is None or not _is_within_dir(base_dir, secure_path):
+            raise PermissionError("Directory traversal attempt detected.")
+        return os.path.realpath(secure_path)
+
     if clean_rel == '':
         if allow_base_root and is_admin:
             os.makedirs(BASE_USER_DIR, exist_ok=True)
@@ -3514,6 +3523,20 @@ def explorer_tree():
             "children": build_tree(global_kb_dir, "global_knowledge_base")
         })
 
+        common_kb_dir = os.path.abspath("common_knowledge_base")
+        os.makedirs(common_kb_dir, exist_ok=True)
+        common_rm = _rag_meta_for_dir(common_kb_dir, "common_knowledge_base")
+        children.append({
+            "name": "common_knowledge_base",
+            "path": "/common_knowledge_base/",
+            "is_protected": True,
+            "rag_role": "personal_kb",
+            "rag_indexed": common_rm["rag_indexed"],
+            "rag_slug": common_rm["rag_slug"],
+            "rag_doc_count": common_rm["rag_doc_count"],
+            "children": build_tree(common_kb_dir, "common_knowledge_base")
+        })
+
         static_templates_tree = build_tree(os.path.abspath('static/templates'), 'static/templates')
         children.append({
             "name": "static",
@@ -3632,6 +3655,20 @@ def file_explorer():
                 "rag_indexed": False,
                 "rag_doc_count": 0,
             })
+            common_kb_dir = os.path.abspath('common_knowledge_base')
+            os.makedirs(common_kb_dir, exist_ok=True)
+            c_c, c_m = _stat_item_timestamps(common_kb_dir)
+            items.append({
+                "name": "common_knowledge_base",
+                "is_dir": True,
+                "size": 0,
+                "created_at": c_c,
+                "modified_at": c_m,
+                "is_protected": True,
+                "rag_role": "personal_kb",
+                "rag_indexed": False,
+                "rag_doc_count": 0,
+            })
             return jsonify({"path": "/", "items": items})
 
         try:
@@ -3724,6 +3761,12 @@ def file_explorer():
         if rel_path == 'global_knowledge_base' and action in ('delete', 'rename', 'move'):
             return jsonify({"error": "The Global Knowledge Base root folder cannot be deleted or renamed."}), 403
 
+        if rel_path == 'common_knowledge_base' and action in ('delete', 'rename', 'move'):
+            return jsonify({"error": "The Common Knowledge Base root folder cannot be deleted or renamed."}), 403
+
+        if rel_path.startswith('common_knowledge_base/') and action in ('delete', 'rename', 'move') and not is_admin:
+            return jsonify({"error": "Use Common KB Versioning / Rollback to update files safely; direct deletion is restricted to Administrators."}), 403
+
         if rel_path.startswith('global_knowledge_base/') and not is_admin:
             return jsonify({"error": "Forbidden: Only Administrators can maintain the Global Knowledge Base."}), 403
 
@@ -3759,10 +3802,15 @@ def file_explorer():
                 req_perm = 'File Explorer: Delete Folder' if is_dir_target else 'File Explorer: Delete File'
                 if 'username' in session and not is_admin and not has_feature_access(req_perm, require_write=True):
                     return jsonify({"error": f"Forbidden: You do not have permission to {'delete folders' if is_dir_target else 'delete files'}."}), 403
-                if is_dir_target:
-                    shutil.rmtree(target_path)
+                if is_top_level_under_base:
+                    # Orphaned top-level directory cleanup by admin
+                    if is_dir_target:
+                        shutil.rmtree(target_path)
+                    else:
+                        os.remove(target_path)
                 else:
-                    os.remove(target_path)
+                    trash_owner = rel_parts[0] if (rel_parts and rel_parts[0] in all_users) else auth_user
+                    _move_to_trash(trash_owner, target_path, rel_path, deleted_by=session_user)
             elif action == 'rename' or action == 'move':
                 is_dir_target = os.path.isdir(target_path)
                 req_perm = 'File Explorer: Rename Folder' if is_dir_target else 'File Explorer: Rename File'
@@ -3791,6 +3839,155 @@ def file_explorer():
             return jsonify({"error": str(pe)}), 403
         except Exception as e:
             return jsonify({"error": str(e)}), 400
+
+def _get_user_trash_dir(username):
+    udir = get_user_dir(username, create=True)
+    tdir = os.path.join(udir, ".trash")
+    os.makedirs(tdir, exist_ok=True)
+    return tdir
+
+
+def _trash_meta_path(username):
+    return os.path.join(_get_user_trash_dir(username), ".trash_meta.json")
+
+
+def _load_trash_meta(username):
+    mp = _trash_meta_path(username)
+    if not os.path.isfile(mp):
+        return []
+    try:
+        with open(mp, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_trash_meta(username, items):
+    mp = _trash_meta_path(username)
+    with open(mp, "w", encoding="utf-8") as f:
+        json.dump(items, f, indent=2)
+
+
+def _move_to_trash(owner_user, abs_target_path, original_rel_path, deleted_by):
+    tdir = _get_user_trash_dir(owner_user)
+    is_dir = os.path.isdir(abs_target_path)
+    name = os.path.basename(abs_target_path.rstrip("/\\"))
+    size_b = get_dir_size(abs_target_path) if is_dir else (os.path.getsize(abs_target_path) if os.path.isfile(abs_target_path) else 0)
+    trash_id = f"{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
+    stored_name = f"{trash_id}_{name}"
+    dest = os.path.join(tdir, stored_name)
+    shutil.move(abs_target_path, dest)
+
+    meta = _load_trash_meta(owner_user)
+    meta.insert(0, {
+        "id": trash_id,
+        "stored_name": stored_name,
+        "name": name,
+        "original_rel_path": original_rel_path.strip("/"),
+        "is_dir": is_dir,
+        "size": size_b,
+        "deleted_by": deleted_by,
+        "deleted_at": datetime.utcnow().isoformat() + "Z",
+    })
+    _save_trash_meta(owner_user, meta)
+    return trash_id
+
+
+@app.route('/api/explorer/trash', methods=['GET'])
+def api_explorer_trash_list():
+    auth_user_obj, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    session_user = auth_user_obj.username
+    is_admin = is_current_user_admin()
+    req_user = request.args.get('username')
+    target_user = req_user if (is_admin and req_user and req_user not in ('undefined', 'null', '')) else session_user
+    tdir = _get_user_trash_dir(target_user)
+    items = [it for it in _load_trash_meta(target_user) if os.path.exists(os.path.join(tdir, it.get("stored_name", "")))]
+    return jsonify({"status": "success", "username": target_user, "items": items})
+
+
+@app.route('/api/explorer/trash/restore', methods=['POST'])
+def api_explorer_trash_restore():
+    auth_user_obj, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    session_user = auth_user_obj.username
+    is_admin = is_current_user_admin()
+    data = request.get_json(silent=True) or {}
+    req_user = data.get('username')
+    target_user = req_user if (is_admin and req_user and req_user not in ('undefined', 'null', '')) else session_user
+    item_id = (data.get('id') or '').strip()
+    if not item_id:
+        return jsonify({"error": "Trash item id is required."}), 400
+
+    meta = _load_trash_meta(target_user)
+    entry = next((it for it in meta if it.get("id") == item_id), None)
+    if not entry:
+        return jsonify({"error": "Trash item not found."}), 404
+
+    tdir = _get_user_trash_dir(target_user)
+    src_path = safe_join(tdir, entry.get("stored_name", ""))
+    if not src_path or not _is_within_dir(tdir, src_path) or not os.path.exists(src_path):
+        return jsonify({"error": "Trashed file is missing from disk."}), 404
+
+    orig_rel = entry.get("original_rel_path", "").strip("/")
+    try:
+        dest_path = get_secure_path(target_user, orig_rel, create_user_dir=True)
+    except PermissionError as pe:
+        return jsonify({"error": str(pe)}), 403
+
+    os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+    if os.path.exists(dest_path):
+        stem, ext = os.path.splitext(dest_path)
+        dest_path = f"{stem}_restored_{datetime.utcnow().strftime('%H%M%S')}{ext}"
+
+    shutil.move(src_path, dest_path)
+    new_meta = [it for it in meta if it.get("id") != item_id]
+    _save_trash_meta(target_user, new_meta)
+    log_audit(session_user, "File Explorer Restore from Trash", orig_rel)
+    return jsonify({"status": "success", "restored_path": orig_rel})
+
+
+@app.route('/api/explorer/trash/empty', methods=['POST'])
+def api_explorer_trash_empty():
+    auth_user_obj, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    session_user = auth_user_obj.username
+    is_admin = is_current_user_admin()
+    data = request.get_json(silent=True) or {}
+    req_user = data.get('username')
+    target_user = req_user if (is_admin and req_user and req_user not in ('undefined', 'null', '')) else session_user
+    item_id = (data.get('id') or '').strip()
+
+    tdir = _get_user_trash_dir(target_user)
+    meta = _load_trash_meta(target_user)
+    if item_id:
+        entry = next((it for it in meta if it.get("id") == item_id), None)
+        if not entry:
+            return jsonify({"error": "Trash item not found."}), 404
+        p = safe_join(tdir, entry.get("stored_name", ""))
+        if p and _is_within_dir(tdir, p) and os.path.exists(p):
+            if os.path.isdir(p):
+                shutil.rmtree(p)
+            else:
+                os.remove(p)
+        _save_trash_meta(target_user, [it for it in meta if it.get("id") != item_id])
+        log_audit(session_user, "File Explorer Permanent Delete", entry.get("original_rel_path", ""))
+    else:
+        for it in meta:
+            p = safe_join(tdir, it.get("stored_name", ""))
+            if p and _is_within_dir(tdir, p) and os.path.exists(p):
+                if os.path.isdir(p):
+                    shutil.rmtree(p)
+                else:
+                    os.remove(p)
+        _save_trash_meta(target_user, [])
+        log_audit(session_user, "File Explorer Empty Trash", target_user)
+    return jsonify({"status": "success"})
+
 
 @app.route('/api/explorer_upload', methods=['POST'])
 def explorer_upload():
@@ -3836,6 +4033,18 @@ def explorer_upload():
         if file_path is None or not _is_within_dir(target_dir, file_path):
             return jsonify({"error": "Invalid upload filename."}), 403
         file_data = file.read()
+
+        if rel_path == 'common_knowledge_base' or rel_path.startswith('common_knowledge_base/'):
+            import rag_engine
+            code, res_obj = rag_engine.upload_to_common_kb(
+                filename=raw_fname,
+                file_bytes=file_data,
+                uploaded_by=auth_user,
+                file_reader_fn=read_any_file_with_images,
+                force_new_version=False,
+                confirm_overlap=False,
+            )
+            return jsonify(res_obj), code
 
         if (get_dir_size(get_user_dir(auth_user)) + len(file_data)) > MAX_DISK_SPACE_BYTES:
             return jsonify({"error": "Quota Exceeded. Cannot save file."}), 403
@@ -4123,6 +4332,8 @@ def convert_code():
                 rag_query,
                 top_k=8,
                 max_chars=18000,
+                username=username,
+                is_admin=is_current_user_admin(),
             )
             if rag_hits:
                 rag_blocks = []
@@ -7606,6 +7817,7 @@ def _ensure_default_rag_collections():
     import rag_engine
     rag_engine.init_rag_db()
     rag_engine.reconcile_collection_paths(os.path.abspath("."))
+    rag_engine.ensure_common_kb_collection()
 
     tafj_dir = os.path.abspath(os.path.join("static", "templates", "temenos_documentation_tafj"))
     if os.path.isdir(tafj_dir):
@@ -7869,8 +8081,79 @@ def api_rag_search():
     top_k = int(data.get("top_k") or 8)
     if not query:
         return jsonify({"error": "Query is required."}), 400
-    hits = rag_engine.search_collections(collections, query, top_k=top_k)
+    hits = rag_engine.search_collections(
+        collections,
+        query,
+        top_k=top_k,
+        username=user.username,
+        is_admin=is_current_user_admin(),
+    )
     return jsonify({"status": "success", "hits": hits})
+
+
+@app.route('/api/rag/common/versions', methods=['GET'])
+def api_rag_common_versions():
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    col = rag_engine.ensure_common_kb_collection()
+    versions = rag_engine.list_common_kb_versions()
+    return jsonify({"status": "success", "collection": col, "versions": versions})
+
+
+@app.route('/api/rag/common/upload', methods=['POST'])
+def api_rag_common_upload():
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    if 'file' not in request.files:
+        return jsonify({"error": "No file provided."}), 400
+    f = request.files['file']
+    raw_fname = os.path.basename((f.filename or '').replace('\\', '/')).strip()
+    if not raw_fname:
+        return jsonify({"error": "Invalid filename."}), 400
+    force_new_version = str(request.form.get('force_new_version', '')).lower() in ('1', 'true', 'yes')
+    confirm_overlap = str(request.form.get('confirm_overlap', '')).lower() in ('1', 'true', 'yes')
+    notes = (request.form.get('notes') or '').strip()
+
+    code, res_obj = rag_engine.upload_to_common_kb(
+        filename=raw_fname,
+        file_bytes=f.read(),
+        uploaded_by=user.username,
+        file_reader_fn=read_any_file_with_images,
+        force_new_version=force_new_version,
+        confirm_overlap=confirm_overlap,
+        notes=notes,
+    )
+    if code == 200:
+        log_audit(user.username, "Common KB Upload", f"{raw_fname} (v{res_obj.get('version')})")
+    return jsonify(res_obj), code
+
+
+@app.route('/api/rag/common/rollback', methods=['POST'])
+def api_rag_common_rollback():
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    data = request.get_json(silent=True) or {}
+    version_id = data.get("version_id")
+    if not version_id:
+        return jsonify({"error": "version_id is required."}), 400
+    try:
+        res = rag_engine.rollback_common_kb_version(
+            version_id=int(version_id),
+            actor_username=user.username,
+            file_reader_fn=read_any_file_with_images,
+        )
+        log_audit(user.username, "Common KB Rollback", f"version_id={version_id}")
+        return jsonify(res)
+    except FileNotFoundError as fnf:
+        return jsonify({"error": str(fnf)}), 404
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
 
 
 # ---------------------------------------------------------------------------

@@ -1681,6 +1681,10 @@
                             onclick="document.getElementById('explorerUploader').click()">
                             <span class="material-symbols-outlined" style="font-size:15px;">upload</span> Upload Files
                         </button>
+                        <button id="explorerTrashBtn" class="btn-secondary" style="flex: 0 0 auto; width: auto; padding: 6px 12px; font-size:12px; gap:6px; border-radius: 8px;"
+                            onclick="openExplorerTrashDialog()" title="View Trash &amp; Restore Deleted Items">
+                            <span class="material-symbols-outlined" style="font-size:15px;">delete_outline</span> Trash
+                        </button>
                     </div>
 
                     <!-- File Table -->
@@ -1724,6 +1728,38 @@
                 <div style="display:flex; justify-content:flex-end; gap:8px; padding:12px 18px; border-top:1px solid #e0e2ec; background:#f8fafd; border-radius:0 0 14px 14px;">
                     <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-secondary">Cancel</button></form>
                     <button type="button" id="explorerMoveConfirmBtn" class="btn-primary" onclick="confirmExplorerMoveDialog()" disabled>Move Here</button>
+                </div>
+            </dialog>
+
+            <dialog id="explorerTrashDialog" closedby="any" class="wf-dialog" aria-labelledby="explorerTrashDialogTitle" style="max-width: 760px; width: 92vw;">
+                <div style="display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid #e0e2ec;">
+                    <h3 id="explorerTrashDialogTitle" style="margin:0; font-size:16px; display:flex; align-items:center; gap:8px;">
+                        <span class="material-symbols-outlined" style="color:#ba1a1a;">delete_outline</span>
+                        Trash (Deleted Files &amp; Folders)
+                    </h3>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <button type="button" class="btn-sm" style="background:#fff0f0; color:#ba1a1a; border:1px solid #f5c2c7; padding:5px 10px; font-size:11.5px;" onclick="emptyExplorerTrash()">Empty Trash</button>
+                        <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close"><span class="material-symbols-outlined">close</span></button></form>
+                    </div>
+                </div>
+                <div style="padding:14px 18px; max-height:60vh; overflow-y:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+                        <thead>
+                            <tr style="background:#f4f6fb; text-align:left; border-bottom:1px solid #e0e2ec;">
+                                <th style="padding:8px 10px;">Name</th>
+                                <th style="padding:8px 10px;">Original Location</th>
+                                <th style="padding:8px 10px;">Size</th>
+                                <th style="padding:8px 10px;">Deleted At</th>
+                                <th style="padding:8px 10px; text-align:center;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="explorerTrashTableBody">
+                            <tr><td colspan="5" style="text-align:center; color:#888; padding:24px;">Loading trash...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div style="display:flex; justify-content:flex-end; padding:12px 18px; border-top:1px solid #e0e2ec; background:#f8fafd; border-radius:0 0 14px 14px;">
+                    <form method="dialog" style="margin:0;"><button type="submit" value="close" class="btn-primary">Close</button></form>
                 </div>
             </dialog>
 
@@ -8004,6 +8040,72 @@
         function explorerAction(action, path) {
             if (action === 'delete') explorerDeleteItem(path, path.split('/').pop());
             if (action === 'rename') explorerRenameItem(path, path.split('/').pop(), false);
+        }
+
+        async function openExplorerTrashDialog() {
+            const dlg = document.getElementById('explorerTrashDialog');
+            if (dlg) dlg.showModal();
+            await loadExplorerTrash();
+        }
+
+        async function loadExplorerTrash() {
+            const tbody = document.getElementById('explorerTrashTableBody');
+            if (!tbody) return;
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#888; padding:24px;">Loading trash...</td></tr>';
+            try {
+                const res = await fetch(`/api/explorer/trash?username=${encodeURIComponent(currentUsername)}`);
+                const data = await res.json();
+                const items = data.items || [];
+                if (!items.length) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#888; padding:24px;">Trash is empty.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = items.map(it => `
+                    <tr style="border-bottom:1px solid #f0f2f7;">
+                        <td style="padding:8px 10px; font-weight:500;">
+                            <span class="material-symbols-outlined" style="font-size:16px; vertical-align:middle; color:${it.is_dir ? '#5c7aff' : '#74777f'}; margin-right:4px;">${it.is_dir ? 'folder' : 'draft'}</span>
+                            ${escapeHtml(it.name)}
+                        </td>
+                        <td style="padding:8px 10px; color:#5f6368; font-size:12px;">/${escapeHtml(it.original_rel_path || '')}</td>
+                        <td style="padding:8px 10px; color:#5f6368;">${explorerFmtSize(it.size || 0)}</td>
+                        <td style="padding:8px 10px; color:#5f6368; font-size:12px;">${explorerFmtDateTime(it.deleted_at)}</td>
+                        <td style="padding:8px 10px; text-align:center; white-space:nowrap;">
+                            <button class="btn-secondary btn-sm" onclick="restoreExplorerTrashItem('${escapeHtml(it.id)}')" style="padding:4px 9px; font-size:11.5px;">Restore</button>
+                            <button class="btn-sm" onclick="emptyExplorerTrash('${escapeHtml(it.id)}')" style="background:#fff0f0; color:#ba1a1a; padding:4px 9px; font-size:11.5px; margin-left:4px;">Delete Forever</button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#ba1a1a; padding:24px;">Failed to load trash.</td></tr>';
+            }
+        }
+
+        async function restoreExplorerTrashItem(id) {
+            const res = await fetch('/api/explorer/trash/restore', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ username: currentUsername, id })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Failed to restore item');
+            await loadExplorerTrash();
+            await refreshExplorerTree();
+            await loadExplorerFolder(explorerSelectedFolderPath || getUserHomeFolderPath());
+            updateDiskSpace();
+        }
+
+        async function emptyExplorerTrash(id = null) {
+            const msg = id ? 'Permanently delete this item? This cannot be undone.' : 'Permanently delete all items in Trash? This cannot be undone.';
+            if (!confirm(msg)) return;
+            const res = await fetch('/api/explorer/trash/empty', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(id ? { username: currentUsername, id } : { username: currentUsername })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Failed to delete from trash');
+            await loadExplorerTrash();
+            updateDiskSpace();
         }
 
         // --- ADMIN PANEL CRUD LOGIC ---
