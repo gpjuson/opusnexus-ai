@@ -3902,10 +3902,20 @@ def api_explorer_trash_list():
     session_user = auth_user_obj.username
     is_admin = is_current_user_admin()
     req_user = request.args.get('username')
-    target_user = req_user if (is_admin and req_user and req_user not in ('undefined', 'null', '')) else session_user
-    tdir = _get_user_trash_dir(target_user)
-    items = [it for it in _load_trash_meta(target_user) if os.path.exists(os.path.join(tdir, it.get("stored_name", "")))]
-    return jsonify({"status": "success", "username": target_user, "items": items})
+    include_all = is_admin and str(request.args.get('all', '')).lower() in ('1', 'true', 'yes')
+    owners = get_all_usernames() if include_all else [
+        req_user if (is_admin and req_user and req_user not in ('undefined', 'null', '')) else session_user
+    ]
+    items = []
+    for owner in owners:
+        tdir = _get_user_trash_dir(owner)
+        for it in _load_trash_meta(owner):
+            if os.path.exists(os.path.join(tdir, it.get("stored_name", ""))):
+                rec = dict(it)
+                rec["trash_owner"] = owner
+                items.append(rec)
+    items.sort(key=lambda x: x.get("deleted_at", ""), reverse=True)
+    return jsonify({"status": "success", "username": session_user, "items": items})
 
 
 @app.route('/api/explorer/trash/restore', methods=['POST'])
@@ -3916,7 +3926,7 @@ def api_explorer_trash_restore():
     session_user = auth_user_obj.username
     is_admin = is_current_user_admin()
     data = request.get_json(silent=True) or {}
-    req_user = data.get('username')
+    req_user = data.get('trash_owner') or data.get('username')
     target_user = req_user if (is_admin and req_user and req_user not in ('undefined', 'null', '')) else session_user
     item_id = (data.get('id') or '').strip()
     if not item_id:
@@ -3958,7 +3968,7 @@ def api_explorer_trash_empty():
     session_user = auth_user_obj.username
     is_admin = is_current_user_admin()
     data = request.get_json(silent=True) or {}
-    req_user = data.get('username')
+    req_user = data.get('trash_owner') or data.get('username')
     target_user = req_user if (is_admin and req_user and req_user not in ('undefined', 'null', '')) else session_user
     item_id = (data.get('id') or '').strip()
 

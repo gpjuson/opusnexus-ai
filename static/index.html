@@ -8053,7 +8053,8 @@
             if (!tbody) return;
             tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#888; padding:24px;">Loading trash...</td></tr>';
             try {
-                const res = await fetch(`/api/explorer/trash?username=${encodeURIComponent(currentUsername)}`);
+                const isAdmin = currentUserRoles.includes('Admin');
+                const res = await fetch(`/api/explorer/trash?username=${encodeURIComponent(currentUsername)}${isAdmin ? '&all=1' : ''}`);
                 const ct = res.headers.get('content-type') || '';
                 if (!ct.includes('application/json')) {
                     throw new Error(`HTTP ${res.status} — server may need a restart to load the Trash endpoint.`);
@@ -8077,8 +8078,8 @@
                         <td style="padding:8px 10px; color:#5f6368;">${explorerFmtSize(it.size || 0)}</td>
                         <td style="padding:8px 10px; color:#5f6368; font-size:12px;">${explorerFmtDateTime(it.deleted_at)}</td>
                         <td style="padding:8px 10px; text-align:center; white-space:nowrap;">
-                            <button class="btn-secondary btn-sm" onclick="restoreExplorerTrashItem('${escapeHtml(it.id)}')" style="padding:4px 9px; font-size:11.5px;">Restore</button>
-                            <button class="btn-sm" onclick="emptyExplorerTrash('${escapeHtml(it.id)}')" style="background:#fff0f0; color:#ba1a1a; padding:4px 9px; font-size:11.5px; margin-left:4px;">Delete Forever</button>
+                            <button class="btn-secondary btn-sm" onclick="restoreExplorerTrashItem('${escapeHtml(it.id)}', '${escapeHtml(it.trash_owner || '')}')" style="padding:4px 9px; font-size:11.5px;">Restore</button>
+                            <button class="btn-sm" onclick="emptyExplorerTrash('${escapeHtml(it.id)}', '${escapeHtml(it.trash_owner || '')}')" style="background:#fff0f0; color:#ba1a1a; padding:4px 9px; font-size:11.5px; margin-left:4px;">Delete Forever</button>
                         </td>
                     </tr>
                 `).join('');
@@ -8087,11 +8088,11 @@
             }
         }
 
-        async function restoreExplorerTrashItem(id) {
+        async function restoreExplorerTrashItem(id, trashOwner = '') {
             const res = await fetch('/api/explorer/trash/restore', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ username: currentUsername, id })
+                body: JSON.stringify({ username: currentUsername, trash_owner: trashOwner, id })
             });
             const data = await res.json();
             if (!res.ok) return alert(data.error || 'Failed to restore item');
@@ -8101,13 +8102,13 @@
             updateDiskSpace();
         }
 
-        async function emptyExplorerTrash(id = null) {
+        async function emptyExplorerTrash(id = null, trashOwner = '') {
             const msg = id ? 'Permanently delete this item? This cannot be undone.' : 'Permanently delete all items in Trash? This cannot be undone.';
             if (!confirm(msg)) return;
             const res = await fetch('/api/explorer/trash/empty', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify(id ? { username: currentUsername, id } : { username: currentUsername })
+                body: JSON.stringify(id ? { username: currentUsername, trash_owner: trashOwner, id } : { username: currentUsername })
             });
             const data = await res.json();
             if (!res.ok) return alert(data.error || 'Failed to delete from trash');
