@@ -469,6 +469,7 @@ class FormatConfig(db.Model):
     guardrails = db.Column(db.Text, nullable=True)
     default_output_filename = db.Column(db.String(255), nullable=True)
     default_references = db.Column(db.JSON, nullable=True)
+    default_rag_collections = db.Column(db.JSON, nullable=True)
     target_language = db.Column(db.String(50), nullable=True, default='')
     default_output_type = db.Column(db.String(20), nullable=True, default='html')
 
@@ -1318,6 +1319,7 @@ with app.app_context():
     for _ddl in [
         "ALTER TABLE format_config ADD COLUMN default_output_filename VARCHAR(255)",
         "ALTER TABLE format_config ADD COLUMN default_references JSON",
+        "ALTER TABLE format_config ADD COLUMN default_rag_collections JSON",
         "ALTER TABLE format_config ADD COLUMN target_language VARCHAR(50)",
         "ALTER TABLE format_config ADD COLUMN default_output_type VARCHAR(20) DEFAULT 'html'",
         "ALTER TABLE \"user\" ADD COLUMN preferred_currency VARCHAR(10) DEFAULT 'USD'",
@@ -1472,6 +1474,7 @@ with app.app_context():
         ('DLP Patterns', 'Access to DLP Patterns'),
         ('Languages', 'Access to Languages'),
         ('Policies & Quotas', 'Access to Policies & Quotas'),
+        ('RAG Indexing', 'Monitor and manage SQLite RAG indexing, threads, repair, and backups'),
         ('Audit Logs', 'Access to Audit Logs')
     ]
     newly_seeded_features = set()
@@ -1787,6 +1790,15 @@ def get_secure_path(username, rel_path, allow_base_root=False, create_user_dir=T
             raise PermissionError("Directory traversal attempt detected.")
         return os.path.realpath(secure_path)
 
+    if clean_rel == 'global_knowledge_base' or clean_rel.startswith('global_knowledge_base/'):
+        base_dir = os.path.realpath('global_knowledge_base')
+        os.makedirs(base_dir, exist_ok=True)
+        sub_path = clean_rel[len('global_knowledge_base'):].lstrip('/')
+        secure_path = safe_join(base_dir, sub_path) if sub_path else base_dir
+        if secure_path is None or not _is_within_dir(base_dir, secure_path):
+            raise PermissionError("Directory traversal attempt detected.")
+        return os.path.realpath(secure_path)
+
     if clean_rel == '':
         if allow_base_root and is_admin:
             os.makedirs(BASE_USER_DIR, exist_ok=True)
@@ -1940,6 +1952,7 @@ ADMIN_OPTION_FEATURE_NAMES = [
     'DLP Patterns',
     'Languages',
     'Policies & Quotas',
+    'RAG Indexing',
     'Audit Logs'
 ]
 
@@ -2680,6 +2693,7 @@ def manage_formats():
                 "guardrails": f.guardrails or '',
                 "default_output_filename": f.default_output_filename or '',
                 "default_references": f.default_references if isinstance(f.default_references, list) else [],
+                "default_rag_collections": f.default_rag_collections if isinstance(f.default_rag_collections, list) else [],
                 "target_language": f.target_language or '',
                 "default_output_type": f.default_output_type or 'html'
             } for f in formats
@@ -2718,6 +2732,14 @@ def manage_formats():
                 fmt.default_references = []
         elif not format_id:
             fmt.default_references = []
+        if 'default_rag_collections' in data:
+            raw_rag = data.get('default_rag_collections')
+            if isinstance(raw_rag, list):
+                fmt.default_rag_collections = [str(r).strip() for r in raw_rag if str(r).strip()]
+            else:
+                fmt.default_rag_collections = []
+        elif not format_id:
+            fmt.default_rag_collections = []
         fmt.target_language = data.get('target_language', fmt.target_language if format_id else '').strip()
         raw_out_type = data.get('default_output_type')
         if raw_out_type is None:
@@ -3391,6 +3413,41 @@ def explorer_tree():
         else:
             auth_user = session_user
 
+        import rag_engine
+        _ensure_default_rag_collections()
+        rag_cols = rag_engine.list_collections(username=auth_user, include_global=True)
+        rag_by_abs = {os.path.realpath(c.get("folder_path") or ""): c for c in rag_cols if c.get("folder_path")}
+
+        def _rag_meta_for_dir(abs_d, rel_str):
+            real_d = os.path.realpath(abs_d)
+            norm_rel = (rel_str or "").strip("/")
+            parts_rel = [p for p in norm_rel.split("/") if p]
+            rag_role = None
+            is_prot_kb = False
+            if norm_rel == "global_knowledge_base" or norm_rel.startswith("global_knowledge_base/"):
+                rag_role = "global_kb"
+                is_prot_kb = (norm_rel == "global_knowledge_base")
+            elif len(parts_rel) >= 2 and parts_rel[1] == "knowledge_base":
+                rag_role = "personal_kb"
+                is_prot_kb = (len(parts_rel) == 2)
+            elif norm_rel == "static/templates/temenos_documentation_tafj":
+                rag_role = "global_kb"
+
+            matched_col = rag_by_abs.get(real_d)
+            if not matched_col:
+                for c_dir, c_obj in rag_by_abs.items():
+                    if c_dir and real_d.startswith(c_dir + os.sep):
+                        matched_col = c_obj
+                        break
+            return {
+                "rag_role": rag_role,
+                "is_prot_kb": is_prot_kb,
+                "rag_indexed": bool(matched_col and matched_col.get("doc_count", 0) > 0),
+                "rag_slug": matched_col.get("slug", "") if matched_col else "",
+                "rag_doc_count": int(matched_col.get("doc_count", 0)) if matched_col else 0,
+                "rag_chunk_count": int(matched_col.get("chunk_count", 0)) if matched_col else 0,
+            }
+
         def build_tree(dir_path, rel=''):
             tree = []
             try:
@@ -3398,10 +3455,15 @@ def explorer_tree():
                 for entry in entries:
                     if entry.is_dir() and not entry.name.startswith('.'):
                         child_rel = rel + '/' + entry.name if rel else entry.name
+                        rm = _rag_meta_for_dir(entry.path, child_rel)
                         tree.append({
                             "name": entry.name,
                             "path": '/' + child_rel + '/',
-                            "is_protected": False,
+                            "is_protected": rm["is_prot_kb"],
+                            "rag_role": rm["rag_role"],
+                            "rag_indexed": rm["rag_indexed"],
+                            "rag_slug": rm["rag_slug"],
+                            "rag_doc_count": rm["rag_doc_count"],
                             "children": build_tree(entry.path, child_rel)
                         })
             except (PermissionError, FileNotFoundError):
@@ -3418,6 +3480,8 @@ def explorer_tree():
                 udir = get_user_dir(uname, create=is_prot)
                 if not os.path.isdir(udir):
                     continue
+                if is_prot:
+                    os.makedirs(os.path.join(udir, "knowledge_base"), exist_ok=True)
                 children.append({
                     "name": uname,
                     "path": f"/{uname}/",
@@ -3427,6 +3491,7 @@ def explorer_tree():
                 })
         else:
             udir = get_user_dir(auth_user, create=True)
+            os.makedirs(os.path.join(udir, "knowledge_base"), exist_ok=True)
             children.append({
                 "name": auth_user,
                 "path": f"/{auth_user}/",
@@ -3434,6 +3499,20 @@ def explorer_tree():
                 "is_protected": True,
                 "children": build_tree(udir, auth_user)
             })
+
+        global_kb_dir = os.path.abspath("global_knowledge_base")
+        os.makedirs(global_kb_dir, exist_ok=True)
+        global_rm = _rag_meta_for_dir(global_kb_dir, "global_knowledge_base")
+        children.append({
+            "name": "global_knowledge_base",
+            "path": "/global_knowledge_base/",
+            "is_protected": True,
+            "rag_role": "global_kb",
+            "rag_indexed": global_rm["rag_indexed"],
+            "rag_slug": global_rm["rag_slug"],
+            "rag_doc_count": global_rm["rag_doc_count"],
+            "children": build_tree(global_kb_dir, "global_knowledge_base")
+        })
 
         static_templates_tree = build_tree(os.path.abspath('static/templates'), 'static/templates')
         children.append({
@@ -3539,11 +3618,30 @@ def file_explorer():
                 "modified_at": st_m,
                 "is_protected": True
             })
+            global_kb_dir = os.path.abspath('global_knowledge_base')
+            os.makedirs(global_kb_dir, exist_ok=True)
+            g_c, g_m = _stat_item_timestamps(global_kb_dir)
+            items.append({
+                "name": "global_knowledge_base",
+                "is_dir": True,
+                "size": 0,
+                "created_at": g_c,
+                "modified_at": g_m,
+                "is_protected": True,
+                "rag_role": "global_kb",
+                "rag_indexed": False,
+                "rag_doc_count": 0,
+            })
             return jsonify({"path": "/", "items": items})
 
         try:
+            import rag_engine
+            _ensure_default_rag_collections()
+            rag_cols = rag_engine.list_collections(username=auth_user, include_global=True)
+            rag_by_abs = {os.path.realpath(c.get("folder_path") or ""): c for c in rag_cols if c.get("folder_path")}
+
             target_dir = get_secure_path(auth_user, rel_path, create_user_dir=False)
-            # Only auto-create if requesting an active DB user's own root home directory
+            # Only auto-create if requesting an active DB user's own root home directory or knowledge_base
             if not os.path.exists(target_dir):
                 base_real = os.path.realpath(BASE_USER_DIR)
                 if os.path.dirname(target_dir) == base_real and os.path.basename(target_dir) in db_users:
@@ -3553,6 +3651,11 @@ def file_explorer():
             if not os.path.isdir(target_dir):
                 return jsonify({"error": "Path is not a directory."}), 400
 
+            # Auto-ensure personal knowledge_base exists when listing a user's home folder
+            base_real = os.path.realpath(BASE_USER_DIR)
+            if os.path.dirname(target_dir) == base_real and os.path.basename(target_dir) in db_users:
+                os.makedirs(os.path.join(target_dir, "knowledge_base"), exist_ok=True)
+
             items = []
             for item in os.listdir(target_dir):
                 if item.startswith('.'):
@@ -3560,13 +3663,46 @@ def file_explorer():
                 item_path = os.path.join(target_dir, item)
                 is_d = os.path.isdir(item_path)
                 c_iso, m_iso = _stat_item_timestamps(item_path)
+                item_rel = f"{rel_path}/{item}".strip("/")
+                parts_rel = [p for p in item_rel.split("/") if p]
+                rag_role = None
+                is_prot_item = False
+                rag_indexed = False
+                rag_doc_count = 0
+                rag_slug = ""
+                if is_d:
+                    if item_rel == "global_knowledge_base" or item_rel.startswith("global_knowledge_base/"):
+                        rag_role = "global_kb"
+                        is_prot_item = (item_rel == "global_knowledge_base")
+                    elif len(parts_rel) >= 2 and parts_rel[1] == "knowledge_base":
+                        rag_role = "personal_kb"
+                        is_prot_item = (len(parts_rel) == 2)
+                    elif item_rel == "static/templates/temenos_documentation_tafj":
+                        rag_role = "global_kb"
+
+                    real_item = os.path.realpath(item_path)
+                    matched_col = rag_by_abs.get(real_item)
+                    if not matched_col:
+                        for c_dir, c_obj in rag_by_abs.items():
+                            if c_dir and real_item.startswith(c_dir + os.sep):
+                                matched_col = c_obj
+                                break
+                    if matched_col:
+                        rag_slug = matched_col.get("slug", "")
+                        rag_doc_count = int(matched_col.get("doc_count", 0))
+                        rag_indexed = rag_doc_count > 0
+
                 items.append({
                     "name": item,
                     "is_dir": is_d,
                     "size": os.path.getsize(item_path) if not is_d else 0,
                     "created_at": c_iso,
                     "modified_at": m_iso,
-                    "is_protected": False
+                    "is_protected": is_prot_item,
+                    "rag_role": rag_role,
+                    "rag_indexed": rag_indexed,
+                    "rag_doc_count": rag_doc_count,
+                    "rag_slug": rag_slug,
                 })
 
             return jsonify({"path": request.args.get('path', ''), "items": items})
@@ -3584,6 +3720,19 @@ def file_explorer():
 
         if rel_path == 'static' or (rel_path.startswith('static/') and not rel_path.startswith('static/templates')):
             return jsonify({"error": "Cannot modify static directory directly. Only static/templates is allowed."}), 403
+
+        if rel_path == 'global_knowledge_base' and action in ('delete', 'rename', 'move'):
+            return jsonify({"error": "The Global Knowledge Base root folder cannot be deleted or renamed."}), 403
+
+        if rel_path.startswith('global_knowledge_base/') and not is_admin:
+            return jsonify({"error": "Forbidden: Only Administrators can maintain the Global Knowledge Base."}), 403
+
+        if rel_path == 'global_knowledge_base' and action in ('create_folder', 'write') and not is_admin:
+            return jsonify({"error": "Forbidden: Only Administrators can maintain the Global Knowledge Base."}), 403
+
+        rel_parts = [p for p in rel_path.split('/') if p]
+        if len(rel_parts) == 2 and rel_parts[1] == 'knowledge_base' and action in ('delete', 'rename', 'move'):
+            return jsonify({"error": "Your dedicated personal reference folder (knowledge_base) cannot be deleted or renamed."}), 403
 
         if action in ['rename', 'move']:
             new_rel = (request.json.get('new_path') or '').strip('/')
@@ -3671,6 +3820,9 @@ def explorer_upload():
     if rel_path == 'static' or (rel_path.startswith('static/') and not rel_path.startswith('static/templates')):
         return jsonify({"error": "Cannot upload to static directory directly. Only static/templates is allowed."}), 403
 
+    if (rel_path == 'global_knowledge_base' or rel_path.startswith('global_knowledge_base/')) and not is_admin:
+        return jsonify({"error": "Forbidden: Only Administrators can upload to the Global Knowledge Base."}), 403
+
     if 'file' not in request.files: return jsonify({"error": "No file part"}), 400
     file = request.files['file']
     raw_fname = os.path.basename((file.filename or '').replace('\\', '/'))
@@ -3690,6 +3842,33 @@ def explorer_upload():
 
         with open(file_path, 'wb') as f:
             f.write(file_data)
+
+        # Auto-sync if uploaded into an indexed RAG collection folder (or dedicated knowledge_base / global_knowledge_base)
+        try:
+            import rag_engine
+            abs_fp = os.path.abspath(file_path)
+            synced_any = False
+            for col in rag_engine.list_collections(username=auth_user, include_global=is_admin):
+                col_dir = os.path.abspath(col.get("folder_path") or "")
+                if col_dir and (abs_fp == col_dir or abs_fp.startswith(col_dir + os.sep)):
+                    rag_engine.sync_collection(col["slug"], file_reader_fn=read_any_file_with_images)
+                    synced_any = True
+            if not synced_any:
+                parts_up = [p for p in rel_path.split("/") if p]
+                if rel_path == "global_knowledge_base" or rel_path.startswith("global_knowledge_base/"):
+                    sub_name = parts_up[1] if len(parts_up) >= 2 else "Global Knowledge Base"
+                    sub_dir = os.path.abspath(os.path.join("global_knowledge_base", parts_up[1])) if len(parts_up) >= 2 else os.path.abspath("global_knowledge_base")
+                    col = rag_engine.ensure_collection(sub_name, "global", "*", sub_dir, "Shared Global Knowledge Base")
+                    rag_engine.sync_collection(col["slug"], file_reader_fn=read_any_file_with_images)
+                elif len(parts_up) >= 2 and parts_up[1] == "knowledge_base":
+                    sub_name = parts_up[2] if len(parts_up) >= 3 else "Personal Knowledge Base"
+                    sub_rel = "/".join(parts_up[:3]) if len(parts_up) >= 3 else "/".join(parts_up[:2])
+                    sub_dir = get_secure_path(auth_user, sub_rel)
+                    col = rag_engine.ensure_collection(sub_name, "user", auth_user, sub_dir, "Personal Reference Folder")
+                    rag_engine.sync_collection(col["slug"], file_reader_fn=read_any_file_with_images)
+        except Exception as rag_err:
+            print(f"[RAG Auto-Sync Warning] {rag_err}")
+
         return jsonify({"status": "success"})
     except PermissionError as pe:
         return jsonify({"error": str(pe)}), 403
@@ -3765,12 +3944,19 @@ def convert_code():
     instructions = data.get('instructions', '')
     template_content = data.get('template_content', '')
     source_references = data.get('source_references', [])
+    rag_collections = data.get('rag_collections') or []
     preprocess_script = data.get('preprocess_script', '')
     postprocess_script = data.get('postprocess_script', '')
     
     # Determine DLP, default AI model, guardrails, and template path if configured
     fmt = FormatConfig.query.filter_by(name=action).first()
     enable_dlp = bool(fmt.enable_dlp) if (fmt and fmt.enable_dlp) else False
+    if fmt and isinstance(fmt.default_rag_collections, list) and fmt.default_rag_collections:
+        merged_rag = list(fmt.default_rag_collections)
+        for rc in rag_collections:
+            if rc and rc not in merged_rag:
+                merged_rag.append(rc)
+        rag_collections = merged_rag
 
     module_source = data.get('module', 'Nexus Studio')
     remarks = data.get('remarks', '')
@@ -3922,6 +4108,49 @@ def convert_code():
         lines = [line for line in legacy_code.split('\n') if not (line.strip().startswith('[Server path:') or line.strip().startswith('--- Source: [Server path:'))]
         clean_code = "\n".join(lines).strip()
         legacy_code = f"{clean_code}\n\n{server_text}".strip() if clean_code else server_text
+
+    # Retrieve relevant chunks from selected SQLite RAG Knowledge Base collections
+    if rag_collections:
+        try:
+            import rag_engine
+            rag_query = "\n".join([
+                str(action or ""),
+                str(instructions or ""),
+                str(legacy_code or "")[:2000],
+            ]).strip()
+            rag_hits = rag_engine.search_collections(
+                rag_collections,
+                rag_query,
+                top_k=8,
+                max_chars=18000,
+            )
+            if rag_hits:
+                rag_blocks = []
+                for hit in rag_hits:
+                    sec = f" | Section: {hit['section_title']}" if hit.get("section_title") else ""
+                    rag_blocks.append(
+                        f"--- Knowledge Base [{hit['collection_name']}] {hit['rel_path']}{sec} ---\n{hit['content']}"
+                    )
+                    if hit.get("has_image") and hit.get("abs_path") and os.path.isfile(hit["abs_path"]):
+                        ext_img = os.path.splitext(hit["abs_path"])[1].lower()
+                        if ext_img in IMAGE_EXTENSIONS:
+                            try:
+                                with open(hit["abs_path"], "rb") as imgf:
+                                    extracted_images.append({
+                                        "filename": hit["filename"],
+                                        "mime_type": IMAGE_EXTENSIONS[ext_img],
+                                        "data_b64": base64.b64encode(imgf.read()).decode("utf-8"),
+                                    })
+                            except Exception:
+                                pass
+                rag_text = "\n\n".join(rag_blocks)
+                legacy_code = (
+                    f"{legacy_code}\n\n=== RETRIEVED KNOWLEDGE BASE CONTEXT (RAG) ===\n{rag_text}".strip()
+                    if legacy_code
+                    else f"=== RETRIEVED KNOWLEDGE BASE CONTEXT (RAG) ===\n{rag_text}"
+                )
+        except Exception as rag_search_err:
+            print(f"[Convert RAG Warning] {rag_search_err}")
 
     if not legacy_code:
         return jsonify({"error": "No input content provided."}), 400
@@ -5678,6 +5907,17 @@ def _run_bulk_worker(username):
                         done_dict['descriptiveBaseName'] = descriptive_base
                         done_dict['descriptiveFixedExt'] = descriptive_fixed_ext
                         done_dict['pendingDownload'] = True
+                    elif delivery_type == 'server' and output_path:
+                        try:
+                            resolved_out = get_secure_path(uname, output_path, create_user_dir=False)
+                            base_real = os.path.realpath(BASE_USER_DIR)
+                            if _is_within_dir(base_real, resolved_out):
+                                explorer_file_path = '/' + os.path.relpath(resolved_out, base_real).replace('\\', '/')
+                            else:
+                                explorer_file_path = '/' + uname + '/' + output_path.lstrip('/')
+                        except Exception:
+                            explorer_file_path = '/' + uname + '/' + output_path.lstrip('/')
+                        done_dict['savedFilePath'] = explorer_file_path
                     _save_bulk_item_dict(cur_row, done_dict)
                     runner.worker_heartbeat = time.time()
                     db.session.commit()
@@ -6500,6 +6740,7 @@ def _trigger_workflow_for_user(user, workflow_ref, data, trigger_source="UI"):
         "input_files": data.get("input_files") or [],
         "source_name": data.get("source_name") or "",
         "source_references": data.get("source_references") or [],
+        "rag_collections": data.get("rag_collections") or [],
         "overrides": {
             "artefact": data.get("artefact") or data.get("action") or "",
             "engine": data.get("engine") or "",
@@ -7355,6 +7596,426 @@ def resume_review_workflow(token):
         "decision": final_decision,
         "run": _serialize_workflow_run(run_rec, include_output=True)
     })
+
+
+# ---------------------------------------------------------------------------
+# Knowledge Base (SQLite RAG) Endpoints
+# ---------------------------------------------------------------------------
+
+def _ensure_default_rag_collections():
+    import rag_engine
+    rag_engine.init_rag_db()
+    tafj_dir = os.path.abspath(os.path.join("static", "templates", "temenos_documentation_tafj"))
+    if os.path.isdir(tafj_dir):
+        rag_engine.ensure_collection(
+            name="TAFJ Technical Documentation",
+            scope="global",
+            owner="*",
+            folder_path=tafj_dir,
+            description="Shared Temenos TAFJ & jBASE technical reference PDFs",
+            slug="global:tafj_documentation",
+        )
+
+
+def _get_rag_collection_folder(scope, username, name):
+    clean = re.sub(r"[^a-zA-Z0-9_-]+", "_", (name or "general").strip().lower()).strip("_") or "general"
+    if scope == "global":
+        return os.path.abspath(os.path.join("global_knowledge_base", clean))
+    return get_secure_path(username, f"knowledge_base/{clean}")
+
+
+@app.route('/api/rag/collections', methods=['GET'])
+def api_rag_list_collections():
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    _ensure_default_rag_collections()
+    cols = rag_engine.list_collections(username=user.username, include_global=True)
+    return jsonify({
+        "status": "success",
+        "collections": cols,
+        "supported_extensions": sorted(rag_engine.SUPPORTED_RAG_EXTENSIONS),
+    })
+
+
+@app.route('/api/rag/collections', methods=['POST'])
+def api_rag_create_collection():
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "Collection name is required."}), 400
+    scope = (data.get("scope") or "user").strip().lower()
+    if scope not in ("user", "global"):
+        return jsonify({"error": "Scope must be 'user' or 'global'."}), 400
+    if scope == "global" and not is_current_user_admin():
+        return jsonify({"error": "Admin privileges required to create Global Knowledge Bases."}), 403
+
+    description = (data.get("description") or "").strip()
+    custom_folder = (data.get("folder_path") or "").strip()
+    if custom_folder and scope == "global" and is_current_user_admin():
+        folder_path = os.path.abspath(custom_folder)
+    elif custom_folder and scope == "user":
+        try:
+            folder_path = get_secure_path(user.username, custom_folder.lstrip("/"))
+        except PermissionError as pe:
+            return jsonify({"error": str(pe)}), 403
+    else:
+        folder_path = _get_rag_collection_folder(scope, user.username, name)
+
+    col = rag_engine.ensure_collection(
+        name=name,
+        scope=scope,
+        owner=user.username,
+        folder_path=folder_path,
+        description=description,
+    )
+    sync_summary = None
+    if data.get("auto_sync", True):
+        sync_summary = rag_engine.sync_collection(col["slug"], file_reader_fn=read_any_file_with_images)
+        col = rag_engine.get_collection_by_slug(col["slug"]) or col
+
+    log_audit(user.username, "RAG Collection Created", f"{scope}:{name} ({col['slug']})")
+    return jsonify({"status": "success", "collection": col, "sync": sync_summary})
+
+
+@app.route('/api/rag/collections/<path:slug>/upload', methods=['POST'])
+def api_rag_upload_files(slug):
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    col = rag_engine.get_collection_by_slug(slug)
+    if not col:
+        return jsonify({"error": f"Collection '{slug}' not found."}), 404
+    if col["scope"] == "global" and not is_current_user_admin():
+        return jsonify({"error": "Admin privileges required to upload to a Global Knowledge Base."}), 403
+    if col["scope"] == "user" and col["owner"] != user.username and not is_current_user_admin():
+        return jsonify({"error": "Access denied."}), 403
+
+    uploaded = request.files.getlist("files") or request.files.getlist("file")
+    if not uploaded:
+        return jsonify({"error": "No files provided."}), 400
+
+    os.makedirs(col["folder_path"], exist_ok=True)
+    saved_names = []
+    for f in uploaded:
+        raw_fname = os.path.basename((f.filename or "").replace("\\", "/"))
+        if not raw_fname or raw_fname in (".", "..") or "\x00" in raw_fname:
+            continue
+        dest = safe_join(col["folder_path"], raw_fname)
+        if not dest or not _is_within_dir(col["folder_path"], dest):
+            continue
+        f.save(dest)
+        saved_names.append(raw_fname)
+
+    if not saved_names:
+        return jsonify({"error": "No valid files were uploaded."}), 400
+
+    sync_summary = rag_engine.sync_collection(slug, file_reader_fn=read_any_file_with_images)
+    log_audit(user.username, "RAG Upload & Index", f"{slug}: uploaded {', '.join(saved_names[:5])}")
+    return jsonify({"status": "success", "uploaded": saved_names, "sync": sync_summary})
+
+
+@app.route('/api/rag/collections/<path:slug>/sync', methods=['POST'])
+def api_rag_sync_collection(slug):
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    col = rag_engine.get_collection_by_slug(slug)
+    if not col:
+        return jsonify({"error": f"Collection '{slug}' not found."}), 404
+    if col["scope"] == "global" and not is_current_user_admin():
+        return jsonify({"error": "Admin privileges required to re-index a Global Knowledge Base."}), 403
+    if col["scope"] == "user" and col["owner"] != user.username and not is_current_user_admin():
+        return jsonify({"error": "Access denied."}), 403
+
+    sync_summary = rag_engine.sync_collection(slug, file_reader_fn=read_any_file_with_images)
+    log_audit(user.username, "RAG Re-index", f"{slug}: {sync_summary.get('indexed', 0)} indexed, {sync_summary.get('deleted', 0)} deleted")
+    return jsonify({"status": "success", "sync": sync_summary})
+
+
+@app.route('/api/rag/collections/<path:slug>/documents', methods=['GET'])
+def api_rag_list_documents(slug):
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    col = rag_engine.get_collection_by_slug(slug)
+    if not col:
+        return jsonify({"error": f"Collection '{slug}' not found."}), 404
+    if col["scope"] == "user" and col["owner"] != user.username and not is_current_user_admin():
+        return jsonify({"error": "Access denied."}), 403
+    docs = rag_engine.list_collection_documents(slug)
+    return jsonify({"status": "success", "collection": col, "documents": docs})
+
+
+@app.route('/api/rag/collections/<path:slug>', methods=['DELETE'])
+def api_rag_delete_collection(slug):
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    col = rag_engine.get_collection_by_slug(slug)
+    if not col:
+        return jsonify({"error": f"Collection '{slug}' not found."}), 404
+    if col["scope"] == "global" and not is_current_user_admin():
+        return jsonify({"error": "Admin privileges required to delete a Global Knowledge Base."}), 403
+    if col["scope"] == "user" and col["owner"] != user.username and not is_current_user_admin():
+        return jsonify({"error": "Access denied."}), 403
+    rag_engine.delete_collection(slug)
+    log_audit(user.username, "RAG Collection Deleted", slug)
+    return jsonify({"status": "success"})
+
+
+@app.route('/api/rag/sync_folder', methods=['POST'])
+def api_rag_sync_folder():
+    """Index or re-index a folder from File Explorer (knowledge_base or global_knowledge_base)."""
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    data = request.get_json(silent=True) or {}
+    rel_path = (data.get("path") or "").strip("/")
+    if not rel_path:
+        return jsonify({"error": "Folder path is required."}), 400
+    is_admin = is_current_user_admin()
+    parts = [p for p in rel_path.split("/") if p]
+
+    if rel_path == "global_knowledge_base" or rel_path.startswith("global_knowledge_base/"):
+        if not is_admin:
+            return jsonify({"error": "Admin privileges required to index Global Knowledge Base folders."}), 403
+        col_name = parts[1] if len(parts) >= 2 else "Global Knowledge Base"
+        scope = "global"
+        owner = "*"
+        folder_abs = get_secure_path(user.username, rel_path)
+    elif len(parts) >= 2 and parts[1] == "knowledge_base":
+        target_user = parts[0]
+        if target_user != user.username and not is_admin:
+            return jsonify({"error": "Access denied."}), 403
+        col_name = parts[2] if len(parts) >= 3 else "Personal Knowledge Base"
+        scope = "user"
+        owner = target_user
+        folder_abs = get_secure_path(target_user, rel_path)
+    else:
+        return jsonify({"error": "Only knowledge_base or global_knowledge_base folders can be indexed here."}), 400
+
+    col = rag_engine.ensure_collection(col_name, scope, owner, folder_abs, f"Explorer folder: /{rel_path}/")
+    sync_summary = rag_engine.sync_collection(col["slug"], file_reader_fn=read_any_file_with_images)
+    log_audit(user.username, "RAG Folder Sync", f"/{rel_path}/ -> {sync_summary.get('indexed', 0)} indexed")
+    return jsonify({"status": "success", "collection": col, "sync": sync_summary})
+
+
+@app.route('/api/rag/search', methods=['POST'])
+def api_rag_search():
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    import rag_engine
+    data = request.get_json(silent=True) or {}
+    collections = data.get("collections") or []
+    query = (data.get("query") or "").strip()
+    top_k = int(data.get("top_k") or 8)
+    if not query:
+        return jsonify({"error": "Query is required."}), 400
+    hits = rag_engine.search_collections(collections, query, top_k=top_k)
+    return jsonify({"status": "success", "hits": hits})
+
+
+# ---------------------------------------------------------------------------
+# System Administration: RAG Indexing Monitor, Control, Repair & Backups
+# ---------------------------------------------------------------------------
+
+def _require_rag_admin(require_write=False):
+    user, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return None, err_resp
+    if not is_current_user_admin() and not has_feature_access('RAG Indexing', require_write=require_write):
+        return None, (jsonify({"error": "Forbidden: Insufficient permissions for RAG Indexing"}), 403)
+    return user, None
+
+
+@app.route('/api/admin/rag/status', methods=['GET'])
+def api_admin_rag_status():
+    user, err_resp = _require_rag_admin(require_write=False)
+    if err_resp:
+        return err_resp
+    import rag_engine
+    _ensure_default_rag_collections()
+    return jsonify({
+        "status": "success",
+        "indexing": rag_engine.index_manager.get_status(),
+        "stats": rag_engine.get_index_stats(),
+    })
+
+
+@app.route('/api/admin/rag/control', methods=['POST'])
+def api_admin_rag_control():
+    user, err_resp = _require_rag_admin(require_write=True)
+    if err_resp:
+        return err_resp
+    import rag_engine
+    _ensure_default_rag_collections()
+    data = request.get_json(silent=True) or {}
+    action = (data.get("action") or "").strip().lower()
+
+    if action == "start":
+        slugs = data.get("slugs") or None
+        force = bool(data.get("force", False))
+        ok, msg = rag_engine.index_manager.start(
+            slugs=slugs,
+            file_reader_fn=read_any_file_with_images,
+            force_reindex=force,
+        )
+        if not ok:
+            return jsonify({"error": msg}), 409
+        log_audit(user.username, "RAG Indexing Started", f"slugs={slugs or 'ALL'}, force={force}")
+        return jsonify({"status": "success", "message": msg, "indexing": rag_engine.index_manager.get_status()})
+    elif action == "pause":
+        ok, msg = rag_engine.index_manager.pause()
+        if not ok:
+            return jsonify({"error": msg}), 400
+        log_audit(user.username, "RAG Indexing Paused", "")
+        return jsonify({"status": "success", "message": msg, "indexing": rag_engine.index_manager.get_status()})
+    elif action == "resume":
+        ok, msg = rag_engine.index_manager.resume()
+        if not ok:
+            return jsonify({"error": msg}), 400
+        log_audit(user.username, "RAG Indexing Resumed", "")
+        return jsonify({"status": "success", "message": msg, "indexing": rag_engine.index_manager.get_status()})
+    elif action == "stop":
+        ok, msg = rag_engine.index_manager.stop()
+        if not ok:
+            return jsonify({"error": msg}), 400
+        log_audit(user.username, "RAG Indexing Stopped", "")
+        return jsonify({"status": "success", "message": msg, "indexing": rag_engine.index_manager.get_status()})
+    else:
+        return jsonify({"error": "Invalid action. Use start, pause, resume, or stop."}), 400
+
+
+@app.route('/api/admin/rag/threads', methods=['POST'])
+def api_admin_rag_threads():
+    user, err_resp = _require_rag_admin(require_write=True)
+    if err_resp:
+        return err_resp
+    import rag_engine
+    data = request.get_json(silent=True) or {}
+    try:
+        tc = int(data.get("thread_count", 4))
+    except Exception:
+        return jsonify({"error": "Invalid thread_count"}), 400
+    applied = rag_engine.index_manager.set_thread_count(tc)
+    log_audit(user.username, "RAG Indexing Threads Updated", f"thread_count={applied}")
+    return jsonify({"status": "success", "thread_count": applied})
+
+
+@app.route('/api/admin/rag/diagnose', methods=['GET'])
+def api_admin_rag_diagnose():
+    user, err_resp = _require_rag_admin(require_write=False)
+    if err_resp:
+        return err_resp
+    import rag_engine
+    _ensure_default_rag_collections()
+    return jsonify({"status": "success", "diagnostics": rag_engine.diagnose_index()})
+
+
+@app.route('/api/admin/rag/repair', methods=['POST'])
+def api_admin_rag_repair():
+    user, err_resp = _require_rag_admin(require_write=True)
+    if err_resp:
+        return err_resp
+    import rag_engine
+    if rag_engine.index_manager.is_active():
+        return jsonify({"error": "Cannot repair index while indexing is active. Stop indexing first."}), 409
+    data = request.get_json(silent=True) or {}
+    action = (data.get("action") or "full_repair").strip().lower()
+    try:
+        res = rag_engine.repair_index(action)
+        log_audit(user.username, "RAG Index Repair", f"action={action}")
+        return jsonify(res)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route('/api/admin/rag/backups', methods=['GET'])
+def api_admin_rag_list_backups():
+    user, err_resp = _require_rag_admin(require_write=False)
+    if err_resp:
+        return err_resp
+    import rag_engine
+    return jsonify({"status": "success", "backups": rag_engine.list_backups()})
+
+
+@app.route('/api/admin/rag/backups', methods=['POST'])
+def api_admin_rag_create_backup():
+    user, err_resp = _require_rag_admin(require_write=True)
+    if err_resp:
+        return err_resp
+    import rag_engine
+    data = request.get_json(silent=True) or {}
+    label = (data.get("label") or "").strip()
+    try:
+        b = rag_engine.create_backup(label=label)
+        log_audit(user.username, "RAG Index Backup Created", b["filename"])
+        return jsonify({"status": "success", "backup": b})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/admin/rag/backups/restore', methods=['POST'])
+def api_admin_rag_restore_backup():
+    user, err_resp = _require_rag_admin(require_write=True)
+    if err_resp:
+        return err_resp
+    import rag_engine
+    data = request.get_json(silent=True) or {}
+    filename = (data.get("filename") or "").strip()
+    try:
+        res = rag_engine.restore_backup(filename)
+        log_audit(user.username, "RAG Index Restored", filename)
+        return jsonify(res)
+    except RuntimeError as re_err:
+        return jsonify({"error": str(re_err)}), 409
+    except FileNotFoundError as fnf:
+        return jsonify({"error": str(fnf)}), 404
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route('/api/admin/rag/backups/<path:filename>', methods=['DELETE'])
+def api_admin_rag_delete_backup(filename):
+    user, err_resp = _require_rag_admin(require_write=True)
+    if err_resp:
+        return err_resp
+    import rag_engine
+    try:
+        res = rag_engine.delete_backup(filename)
+        log_audit(user.username, "RAG Index Backup Deleted", filename)
+        return jsonify(res)
+    except FileNotFoundError as fnf:
+        return jsonify({"error": str(fnf)}), 404
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route('/api/admin/rag/backups/<path:filename>/download', methods=['GET'])
+def api_admin_rag_download_backup(filename):
+    user, err_resp = _require_rag_admin(require_write=False)
+    if err_resp:
+        return err_resp
+    import rag_engine
+    try:
+        full = rag_engine._safe_backup_path(filename)
+        if not os.path.isfile(full):
+            return jsonify({"error": "Backup not found."}), 404
+        return send_file(full, as_attachment=True, download_name=os.path.basename(full))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
 
 
 @app.route('/')

@@ -604,6 +604,85 @@
         #explorerTable tbody tr:hover {
             background: #f0f4ff;
         }
+        #explorerTable tbody tr.explorer-row-selected {
+            background: #dce8ff;
+            box-shadow: inset 3px 0 0 var(--md-sys-color-primary);
+        }
+        #explorerTable tbody tr.explorer-row-selected:hover {
+            background: #cfe0ff;
+        }
+        #explorerTable tbody tr.explorer-row-checked {
+            background: #e8f1fb;
+        }
+        #explorerTable tbody tr.explorer-row-checked:hover {
+            background: #dce9f8;
+        }
+        #explorerTable tbody tr.explorer-drop-target {
+            background: #cfe8ff !important;
+            outline: 2px dashed var(--md-sys-color-primary);
+            outline-offset: -2px;
+        }
+        .explorer-checkbox {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+            accent-color: var(--md-sys-color-primary);
+            vertical-align: middle;
+        }
+        .explorer-tree-row {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            border-radius: 6px;
+            cursor: pointer;
+            user-select: none;
+            font-size: 13px;
+            background: transparent;
+            color: #1a1b1f;
+            transition: background 0.12s, outline-color 0.12s;
+            margin: 1px 2px;
+        }
+        .explorer-tree-row:hover {
+            background: #e4e7f0;
+        }
+        .explorer-tree-row.selected {
+            background: var(--md-sys-color-primary);
+            color: white;
+        }
+        .explorer-tree-row.selected:hover {
+            background: var(--md-sys-color-primary);
+        }
+        .explorer-tree-row.explorer-drop-target {
+            background: #cfe8ff !important;
+            color: #003355 !important;
+            outline: 2px dashed var(--md-sys-color-primary);
+            outline-offset: -2px;
+            box-shadow: 0 0 0 2px rgba(0, 100, 148, 0.18);
+            font-weight: 600;
+        }
+        .explorer-move-tree-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            color: #1a1b1f;
+            user-select: none;
+            transition: background 0.12s;
+        }
+        .explorer-move-tree-item:hover:not(.disabled) {
+            background: #e4e7f0;
+        }
+        .explorer-move-tree-item.selected {
+            background: var(--md-sys-color-primary);
+            color: white;
+        }
+        .explorer-move-tree-item.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
         #explorerTable tbody td {
             padding: 9px 12px;
             border-bottom: 1px solid #f0f2f7;
@@ -723,6 +802,71 @@
             padding: 12px;
             border: 1px solid #ddd;
             border-radius: 8px;
+        }
+
+        .modal-header {
+            display: flex;
+            flex-direction: row-reverse;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid #e0e2ec;
+            padding-bottom: 10px;
+            flex-shrink: 0;
+        }
+
+        .modal-header-actions {
+            display: inline-flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+            margin-left: auto;
+        }
+
+        .modal-header h3 {
+            margin: 0;
+            font-size: 17px;
+            font-weight: 600;
+            color: #1a1c1e;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .modal-size-btn,
+        .modal-close-btn {
+            background: #f1f3f9;
+            border: 1px solid #d0d5dd;
+            border-radius: 6px;
+            width: 24px;
+            min-width: 24px;
+            height: 24px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: #44474e;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+            padding: 0;
+            flex: 0 0 auto;
+        }
+
+        .modal-size-btn:hover {
+            background: #e2e7f3;
+            border-color: var(--md-sys-color-primary);
+            color: var(--md-sys-color-primary);
+        }
+
+        .modal-close-btn:hover {
+            background: #fee;
+            border-color: #ba1a1a;
+            color: #ba1a1a;
+        }
+
+        .modal-size-btn .material-symbols-outlined,
+        .modal-close-btn .material-symbols-outlined {
+            font-size: 14px;
+            line-height: 1;
         }
 
         /* Prompts Modal Specific */
@@ -1513,9 +1657,21 @@
                 <div style="flex:1; display:flex; flex-direction:column; overflow:hidden; min-width: 0;">
 
                     <!-- Toolbar -->
-                    <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid #e0e2ec; background:#fff; flex-shrink:0;">
+                    <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid #e0e2ec; background:#fff; flex-shrink:0; flex-wrap:wrap;">
                         <span class="material-symbols-outlined" style="color:#74777f; font-size:18px;">folder_open</span>
                         <span id="explorerCurrentPath" style="font-size: 13px; color: #1a1b1f; font-weight: 600; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">/</span>
+                        <div id="explorerBulkActions" style="display:none; align-items:center; gap:6px; padding:3px 8px; background:#e8f1fb; border:1px solid #b6d4fe; border-radius:8px;">
+                            <span id="explorerSelectionCount" style="font-size:12px; font-weight:600; color:#004a77; white-space:nowrap;">0 selected</span>
+                            <button id="explorerBulkMoveBtn" class="btn-sm" style="background:var(--md-sys-color-primary); color:#fff; font-size:11.5px; padding:4px 10px; gap:4px; display:inline-flex; align-items:center; border-radius:6px;" onclick="openExplorerMoveDialog()" title="Move selected items to another folder">
+                                <span class="material-symbols-outlined" style="font-size:14px;">drive_file_move</span> Move
+                            </button>
+                            <button id="explorerBulkDeleteBtn" class="btn-sm" style="background:#fff0f0; color:#ba1a1a; border:1px solid #f5c2c7; font-size:11.5px; padding:4px 10px; gap:4px; display:inline-flex; align-items:center; border-radius:6px;" onclick="explorerDeleteSelected()" title="Delete selected items">
+                                <span class="material-symbols-outlined" style="font-size:14px;">delete</span> Delete
+                            </button>
+                            <button class="btn-sm" style="background:transparent; color:#5f6368; font-size:11px; padding:3px 6px;" onclick="clearExplorerSelection()" title="Clear selection">
+                                <span class="material-symbols-outlined" style="font-size:14px;">close</span>
+                            </button>
+                        </div>
                         <button id="explorerToolbarNewFolderBtn" class="btn-secondary" style="flex: 0 0 auto; width: auto; padding: 6px 12px; font-size:12px; gap:6px; border-radius: 8px;"
                             onclick="explorerNewFolder()">
                             <span class="material-symbols-outlined" style="font-size:15px;">create_new_folder</span> New Folder
@@ -1532,6 +1688,9 @@
                         <table id="explorerTable" style="width:100%; border-collapse: separate; border-spacing: 0;">
                             <thead style="position: sticky; inset-block-start: 0; z-index: 1; background: #fff;">
                                 <tr>
+                                    <th style="width:36px; text-align:center;">
+                                        <input type="checkbox" id="explorerSelectAll" class="explorer-checkbox" aria-label="Select all items" title="Select all" onchange="toggleExplorerSelectAll(this.checked)">
+                                    </th>
                                     <th style="width:36px;"></th>
                                     <th style="text-align:left; cursor:pointer; user-select:none;" onclick="sortExplorerBy('name')">Name <span id="explorerSortIcon_name" style="font-size:11px;">▲</span></th>
                                     <th style="text-align:left; width:165px; cursor:pointer; user-select:none; white-space:nowrap;" onclick="sortExplorerBy('created_at')">Created <span id="explorerSortIcon_created_at" style="font-size:11px;"></span></th>
@@ -1541,13 +1700,32 @@
                                 </tr>
                             </thead>
                             <tbody id="explorerTableBody">
-                                <tr><td colspan="6" style="text-align:center; color:#aaa; padding:32px;">Select a folder to view its contents.</td></tr>
+                                <tr><td colspan="7" style="text-align:center; color:#aaa; padding:32px;">Select a folder to view its contents.</td></tr>
                             </tbody>
                         </table>
                     </div>
 
                 </div>
             </div>
+
+            <dialog id="explorerMoveDialog" closedby="any" class="wf-dialog" aria-labelledby="explorerMoveDialogTitle" style="max-width: 480px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid #e0e2ec;">
+                    <h3 id="explorerMoveDialogTitle" style="margin:0; font-size:16px; display:flex; align-items:center; gap:8px;">
+                        <span class="material-symbols-outlined" style="color:var(--md-sys-color-primary);">drive_file_move</span>
+                        Move Selected Items
+                    </h3>
+                    <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-icon" aria-label="Close"><span class="material-symbols-outlined">close</span></button></form>
+                </div>
+                <div style="padding:14px 18px;">
+                    <div id="explorerMoveSummary" style="font-size:12.5px; color:#5f6368; margin-bottom:10px;"></div>
+                    <div id="explorerMoveTreeContainer" style="max-height:300px; overflow-y:auto; border:1px solid #e0e2ec; border-radius:8px; padding:6px; background:#f8fafd;"></div>
+                    <div style="margin-top:10px; font-size:12px; color:#1a1c1e; font-weight:500;">Target folder: <span id="explorerMoveTargetPath" style="color:var(--md-sys-color-primary);">None selected</span></div>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px; padding:12px 18px; border-top:1px solid #e0e2ec; background:#f8fafd; border-radius:0 0 14px 14px;">
+                    <form method="dialog" style="margin:0;"><button type="submit" value="cancel" class="btn-secondary">Cancel</button></form>
+                    <button type="button" id="explorerMoveConfirmBtn" class="btn-primary" onclick="confirmExplorerMoveDialog()" disabled>Move Here</button>
+                </div>
+            </dialog>
 
 
             <div id="view-admin" class="module-view">
@@ -1596,12 +1774,6 @@
                                 <span id="wfSaveBanner" class="badge badge-done" style="display: none; font-size: 11px;">Auto-saved!</span>
                             </div>
                             <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openRunsModal()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;" title="View Recorded Runs, Step Execution Trace, Artefacts, and Full Node Logs">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">history</span> Runs &amp; Execution Logs
-                                </button>
-                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.clearAllWorkflowRunsAndLogs()" style="flex: 0 0 auto; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; color: #ba1a1a;" title="Clear all logs and previous recorded workflow runs">
-                                    <span class="material-symbols-outlined" style="font-size: 16px;">delete_sweep</span> Clear Logs &amp; Runs
-                                </button>
                                 <button type="button" class="btn-primary btn-sm" onclick="WorkflowManager.runWorkflowImmediately()" style="flex: 0 0 auto; padding: 6px 14px; font-size: 12.5px; display: inline-flex; align-items: center; gap: 5px;">
                                     <span class="material-symbols-outlined" style="font-size: 17px;">play_arrow</span> Run Workflow
                                 </button>
@@ -1626,6 +1798,12 @@
                                 </button>
                                 <button type="button" id="wfDeleteBtn" class="btn-secondary btn-sm" onclick="WorkflowManager.deleteCurrentWorkflow()" style="flex: 0 0 auto; padding: 5px 8px; color: #ba1a1a;" title="Delete Workflow">
                                     <span class="material-symbols-outlined" style="font-size: 16px;">delete</span>
+                                </button>
+                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.openRunsModal()" style="flex: 0 0 auto; padding: 5px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 4px;" title="View Recorded Runs, Step Execution Trace, Artefacts, and Full Node Logs">
+                                    <span class="material-symbols-outlined" style="font-size: 15px;">history</span> Runs &amp; Execution Logs
+                                </button>
+                                <button type="button" class="btn-secondary btn-sm" onclick="WorkflowManager.clearAllWorkflowRunsAndLogs()" style="flex: 0 0 auto; padding: 5px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 4px; color: #ba1a1a;" title="Clear all logs and previous recorded workflow runs">
+                                    <span class="material-symbols-outlined" style="font-size: 15px;">delete_sweep</span> Clear Logs &amp; Runs
                                 </button>
                             </div>
                         </div>
@@ -1669,9 +1847,9 @@
                         </div>
                         <div id="wfMetaPromptBody" style="display: flex; gap: 10px; align-items: stretch; flex: 1; min-height: 0;">
                             <textarea id="wfMetaPromptInput" class="instruction-area" onchange="WorkflowManager.saveCurrentWorkflow({ silent: true, bannerText: 'Auto-saved!' })" style="flex: 1; min-height: 68px; height: 76px; resize: vertical; font-size: 12px; line-height: 1.45;" placeholder="Describe your workflow in natural language (e.g., upload files, convert via Nexus Studio, IF source code compile and loop AI fix on error then push to GitHub, IF document email reviewer URL and loop AI revision on comments)..."></textarea>
-                            <button type="button" id="wfGenerateBtn" class="btn-primary btn-sm" onclick="WorkflowManager.generateFromMetaPrompt()" style="flex: 0 0 auto; width: auto; height: 38px; padding: 6px 14px; font-size: 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
-                                <span class="material-symbols-outlined" style="font-size: 16px;">auto_fix_high</span>
-                                Build Flowchart from Meta-Prompt
+                            <button type="button" id="wfGenerateBtn" class="btn-primary btn-sm" onclick="WorkflowManager.generateFromMetaPrompt()" style="flex: 0 0 auto; width: 138px; height: auto; min-height: 76px; padding: 8px 12px; font-size: 12px; line-height: 1.3; border-radius: 10px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; white-space: normal;">
+                                <span class="material-symbols-outlined" style="font-size: 20px;">auto_fix_high</span>
+                                <span>Build Flowchart<br>from Meta-Prompt</span>
                             </button>
                         </div>
                     </div>
@@ -1955,6 +2133,7 @@
                     <div style="display: flex; justify-content: space-between;"><strong>Started:</strong> <span id="bulkInfoStartedLabel"></span></div>
                     <div style="display: flex; justify-content: space-between;"><strong>Finished:</strong> <span id="bulkInfoFinishedLabel"></span></div>
                     <div style="display: flex; justify-content: space-between;"><strong>Submitted By:</strong> <span id="bulkInfoSubmittedByLabel"></span></div>
+                    <div id="bulkInfoOutputRow" style="display: none; justify-content: space-between; align-items: center;"><strong>Output:</strong> <a id="bulkInfoOutputLink" href="#" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:4px; font-weight:600; color:#006494; text-decoration:none;"><span class="material-symbols-outlined" style="font-size:15px;">folder_open</span> Open Folder in Explorer</a></div>
                 </div>
                 <div class="config-group" style="margin-top: 8px;">
                     <label style="font-size: 12px; font-weight: bold;">AI Model</label>
@@ -2327,6 +2506,14 @@
                         style="display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 6px 12px; margin-top: 4px; align-self: flex-start;">
                         <span class="material-symbols-outlined" style="font-size: 16px;">add</span> Add Reference
                     </button>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 12px; font-weight: bold;">Global Knowledge Base (RAG)</label>
+                    <div style="font-size: 11px; color: var(--outline); margin-bottom: 2px;">Shared Global Knowledge Base collections automatically queried for this Artefact Type.</div>
+                    <div id="formatGlobalRagCheckboxes" style="display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto; padding: 8px 10px; border: 1px solid #e0e2ec; border-radius: 8px; background: #f8fafd; font-size: 12.5px;">
+                        <span style="color: var(--outline); font-size: 11.5px;">Loading Global Knowledge Bases...</span>
+                    </div>
                 </div>
 
                 <div style="display: flex; flex-direction: column; gap: 4px;">
@@ -2705,7 +2892,7 @@
         const ADMIN_SUBFEATURE_NAMES = [
             'My Preferences', 'AI Usage & Meter', 'User Management', 'Role Management',
             'Artefact Types', 'AI Models', 'AI Providers', 'DLP Patterns',
-            'Languages', 'Policies & Quotas', 'Audit Logs'
+            'Languages', 'Policies & Quotas', 'RAG Indexing', 'Audit Logs'
         ];
 
         function getFeatureAccess(featureName) {
@@ -2814,6 +3001,14 @@
                 renderDashboard();
                 const _initParams = new URLSearchParams(window.location.search);
                 const _initMod = _initParams.get('module');
+                const _initExplorerPath = _initParams.get('path');
+                const _initExplorerFile = _initParams.get('file');
+                if (_initMod === 'explorer' && (_initExplorerPath || _initExplorerFile)) {
+                    pendingExplorerTarget = {
+                        path: _initExplorerPath || null,
+                        file: _initExplorerFile || null
+                    };
+                }
                 if (_initMod && ['dashboard', 'bulk', 'workflow', 'explorer', 'admin'].includes(_initMod)) {
                     switchModule(_initMod);
                 } else {
@@ -3544,8 +3739,22 @@
                     if (appIcon) appIcon.innerText = "folder_open";
                     applyExplorerReadOnlyUI();
                     const homePath = getUserHomeFolderPath();
-                    explorerSelectedFolderPath = homePath;
-                    loadExplorer(homePath);
+                    if (pendingExplorerTarget) {
+                        let targetPath = pendingExplorerTarget.path || '';
+                        const targetFile = pendingExplorerTarget.file || null;
+                        if (!targetPath && targetFile && targetFile.includes('/')) {
+                            targetPath = targetFile.slice(0, targetFile.lastIndexOf('/') + 1);
+                        }
+                        if (!targetPath) targetPath = homePath;
+                        pendingExplorerTarget = null;
+                        explorerSelectedFolderPath = targetPath;
+                        explorerSelectedFilePath = targetFile;
+                        loadExplorer(targetPath);
+                    } else {
+                        explorerSelectedFolderPath = homePath;
+                        explorerSelectedFilePath = null;
+                        loadExplorer(homePath);
+                    }
                 }
 
                 if (mod === 'admin') { 
@@ -5555,6 +5764,18 @@
             document.getElementById('bulkInfoStartedLabel').innerText = job.startTimeStr || '-';
             document.getElementById('bulkInfoFinishedLabel').innerText = job.compTime || '-';
             document.getElementById('bulkInfoSubmittedByLabel').innerText = job.submittedBy || 'User';
+            const outputRowEl = document.getElementById('bulkInfoOutputRow');
+            const outputLinkEl = document.getElementById('bulkInfoOutputLink');
+            if (outputRowEl && outputLinkEl) {
+                const infoExplorer = buildBulkExplorerUrl(job);
+                if (infoExplorer) {
+                    outputLinkEl.href = infoExplorer.url;
+                    outputLinkEl.title = `Open ${infoExplorer.folderPath} in File Explorer`;
+                    outputRowEl.style.display = 'flex';
+                } else {
+                    outputRowEl.style.display = 'none';
+                }
+            }
 
             // Populate AI Model
             if (job.aiModel) document.getElementById('bulkInfoAiModel').value = job.aiModel;
@@ -6292,6 +6513,36 @@
             }
         }
 
+        function buildBulkExplorerUrl(task) {
+            if (!task || task.delivery !== 'server' || !['Done', 'Issues'].includes(task.status)) {
+                return null;
+            }
+            let folderPath = '';
+            let filePath = '';
+            if (task.savedFilePath) {
+                filePath = '/' + String(task.savedFilePath).replace(/^\/+/, '');
+                const lastSlash = filePath.lastIndexOf('/');
+                folderPath = lastSlash >= 0 ? filePath.slice(0, lastSlash + 1) : getUserHomeFolderPath();
+            } else if (task.serverFolder) {
+                const rawTrimmed = String(task.serverFolder).trim();
+                const clean = rawTrimmed.replace(/^\/+|\/+$/g, '');
+                if (!clean) {
+                    folderPath = getUserHomeFolderPath();
+                } else if (rawTrimmed.startsWith('/') || clean.startsWith('static/templates')) {
+                    folderPath = '/' + clean + '/';
+                } else {
+                    folderPath = getUserHomeFolderPath() + clean + '/';
+                }
+            } else {
+                return null;
+            }
+            let url = `index.html?module=explorer&path=${encodeURIComponent(folderPath)}`;
+            if (filePath) {
+                url += `&file=${encodeURIComponent(filePath)}`;
+            }
+            return { url, folderPath, filePath };
+        }
+
         function renderBulkTable() {
             const searchEl = document.getElementById('bulkSearch');
             const filter = searchEl ? searchEl.value.toLowerCase() : '';
@@ -6360,8 +6611,16 @@
                     `;
                 }
 
+                const explorerLinkInfo = buildBulkExplorerUrl(f);
+                if (explorerLinkInfo) {
+                    actionsHtml = `<a href="${explorerLinkInfo.url}" target="_blank" rel="noopener noreferrer" title="Open output folder in File Explorer" style="display:inline-flex; align-items:center; color:#006494; text-decoration:none;"><span class="material-symbols-outlined" style="cursor:pointer; color:#006494;">folder_open</span></a>` + actionsHtml;
+                }
                 // Add info button to all actions
                 actionsHtml = `<span class="material-symbols-outlined" style="cursor:pointer; color:#006494;" onclick="openBulkJobInfoModal('${f.id}')" title="Job Configuration">info</span>` + actionsHtml;
+
+                const openFolderLinkHtml = explorerLinkInfo
+                    ? `<div style="margin-top:4px;"><a href="${explorerLinkInfo.url}" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:600; color:#006494; text-decoration:none;" title="Open ${escapeHtml(explorerLinkInfo.folderPath)} in File Explorer"><span class="material-symbols-outlined" style="font-size:13px;">folder_open</span> Open Folder</a></div>`
+                    : '';
 
                 const deliveryLabel = f.delivery === 'server' ? `Server: ${escapeHtml(f.serverFolder || '/')}` : 'Local';
                 const outputLabel = (f.outputType || 'html').toUpperCase();
@@ -6408,7 +6667,7 @@
                         ${wfBadgeHtml}
                     </td>
                     <td style="font-size:12px; white-space:nowrap;">${escapeHtml(f.uploadTime || '-')}</td>
-                    <td><span class="badge ${badge}">${f.status}</span></td>
+                    <td><span class="badge ${badge}">${f.status}</span>${openFolderLinkHtml}</td>
                     <td style="white-space:nowrap;">${projCell}</td>
                     <td style="white-space:nowrap;">${actualCell}</td>
                     <td><div style="display:flex; gap:8px; justify-content:center;">${actionsHtml}</div></td>
@@ -6875,10 +7134,17 @@
         // ══════════════════════════════════════════════
         let explorerCurrentPath = '/';
         let explorerSelectedFolderPath = null;
+        let explorerSelectedFilePath = null;
+        let pendingExplorerTarget = null;
         let explorerTreeData = [];
         let explorerSortField = 'name';
         let explorerSortDir = 'asc';
         let explorerLastLoadedData = null;
+        let explorerLoadedFolderPath = null;
+        const explorerExpandedPaths = new Set(['/']);
+        const explorerCheckedPaths = new Set();
+        let explorerCurrentItemsByPath = new Map();
+        let explorerMoveDialogTargetPath = null;
 
         const _explorerDateFormatter = new Intl.DateTimeFormat(undefined, {
             year: 'numeric',
@@ -6921,6 +7187,8 @@
             if (!pathStr || pathStr === '/') return true;
             const parts = pathStr.split('/').filter(Boolean);
             if (parts[0] === 'static' && (parts.length === 1 || (parts.length === 2 && parts[1] === 'templates'))) return true;
+            if (parts[0] === 'global_knowledge_base' && parts.length === 1) return true;
+            if (parts.length === 2 && parts[1] === 'knowledge_base') return true;
             if (explicitProtected !== undefined) return Boolean(explicitProtected);
             const node = findExplorerTreeNode(pathStr);
             if (node && node.is_protected !== undefined) return Boolean(node.is_protected);
@@ -6952,17 +7220,44 @@
             await loadExplorerFolder(explorerSelectedFolderPath || defaultHome);
         }
 
+        function collectOpenExplorerPaths(nodes) {
+            if (!Array.isArray(nodes)) return;
+            nodes.forEach(n => {
+                if (n._open && n.path) explorerExpandedPaths.add(n.path);
+                if (n.children && n.children.length) collectOpenExplorerPaths(n.children);
+            });
+        }
+
+        function markExplorerPathExpanded(pathStr) {
+            if (!pathStr) return;
+            const norm = pathStr === '/' ? '/' : ('/' + pathStr.replace(/^\/+|\/+$/g, '') + '/');
+            explorerExpandedPaths.add('/');
+            const parts = norm.split('/').filter(Boolean);
+            let acc = '/';
+            parts.forEach(p => {
+                acc += p + '/';
+                explorerExpandedPaths.add(acc);
+            });
+        }
+
         async function refreshExplorerTree() {
             try {
+                collectOpenExplorerPaths(explorerTreeData);
                 const res = await fetch(`/api/explorer_tree?username=${encodeURIComponent(currentUsername)}`);
                 const data = await res.json();
                 if (data.tree) {
                     const homePath = data.home_path || getUserHomeFolderPath();
-                    // Auto-expand root and active path ancestors
+                    // Preserve user-expanded folders and auto-expand root, home, and active path ancestors
                     function expandActiveNodes(nodes) {
                         nodes.forEach(n => {
-                            if (n.path === '/' || n.path === homePath || (explorerSelectedFolderPath && explorerSelectedFolderPath.startsWith(n.path))) {
+                            if (
+                                n.path === '/' ||
+                                n.path === homePath ||
+                                explorerExpandedPaths.has(n.path) ||
+                                (explorerSelectedFolderPath && explorerSelectedFolderPath.startsWith(n.path))
+                            ) {
                                 n._open = true;
+                                explorerExpandedPaths.add(n.path);
                             }
                             if (n.children && n.children.length) expandActiveNodes(n.children);
                         });
@@ -6972,6 +7267,123 @@
                     renderExplorerTree();
                 }
             } catch(e) { console.error('Tree load failed', e); }
+        }
+
+        // ── Drag-and-drop helpers ──
+        function clearAllExplorerDropHighlights() {
+            document.querySelectorAll('.explorer-drop-target').forEach(el => el.classList.remove('explorer-drop-target'));
+        }
+
+        document.addEventListener('dragend', clearAllExplorerDropHighlights);
+
+        function attachExplorerDropTarget(el, targetFolderPath, { isTreeNode = false, node = null, hasChildren = false } = {}) {
+            let dragDepth = 0;
+            let autoExpandTimer = null;
+
+            el.ondragenter = (e) => {
+                e.preventDefault();
+                dragDepth++;
+                el.classList.add('explorer-drop-target');
+                if (isTreeNode && hasChildren && node && !node._open && !autoExpandTimer) {
+                    autoExpandTimer = setTimeout(() => {
+                        autoExpandTimer = null;
+                        node._open = true;
+                        explorerExpandedPaths.add(node.path);
+                        renderExplorerTree();
+                    }, 550);
+                }
+            };
+            el.ondragover = (e) => {
+                e.preventDefault();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                el.classList.add('explorer-drop-target');
+            };
+            el.ondragleave = (e) => {
+                e.preventDefault();
+                dragDepth = Math.max(0, dragDepth - 1);
+                if (dragDepth === 0) {
+                    el.classList.remove('explorer-drop-target');
+                    if (autoExpandTimer) {
+                        clearTimeout(autoExpandTimer);
+                        autoExpandTimer = null;
+                    }
+                }
+            };
+            el.ondrop = async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragDepth = 0;
+                clearAllExplorerDropHighlights();
+                if (autoExpandTimer) {
+                    clearTimeout(autoExpandTimer);
+                    autoExpandTimer = null;
+                }
+                let paths = [];
+                const jsonPayload = e.dataTransfer ? e.dataTransfer.getData('application/x-explorer-paths') : '';
+                if (jsonPayload) {
+                    try { paths = JSON.parse(jsonPayload); } catch (_) { paths = []; }
+                }
+                if (!Array.isArray(paths) || paths.length === 0) {
+                    const single = e.dataTransfer ? e.dataTransfer.getData('text/plain') : '';
+                    if (single) paths = [single];
+                }
+                if (!paths.length) return;
+                await moveExplorerPaths(paths, targetFolderPath);
+            };
+        }
+
+        function onExplorerRowDragStart(e, itemPath) {
+            let paths = [itemPath];
+            if (explorerCheckedPaths.has(itemPath) && explorerCheckedPaths.size > 1) {
+                const movable = Array.from(explorerCheckedPaths).filter(p => {
+                    const meta = explorerCurrentItemsByPath.get(p);
+                    return !meta || meta.canMove;
+                });
+                if (movable.length) paths = movable;
+            }
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('application/x-explorer-paths', JSON.stringify(paths));
+            e.dataTransfer.setData('text/plain', paths[0]);
+        }
+
+        async function moveExplorerPaths(sourcePaths, targetFolderPath) {
+            const normTarget = targetFolderPath.replace(/\/?$/, '/');
+            const validMoves = [];
+            for (const src of sourcePaths) {
+                if (!src) continue;
+                const cleanSrc = src.replace(/\/+$/, '');
+                const srcName = cleanSrc.split('/').filter(Boolean).pop();
+                if (!srcName) continue;
+                const dest = normTarget + srcName;
+                if (cleanSrc === dest) continue;
+                if (normTarget === cleanSrc + '/' || normTarget.startsWith(cleanSrc + '/')) continue;
+                validMoves.push({ src, dest });
+            }
+            if (!validMoves.length) return;
+
+            const errors = [];
+            for (const { src, dest } of validMoves) {
+                try {
+                    const res = await fetch('/api/explorer', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ username: currentUsername, action: 'move', path: src, new_path: dest })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) errors.push(`${src.split('/').filter(Boolean).pop()}: ${data.error || 'Move failed'}`);
+                } catch (err) {
+                    errors.push(`${src.split('/').filter(Boolean).pop()}: ${err.message}`);
+                }
+            }
+
+            if (errors.length) {
+                alert('Some items could not be moved:\n' + errors.join('\n'));
+            }
+            markExplorerPathExpanded(normTarget);
+            explorerCheckedPaths.clear();
+            await refreshExplorerTree();
+            await loadExplorerFolder(explorerSelectedFolderPath || getUserHomeFolderPath());
+            updateDiskSpace();
         }
 
         // ── Render folder tree sidebar ──
@@ -6991,64 +7403,22 @@
             const canMoveExplorer = canExplorerRenameFile() || canExplorerRenameFolder();
 
             const row = document.createElement('div');
-            row.style.cssText = `
-                display: flex; align-items: center; gap: 4px;
-                padding: 5px 8px 5px ${8 + depth * 14}px;
-                border-radius: 6px; cursor: pointer; user-select: none;
-                font-size: 13px;
-                background: ${isSelected ? 'var(--md-sys-color-primary)' : 'transparent'};
-                color: ${isSelected ? 'white' : '#1a1b1f'};
-                transition: background 0.12s;
-                margin: 1px 2px;
-            `;
-            row.onmouseover = () => { if (!isSelected) row.style.background = '#e4e7f0'; };
-            row.onmouseout  = () => { if (explorerSelectedFolderPath !== node.path) row.style.background = 'transparent'; };
+            row.className = 'explorer-tree-row' + (isSelected ? ' selected' : '');
+            row.style.padding = `5px 8px 5px ${8 + depth * 14}px`;
             row.onclick = (e) => {
                 e.stopPropagation();
                 explorerSelectedFolderPath = node.path;
+                explorerSelectedFilePath = null;
                 if (node._open !== false && hasChildren) node._open = !node._open;
                 else node._open = true;
+                if (node._open) explorerExpandedPaths.add(node.path);
+                else explorerExpandedPaths.delete(node.path);
                 renderExplorerTree();
                 loadExplorerFolder(node.path);
             };
             
             if (canMoveExplorer && !isRoot) {
-                row.ondragover = (e) => {
-                    e.preventDefault();
-                    row.style.background = 'var(--md-sys-color-primary-container, #e4e7f0)';
-                };
-                row.ondragleave = (e) => {
-                    e.preventDefault();
-                    row.style.background = isSelected ? 'var(--md-sys-color-primary)' : 'transparent';
-                };
-                row.ondrop = async (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    row.style.background = isSelected ? 'var(--md-sys-color-primary)' : 'transparent';
-                    const sourcePath = e.dataTransfer.getData('text/plain');
-                    if (!sourcePath) return;
-                    
-                    const fileName = sourcePath.split('/').filter(Boolean).pop();
-                    const targetPath = node.path.replace(/\/?$/, '/') + fileName;
-                    
-                    if (sourcePath === targetPath) return; // Same location
-                    
-                    try {
-                        const res = await fetch('/api/explorer', {
-                            method: 'POST',
-                            headers: {'Content-Type': 'application/json'},
-                            body: JSON.stringify({username: currentUsername, action: 'move', path: sourcePath, new_path: targetPath})
-                        });
-                        const data = await res.json();
-                        if (!res.ok) throw new Error(data.error);
-                        
-                        await refreshExplorerTree();
-                        await loadExplorerFolder(explorerSelectedFolderPath || getUserHomeFolderPath());
-                        updateDiskSpace();
-                    } catch(err) {
-                        alert('Error moving item: ' + err.message);
-                    }
-                };
+                attachExplorerDropTarget(row, node.path, { isTreeNode: true, node, hasChildren });
             }
 
             const chevronSpan = document.createElement('span');
@@ -7058,18 +7428,33 @@
             chevronSpan.textContent = hasChildren ? 'chevron_right' : 'chevron_right';
             chevronSpan.style.visibility = hasChildren ? 'visible' : 'hidden';
 
+            const isGlobalKb = node.rag_role === 'global_kb';
+            const isPersonalKb = node.rag_role === 'personal_kb';
+            const iconColor = isSelected ? 'white' : (isRoot ? '#f9a825' : (isGlobalKb ? '#0d9488' : (isPersonalKb ? '#4f46e5' : (isHome ? 'var(--md-sys-color-primary)' : '#5c7aff'))));
+
             const iconSpan = document.createElement('span');
             iconSpan.className = 'material-symbols-outlined';
-            iconSpan.style.cssText = 'font-size:17px; color:' + (isSelected ? 'white' : (isRoot ? '#f9a825' : (isHome ? 'var(--md-sys-color-primary)' : '#5c7aff'))) + '; flex-shrink:0;';
-            iconSpan.textContent = isHome ? 'home' : 'folder';
+            iconSpan.style.cssText = 'font-size:17px; color:' + iconColor + '; flex-shrink:0;';
+            iconSpan.textContent = isHome ? 'home' : (isGlobalKb ? 'public' : (isPersonalKb ? 'library_books' : 'folder'));
 
             const labelSpan = document.createElement('span');
-            labelSpan.style.cssText = 'flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:' + ((isRoot || isHome) ? '700' : '400') + ';';
+            labelSpan.style.cssText = 'flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:' + ((isRoot || isHome || isGlobalKb || isPersonalKb) ? '700' : '400') + ';';
             labelSpan.textContent = isHome ? `${node.name} (Home)` : node.name;
 
             row.appendChild(chevronSpan);
             row.appendChild(iconSpan);
             row.appendChild(labelSpan);
+            if (isGlobalKb || isPersonalKb) {
+                const ragPill = document.createElement('span');
+                ragPill.style.cssText = isSelected
+                    ? 'font-size:9.5px; padding:1px 5px; border-radius:4px; background:rgba(255,255,255,0.22); color:white; font-weight:600; flex-shrink:0;'
+                    : (node.rag_indexed
+                        ? `font-size:9.5px; padding:1px 5px; border-radius:4px; background:${isGlobalKb ? '#ccfbf1' : '#e0e7ff'}; color:${isGlobalKb ? '#0f766e' : '#3730a3'}; font-weight:600; flex-shrink:0;`
+                        : 'font-size:9.5px; padding:1px 5px; border-radius:4px; background:#fef3c7; color:#92400e; font-weight:600; flex-shrink:0;');
+                ragPill.textContent = node.rag_indexed ? `RAG ${node.rag_doc_count}` : 'RAG';
+                ragPill.title = node.rag_indexed ? `Indexed in RAG (${node.rag_doc_count} docs)` : 'Dedicated RAG folder (not yet indexed)';
+                row.appendChild(ragPill);
+            }
             wrapper.appendChild(row);
 
             // Render children if expanded
@@ -7111,10 +7496,13 @@
 
             const files = (data.items || []).filter(i => !i.is_dir).toSorted(compareExplorerItems);
             const folders = (data.items || []).filter(i => i.is_dir).toSorted(compareExplorerItems);
+            explorerCurrentItemsByPath = new Map();
 
             if (files.length === 0 && folders.length === 0) {
+                explorerCheckedPaths.clear();
+                updateExplorerSelectionUI();
                 const hint = canUploadFile ? ' Upload a file or create a folder to get started.' : (canCreateFolder ? ' Create a folder to get started.' : '');
-                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#aaa; padding:32px; font-size:13px;">
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#aaa; padding:32px; font-size:13px;">
                     <span class="material-symbols-outlined" style="font-size:36px; display:block; margin-bottom:8px;">folder_open</span>
                     This folder is empty.${hint}
                 </td></tr>`;
@@ -7128,7 +7516,16 @@
                 const isProtected = isProtectedRootOrHomeFolder(subPath, i.is_protected);
                 const canRenameThis = !isProtected && !isTopLevel && canRenameFolder;
                 const canDeleteThis = !isProtected && canDeleteFolder;
-                const dragAttrs = canRenameThis ? `draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${escapeHtml(subPath)}')"` : '';
+                const canSelectThis = canRenameThis || canDeleteThis;
+                if (canSelectThis) {
+                    explorerCurrentItemsByPath.set(subPath, { path: subPath, name: i.name, isDir: true, canMove: canRenameThis, canDelete: canDeleteThis });
+                }
+                const isChecked = canSelectThis && explorerCheckedPaths.has(subPath);
+                const dragAttrs = canRenameThis ? `draggable="true" ondragstart="onExplorerRowDragStart(event, '${escapeHtml(subPath)}')"` : '';
+                const dropAttr = (canRenameFile || canRenameFolder) ? `data-drop-folder="${escapeHtml(subPath)}"` : '';
+                const checkboxCell = canSelectThis
+                    ? `<td style="text-align:center;" onclick="event.stopPropagation();"><input type="checkbox" class="explorer-checkbox explorer-item-checkbox" data-item-path="${escapeHtml(subPath)}" aria-label="Select folder ${escapeHtml(i.name)}" ${isChecked ? 'checked' : ''} onchange="toggleExplorerItemCheck('${escapeHtml(subPath)}', this.checked)"></td>`
+                    : `<td></td>`;
                 const folderBtns = [];
                 if (canRenameThis) {
                     folderBtns.push(`<button class="btn-sm" style="background:#eef1f6; font-size:11px; padding:3px 8px;" onclick="event.stopPropagation(); explorerRenameItem('${escapeHtml(path.replace(/\/?$/, '/') + i.name)}', '${escapeHtml(i.name)}', true)" title="Rename Folder">
@@ -7140,10 +7537,28 @@
                             <span class="material-symbols-outlined" style="font-size:12px;">delete</span>
                         </button>`);
                 }
+                const isGlobalKb = i.rag_role === 'global_kb';
+                const isPersonalKb = i.rag_role === 'personal_kb';
+                const isKbFolder = isGlobalKb || isPersonalKb;
+                const folderIconColor = isGlobalKb ? '#0d9488' : (isPersonalKb ? '#4f46e5' : '#5c7aff');
+                const folderIconName = isGlobalKb ? 'public' : (isPersonalKb ? 'library_books' : 'folder');
+                const rowBg = isGlobalKb ? 'background:#f0fdfa;' : (isPersonalKb ? 'background:#f5f3ff;' : '');
+                const ragTagHtml = isKbFolder
+                    ? (i.rag_indexed
+                        ? `<span style="margin-left:8px; font-size:10.5px; padding:2px 7px; border-radius:10px; background:${isGlobalKb ? '#ccfbf1' : '#e0e7ff'}; color:${isGlobalKb ? '#0f766e' : '#3730a3'}; font-weight:600;">${isGlobalKb ? 'Global RAG' : 'RAG Indexed'} · ${i.rag_doc_count} doc${i.rag_doc_count === 1 ? '' : 's'}</span>`
+                        : `<span style="margin-left:8px; font-size:10.5px; padding:2px 7px; border-radius:10px; background:#fef3c7; color:#92400e; font-weight:600;">Not Indexed</span>`)
+                    : '';
+
+                if (isKbFolder && (!isGlobalKb || currentUserRoles.includes('Admin'))) {
+                    folderBtns.push(`<button class="btn-sm" style="background:${isGlobalKb ? '#ccfbf1' : '#e0e7ff'}; color:${isGlobalKb ? '#0f766e' : '#3730a3'}; font-size:11px; padding:3px 8px;" onclick="event.stopPropagation(); explorerSyncRagFolder('${escapeHtml(subPath)}')" title="Index / Re-index folder into SQLite RAG">
+                            <span class="material-symbols-outlined" style="font-size:12px;">sync</span> Index
+                        </button>`);
+                }
                 const actionBtns = folderBtns.length ? folderBtns.join(' ') : `<span style="font-size:11px; color:#999;">—</span>`;
-                return `<tr ${dragAttrs} style="cursor:pointer;" onclick="explorerSelectedFolderPath='${escapeHtml(subPath)}'; renderExplorerTree(); loadExplorerFolder('${escapeHtml(subPath)}');" title="Click to open">
-                    <td><span class="material-symbols-outlined" style="color:#5c7aff; font-size:20px; vertical-align:middle;">folder</span></td>
-                    <td style="font-weight:500;">${escapeHtml(i.name)}</td>
+                return `<tr class="${isChecked ? 'explorer-row-checked' : ''}" ${dragAttrs} ${dropAttr} style="cursor:pointer; ${rowBg}" onclick="explorerSelectedFolderPath='${escapeHtml(subPath)}'; explorerSelectedFilePath=null; markExplorerPathExpanded('${escapeHtml(subPath)}'); renderExplorerTree(); loadExplorerFolder('${escapeHtml(subPath)}');" title="Click to open">
+                    ${checkboxCell}
+                    <td><span class="material-symbols-outlined" style="color:${folderIconColor}; font-size:20px; vertical-align:middle;">${folderIconName}</span></td>
+                    <td style="font-weight:${isKbFolder ? '600' : '500'};">${escapeHtml(i.name)}${ragTagHtml}</td>
                     <td style="font-size:12px; color:#5f6368; white-space:nowrap;">${explorerFmtDateTime(i.created_at)}</td>
                     <td style="font-size:12px; color:#5f6368; white-space:nowrap;">${explorerFmtDateTime(i.modified_at)}</td>
                     <td style="text-align:right; color:#aaa; font-size:12px;">—</td>
@@ -7157,7 +7572,20 @@
                                 txt:'text_snippet', py:'code', java:'code', js:'javascript', sh:'terminal', zip:'folder_zip'};
                 const icon = iconMap[ext] || 'draft';
                 const filePath = path.replace(/\/?$/, '/') + i.name;
-                const dragAttrs = canRenameFile ? `draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${escapeHtml(filePath)}')"` : '';
+                const isSelectedFile = Boolean(explorerSelectedFilePath && (filePath === explorerSelectedFilePath || i.name === explorerSelectedFilePath));
+                const canSelectThis = canRenameFile || canDeleteFile;
+                if (canSelectThis) {
+                    explorerCurrentItemsByPath.set(filePath, { path: filePath, name: i.name, isDir: false, canMove: canRenameFile, canDelete: canDeleteFile });
+                }
+                const isChecked = canSelectThis && explorerCheckedPaths.has(filePath);
+                const rowClasses = [];
+                if (isSelectedFile) rowClasses.push('explorer-row-selected');
+                if (isChecked) rowClasses.push('explorer-row-checked');
+                const rowClassAttr = rowClasses.length ? ` class="${rowClasses.join(' ')}"` : '';
+                const dragAttrs = canRenameFile ? `draggable="true" ondragstart="onExplorerRowDragStart(event, '${escapeHtml(filePath)}')"` : '';
+                const checkboxCell = canSelectThis
+                    ? `<td style="text-align:center;" onclick="event.stopPropagation();"><input type="checkbox" class="explorer-checkbox explorer-item-checkbox" data-item-path="${escapeHtml(filePath)}" aria-label="Select file ${escapeHtml(i.name)}" ${isChecked ? 'checked' : ''} onchange="toggleExplorerItemCheck('${escapeHtml(filePath)}', this.checked)"></td>`
+                    : `<td></td>`;
                 const fileBtns = [];
                 if (canRenameFile) {
                     fileBtns.push(`<button class="btn-sm" style="background:#eef1f6; font-size:11px; padding:3px 8px;" onclick="explorerRenameItem('${escapeHtml(filePath)}', '${escapeHtml(i.name)}', false)" title="Rename File">
@@ -7170,7 +7598,8 @@
                         </button>`);
                 }
                 const actionBtns = fileBtns.length ? fileBtns.join(' ') : `<span style="font-size:11px; color:#999;">—</span>`;
-                return `<tr ${dragAttrs} style="cursor:pointer;" onclick="explorerDownloadFile('${escapeHtml(filePath)}', '${escapeHtml(i.name)}')" title="Click to download">
+                return `<tr${rowClassAttr} aria-selected="${isSelectedFile ? 'true' : 'false'}" ${dragAttrs} style="cursor:pointer;" onclick="explorerDownloadFile('${escapeHtml(filePath)}', '${escapeHtml(i.name)}')" title="Click to download">
+                    ${checkboxCell}
                     <td><span class="material-symbols-outlined" style="color:#74777f; font-size:20px; vertical-align:middle;">${icon}</span></td>
                     <td>
                         <span style="font-size:13px; color: var(--md-sys-color-primary); font-weight:500;">${escapeHtml(i.name)}</span>
@@ -7183,28 +7612,239 @@
                 </tr>`;
             }).join('');
 
+            // Prune stale checked paths that no longer exist in this folder
+            for (const checkedPath of Array.from(explorerCheckedPaths)) {
+                if (!explorerCurrentItemsByPath.has(checkedPath)) {
+                    explorerCheckedPaths.delete(checkedPath);
+                }
+            }
+
             tbody.innerHTML = folderRows + fileRows;
+            tbody.querySelectorAll('tr[data-drop-folder]').forEach(tr => {
+                attachExplorerDropTarget(tr, tr.getAttribute('data-drop-folder'));
+            });
+            updateExplorerSelectionUI();
+            if (explorerSelectedFilePath) {
+                const selectedRow = tbody.querySelector('tr.explorer-row-selected');
+                if (selectedRow) {
+                    selectedRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                }
+            }
+        }
+
+        function toggleExplorerItemCheck(itemPath, checked) {
+            if (checked) explorerCheckedPaths.add(itemPath);
+            else explorerCheckedPaths.delete(itemPath);
+            const cb = document.querySelector(`.explorer-item-checkbox[data-item-path="${CSS.escape(itemPath)}"]`);
+            const row = cb ? cb.closest('tr') : null;
+            if (row) row.classList.toggle('explorer-row-checked', checked);
+            updateExplorerSelectionUI();
+        }
+
+        function toggleExplorerSelectAll(checked) {
+            const checkboxes = document.querySelectorAll('#explorerTableBody .explorer-item-checkbox');
+            checkboxes.forEach(cb => {
+                cb.checked = checked;
+                const p = cb.getAttribute('data-item-path');
+                if (p) {
+                    if (checked) explorerCheckedPaths.add(p);
+                    else explorerCheckedPaths.delete(p);
+                }
+                const row = cb.closest('tr');
+                if (row) row.classList.toggle('explorer-row-checked', checked);
+            });
+            updateExplorerSelectionUI();
+        }
+
+        function clearExplorerSelection() {
+            explorerCheckedPaths.clear();
+            document.querySelectorAll('#explorerTableBody .explorer-item-checkbox').forEach(cb => {
+                cb.checked = false;
+                const row = cb.closest('tr');
+                if (row) row.classList.remove('explorer-row-checked');
+            });
+            updateExplorerSelectionUI();
+        }
+
+        function updateExplorerSelectionUI() {
+            const totalSelectable = explorerCurrentItemsByPath.size;
+            const selectedCount = explorerCheckedPaths.size;
+            const selectAllEl = document.getElementById('explorerSelectAll');
+            if (selectAllEl) {
+                selectAllEl.disabled = totalSelectable === 0;
+                selectAllEl.checked = totalSelectable > 0 && selectedCount === totalSelectable;
+                selectAllEl.indeterminate = selectedCount > 0 && selectedCount < totalSelectable;
+            }
+            const bulkBar = document.getElementById('explorerBulkActions');
+            const countEl = document.getElementById('explorerSelectionCount');
+            const moveBtn = document.getElementById('explorerBulkMoveBtn');
+            const delBtn = document.getElementById('explorerBulkDeleteBtn');
+            if (!bulkBar) return;
+
+            if (selectedCount === 0) {
+                bulkBar.style.display = 'none';
+                return;
+            }
+            bulkBar.style.display = 'inline-flex';
+            if (countEl) countEl.textContent = `${selectedCount} selected`;
+
+            let hasMovable = false;
+            let hasDeletable = false;
+            explorerCheckedPaths.forEach(p => {
+                const meta = explorerCurrentItemsByPath.get(p);
+                if (meta) {
+                    if (meta.canMove) hasMovable = true;
+                    if (meta.canDelete) hasDeletable = true;
+                }
+            });
+            if (moveBtn) moveBtn.disabled = !hasMovable;
+            if (delBtn) delBtn.disabled = !hasDeletable;
+        }
+
+        async function explorerDeleteSelected() {
+            const deletable = [];
+            explorerCheckedPaths.forEach(p => {
+                const meta = explorerCurrentItemsByPath.get(p);
+                if (meta && meta.canDelete) deletable.push(meta);
+            });
+            if (!deletable.length) return alert('No deletable items selected.');
+            if (!confirm(`Delete ${deletable.length} selected item(s)?`)) return;
+
+            const errors = [];
+            for (const item of deletable) {
+                try {
+                    const res = await fetch('/api/explorer', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ username: currentUsername, action: 'delete', path: item.path })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) errors.push(`${item.name}: ${data.error || 'Delete failed'}`);
+                } catch (err) {
+                    errors.push(`${item.name}: ${err.message}`);
+                }
+            }
+            if (errors.length) {
+                alert('Some items could not be deleted:\n' + errors.join('\n'));
+            }
+            explorerCheckedPaths.clear();
+            await refreshExplorerTree();
+            await loadExplorerFolder(explorerSelectedFolderPath || getUserHomeFolderPath());
+            updateDiskSpace();
+        }
+
+        function openExplorerMoveDialog() {
+            const movable = [];
+            explorerCheckedPaths.forEach(p => {
+                const meta = explorerCurrentItemsByPath.get(p);
+                if (meta && meta.canMove) movable.push(meta);
+            });
+            if (!movable.length) return alert('No movable items selected.');
+
+            explorerMoveDialogTargetPath = null;
+            const summaryEl = document.getElementById('explorerMoveSummary');
+            const targetPathEl = document.getElementById('explorerMoveTargetPath');
+            const confirmBtn = document.getElementById('explorerMoveConfirmBtn');
+            const treeContainer = document.getElementById('explorerMoveTreeContainer');
+
+            if (summaryEl) summaryEl.textContent = `Moving ${movable.length} item(s). Select destination folder:`;
+            if (targetPathEl) targetPathEl.textContent = 'None selected';
+            if (confirmBtn) confirmBtn.disabled = true;
+
+            if (treeContainer) {
+                const buildMoveNode = (node, depth) => {
+                    const wrap = document.createElement('div');
+                    const isRoot = node.path === '/';
+                    const isCurrentFolder = node.path === explorerSelectedFolderPath;
+                    const isMovingSelf = movable.some(m => m.isDir && (node.path === m.path || node.path.startsWith(m.path)));
+                    const isDisabled = isRoot || isMovingSelf;
+
+                    const row = document.createElement('div');
+                    row.className = 'explorer-move-tree-item' + (isDisabled ? ' disabled' : '');
+                    row.style.paddingLeft = `${8 + depth * 16}px`;
+                    row.innerHTML = `<span class="material-symbols-outlined" style="font-size:17px; color:${isDisabled ? '#aaa' : '#5c7aff'};">folder</span><span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(node.name)}${isCurrentFolder ? ' (current)' : ''}</span>`;
+
+                    if (!isDisabled) {
+                        row.onclick = () => {
+                            treeContainer.querySelectorAll('.explorer-move-tree-item.selected').forEach(el => el.classList.remove('selected'));
+                            row.classList.add('selected');
+                            explorerMoveDialogTargetPath = node.path;
+                            if (targetPathEl) targetPathEl.textContent = node.path;
+                            if (confirmBtn) confirmBtn.disabled = false;
+                        };
+                    }
+                    wrap.appendChild(row);
+                    if (node.children && node.children.length) {
+                        node.children.forEach(c => wrap.appendChild(buildMoveNode(c, depth + 1)));
+                    }
+                    return wrap;
+                };
+                treeContainer.replaceChildren(...explorerTreeData.map(n => buildMoveNode(n, 0)));
+            }
+
+            const dlg = document.getElementById('explorerMoveDialog');
+            if (dlg) dlg.showModal();
+        }
+
+        async function confirmExplorerMoveDialog() {
+            if (!explorerMoveDialogTargetPath) return;
+            const movablePaths = [];
+            explorerCheckedPaths.forEach(p => {
+                const meta = explorerCurrentItemsByPath.get(p);
+                if (meta && meta.canMove) movablePaths.push(meta.path);
+            });
+            const dlg = document.getElementById('explorerMoveDialog');
+            if (dlg) dlg.close();
+            if (movablePaths.length) {
+                await moveExplorerPaths(movablePaths, explorerMoveDialogTargetPath);
+            }
         }
 
         async function loadExplorerFolder(path) {
+            if (explorerLoadedFolderPath !== path) {
+                explorerCheckedPaths.clear();
+            }
+            explorerLoadedFolderPath = path;
             explorerSelectedFolderPath = path;
             document.getElementById('explorerCurrentPath').textContent = path || '/';
             const tbody = document.getElementById('explorerTableBody');
-            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#aaa; padding:24px;">Loading...</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#aaa; padding:24px;">Loading...</td></tr>`;
             try {
                 const res = await fetch(`/api/explorer?username=${encodeURIComponent(currentUsername)}&path=${encodeURIComponent(path)}`);
                 const data = await res.json();
                 if (data.error) {
                     explorerLastLoadedData = null;
-                    tbody.innerHTML = `<tr><td colspan="6" style="color:#ba1a1a; padding:16px;">${escapeHtml(data.error)}</td></tr>`;
+                    explorerCurrentItemsByPath.clear();
+                    updateExplorerSelectionUI();
+                    tbody.innerHTML = `<tr><td colspan="7" style="color:#ba1a1a; padding:16px;">${escapeHtml(data.error)}</td></tr>`;
                     return;
                 }
                 explorerLastLoadedData = data;
                 renderExplorerItems(path, data);
             } catch(e) {
                 explorerLastLoadedData = null;
-                tbody.innerHTML = `<tr><td colspan="6" style="color:#ba1a1a; padding:16px;">Failed to load folder contents.</td></tr>`;
+                explorerCurrentItemsByPath.clear();
+                updateExplorerSelectionUI();
+                tbody.innerHTML = `<tr><td colspan="7" style="color:#ba1a1a; padding:16px;">Failed to load folder contents.</td></tr>`;
                 console.error(e);
+            }
+        }
+
+        async function explorerSyncRagFolder(folderPath) {
+            try {
+                const res = await fetch('/api/rag/sync_folder', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ path: folderPath })
+                });
+                const data = await res.json();
+                if (!res.ok) { alert(data.error || 'Failed to index folder.'); return; }
+                const s = data.sync || {};
+                alert(`Indexed "${folderPath}": ${s.indexed || 0} indexed, ${s.skipped || 0} unchanged, ${s.deleted || 0} removed (${s.chunks || 0} chunks).`);
+                await refreshExplorerTree();
+                await loadExplorerFolder(explorerSelectedFolderPath || '/');
+            } catch (e) {
+                alert('Failed to sync RAG folder.');
             }
         }
 
@@ -7943,6 +8583,7 @@
                 ['dlp_patterns', 'DLP Patterns', 'DLP Patterns'],
                 ['languages', 'Languages', 'Languages'],
                 ['policies', 'Policies & Quotas', 'Policies & Quotas'],
+                ['indexing', 'RAG Indexing', 'RAG Indexing'],
                 ['audit', 'Audit Logs', 'Audit Logs']
             ];
             
@@ -8284,6 +8925,7 @@
             if (context === 'users') { return loadAndRenderUsers(container); }
             if (context === 'roles') { return renderRoles(container); }
             if (context === 'aiproviders') { return loadAndRenderAiProviders(container); }
+            if (context === 'indexing') { return renderRagIndexingAdmin(container); }
 
             container.innerHTML = `<div style="color: #666; font-size: 13px; padding: 16px;">Loading data...</div>`;
 
@@ -8443,6 +9085,7 @@
                 document.getElementById('formatDescription').value = f.description;
                 document.getElementById('formatEnableDlp').checked = !!f.enable_dlp;
                 renderFormatReferencesList(Array.isArray(f.default_references) ? f.default_references : (f.default_references ? f.default_references.split('\n').filter(Boolean) : []));
+                renderFormatGlobalRagCheckboxes(Array.isArray(f.default_rag_collections) ? f.default_rag_collections : []);
             } else {
                 document.getElementById('formatName').value = "";
                 document.getElementById('formatUsage').value = "both";
@@ -8459,13 +9102,41 @@
                 document.getElementById('formatDescription').value = "";
                 document.getElementById('formatEnableDlp').checked = false;
                 renderFormatReferencesList([]);
+                renderFormatGlobalRagCheckboxes([]);
             }
             modal.style.display = 'flex';
+        }
+
+        async function renderFormatGlobalRagCheckboxes(selectedSlugs = []) {
+            const box = document.getElementById('formatGlobalRagCheckboxes');
+            if (!box) return;
+            box.innerHTML = '<span style="color: var(--outline); font-size: 11.5px;">Loading Global Knowledge Bases...</span>';
+            try {
+                const res = await fetch('/api/rag/collections');
+                const data = await res.json();
+                const globalCols = (data.collections || []).filter(c => c.scope === 'global');
+                if (!globalCols.length) {
+                    box.innerHTML = '<span style="color: var(--outline); font-size: 11.5px;">No Global Knowledge Bases registered yet.</span>';
+                    return;
+                }
+                const selectedSet = new Set(selectedSlugs || []);
+                box.innerHTML = globalCols.map(c => `
+                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:2px 0;">
+                        <input type="checkbox" class="format-global-rag-cb" value="${escapeHtml(c.slug)}" ${selectedSet.has(c.slug) ? 'checked' : ''} style="accent-color: var(--md-sys-color-primary);">
+                        <span style="flex:1; font-weight:500;">${escapeHtml(c.name)}</span>
+                        <span style="background:#ccfbf1; color:#0f766e; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:600;">Global</span>
+                        <span style="color: var(--outline); font-size:11px;">${c.doc_count || 0}d</span>
+                    </label>
+                `).join('');
+            } catch (e) {
+                box.innerHTML = '<span style="color: #ba1a1a; font-size: 11.5px;">Failed to load Global Knowledge Bases.</span>';
+            }
         }
 
         async function saveFormat() {
             const id = document.getElementById('editFormatId').value;
             const refItems = Array.from(document.querySelectorAll('#formatReferencesList .format-ref-item')).map(el => el.dataset.path);
+            const globalRagItems = Array.from(document.querySelectorAll('#formatGlobalRagCheckboxes .format-global-rag-cb:checked')).map(el => el.value);
             const payload = {
                 name: document.getElementById('formatName').value.trim(),
                 usage: document.getElementById('formatUsage').value,
@@ -8478,7 +9149,8 @@
                 default_output_filename: document.getElementById('formatDefaultOutputFilename').value.trim(),
                 description: document.getElementById('formatDescription').value.trim(),
                 enable_dlp: document.getElementById('formatEnableDlp').checked,
-                default_references: refItems
+                default_references: refItems,
+                default_rag_collections: globalRagItems
             };
             if (id) payload.id = parseInt(id);
 
@@ -8695,6 +9367,12 @@
             }).join('');
 
             tbody.innerHTML = folderRows + fileRows;
+            if (explorerSelectedFilePath) {
+                const selectedRow = tbody.querySelector('tr.explorer-row-selected');
+                if (selectedRow) {
+                    selectedRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                }
+            }
         }
 
         function navigateTemplateFolder(dirPath) {
@@ -9710,6 +10388,463 @@
             attachHorizontalResizer('bulkLeftPaneResizer', 'bulkLeftPane', 240, 700, 'bulkLeftPaneWidth');
             attachHorizontalResizer('explorerTreeResizer', 'explorerTreePanel', 160, 700, 'explorerTreePanelWidth');
         })();
+
+        // --- SYSTEM ADMIN: RAG INDEXING MONITOR, CONTROL, REPAIR & BACKUPS ---
+        let ragAdminPollTimer = null;
+
+        function ragFmtBytes(bytes) {
+            const b = Number(bytes || 0);
+            if (b < 1024) return b + ' B';
+            if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+            if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(2) + ' MB';
+            return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+        }
+
+        function stopRagAdminPolling() {
+            if (ragAdminPollTimer) {
+                clearInterval(ragAdminPollTimer);
+                ragAdminPollTimer = null;
+            }
+        }
+
+        async function renderRagIndexingAdmin(container) {
+            stopRagAdminPolling();
+            const canWrite = canEditAdminTab('RAG Indexing');
+            container.innerHTML = `
+                <div id="ragIndexingRoot" style="display:flex; flex-direction:column; gap:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span class="material-symbols-outlined" style="color:var(--md-sys-color-primary); font-size:24px;">manage_search</span>
+                            <h3 style="margin:0;">RAG Indexing &amp; Maintenance</h3>
+                            ${!canWrite ? '<span class="badge" style="background:#fff3cd; color:#856404; font-size:11px;">Read-Only</span>' : ''}
+                        </div>
+                        <button class="btn-secondary btn-sm" onclick="refreshRagIndexingAdmin()" style="display:inline-flex; align-items:center; gap:4px; padding:6px 12px;">
+                            <span class="material-symbols-outlined" style="font-size:16px;">refresh</span> Refresh
+                        </button>
+                    </div>
+
+                    <!-- Monitor & Controls -->
+                    <div style="border:1px solid #e0e2ec; border-radius:12px; padding:16px; background:#fff;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                            <div style="display:flex; align-items:center; gap:10px;">
+                                <strong style="font-size:14px;">Indexing Monitor &amp; Controls</strong>
+                                <span id="ragIdxStatusBadge" class="badge badge-queued" style="text-transform:uppercase; font-size:11px;">Loading...</span>
+                                <span id="ragIdxElapsed" style="font-size:12px; color:#5f6368;"></span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <label style="font-size:12px; color:#5f6368; display:inline-flex; align-items:center; gap:6px;">
+                                    Worker Threads:
+                                    <input type="number" id="ragIdxThreadsInput" min="1" max="16" value="4" class="text-input" style="width:62px; padding:4px 8px; font-size:12px;" ${canWrite ? '' : 'disabled'}>
+                                </label>
+                                ${canWrite ? `<button class="btn-secondary btn-sm" onclick="saveRagThreadCount()" style="padding:5px 10px; font-size:12px;">Apply Threads</button>` : ''}
+                            </div>
+                        </div>
+
+                        <div style="background:#eef1f6; border-radius:8px; height:10px; overflow:hidden; margin-bottom:8px;">
+                            <div id="ragIdxProgressBar" style="width:0%; height:100%; background:var(--md-sys-color-primary); transition:width 0.25s;"></div>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; font-size:12px; color:#5f6368; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+                            <span id="ragIdxProgressText">0 / 0 files (0%)</span>
+                            <span id="ragIdxCurrentTarget" style="max-width:460px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Idle</span>
+                        </div>
+
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; margin-bottom:14px;">
+                            <div style="background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:8px 10px;">
+                                <div style="font-size:11px; color:#74777f;">Indexed</div>
+                                <div id="ragIdxCntIndexed" style="font-size:16px; font-weight:700; color:#0f766e;">0</div>
+                            </div>
+                            <div style="background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:8px 10px;">
+                                <div style="font-size:11px; color:#74777f;">Skipped</div>
+                                <div id="ragIdxCntSkipped" style="font-size:16px; font-weight:700; color:#475569;">0</div>
+                            </div>
+                            <div style="background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:8px 10px;">
+                                <div style="font-size:11px; color:#74777f;">Deleted</div>
+                                <div id="ragIdxCntDeleted" style="font-size:16px; font-weight:700; color:#b45309;">0</div>
+                            </div>
+                            <div style="background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:8px 10px;">
+                                <div style="font-size:11px; color:#74777f;">Chunks</div>
+                                <div id="ragIdxCntChunks" style="font-size:16px; font-weight:700; color:var(--md-sys-color-primary);">0</div>
+                            </div>
+                            <div style="background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:8px 10px;">
+                                <div style="font-size:11px; color:#74777f;">Errors</div>
+                                <div id="ragIdxCntErrors" style="font-size:16px; font-weight:700; color:#ba1a1a;">0</div>
+                            </div>
+                        </div>
+
+                        ${canWrite ? `
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                            <button id="ragBtnStart" class="btn-primary btn-sm" onclick="controlRagIndexing('start', false)" style="display:inline-flex; align-items:center; gap:5px; padding:6px 12px;">
+                                <span class="material-symbols-outlined" style="font-size:16px;">play_arrow</span> Start Indexing
+                            </button>
+                            <button id="ragBtnForce" class="btn-secondary btn-sm" onclick="controlRagIndexing('start', true)" style="display:inline-flex; align-items:center; gap:5px; padding:6px 12px;">
+                                <span class="material-symbols-outlined" style="font-size:16px;">sync</span> Force Re-Index All
+                            </button>
+                            <button id="ragBtnPause" class="btn-secondary btn-sm" onclick="controlRagIndexing('pause')" style="display:inline-flex; align-items:center; gap:5px; padding:6px 12px;">
+                                <span class="material-symbols-outlined" style="font-size:16px;">pause</span> Pause
+                            </button>
+                            <button id="ragBtnResume" class="btn-secondary btn-sm" onclick="controlRagIndexing('resume')" style="display:inline-flex; align-items:center; gap:5px; padding:6px 12px;">
+                                <span class="material-symbols-outlined" style="font-size:16px;">play_circle</span> Resume
+                            </button>
+                            <button id="ragBtnStop" class="btn-sm" onclick="controlRagIndexing('stop')" style="background:#fff0f0; color:#ba1a1a; border:1px solid #f5c2c7; display:inline-flex; align-items:center; gap:5px; padding:6px 12px;">
+                                <span class="material-symbols-outlined" style="font-size:16px;">stop</span> Stop
+                            </button>
+                        </div>` : ''}
+
+                        <details>
+                            <summary style="cursor:pointer; font-size:12px; font-weight:600; color:#5f6368;">Indexing Logs &amp; Errors</summary>
+                            <pre id="ragIdxLogsBox" style="margin:8px 0 0; padding:10px; background:#0f172a; color:#e2e8f0; border-radius:8px; font-size:11.5px; max-height:180px; overflow-y:auto; white-space:pre-wrap;">No logs yet.</pre>
+                        </details>
+                    </div>
+
+                    <!-- Index Size & Storage -->
+                    <div style="border:1px solid #e0e2ec; border-radius:12px; padding:16px; background:#fff;">
+                        <strong style="font-size:14px; display:block; margin-bottom:12px;">Index Size &amp; Storage Metrics</strong>
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:14px;">
+                            <div style="background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:10px 12px;">
+                                <div style="font-size:11px; color:#74777f;">Total Index Size</div>
+                                <div id="ragStatTotalSize" style="font-size:17px; font-weight:700; color:#1a1c1e;">—</div>
+                                <div id="ragStatFileBreak" style="font-size:11px; color:#74777f; margin-top:2px;">DB: — · WAL: —</div>
+                            </div>
+                            <div style="background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:10px 12px;">
+                                <div style="font-size:11px; color:#74777f;">Collections / Docs</div>
+                                <div id="ragStatColDocs" style="font-size:17px; font-weight:700; color:#1a1c1e;">—</div>
+                                <div style="font-size:11px; color:#74777f; margin-top:2px;">Registered knowledge bases</div>
+                            </div>
+                            <div style="background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:10px 12px;">
+                                <div style="font-size:11px; color:#74777f;">Total Chunks</div>
+                                <div id="ragStatChunks" style="font-size:17px; font-weight:700; color:#1a1c1e;">—</div>
+                                <div id="ragStatChars" style="font-size:11px; color:#74777f; margin-top:2px;">— chars</div>
+                            </div>
+                            <div style="background:#f8fafd; border:1px solid #e0e2ec; border-radius:8px; padding:10px 12px;">
+                                <div style="font-size:11px; color:#74777f;">Reclaimable Space</div>
+                                <div id="ragStatReclaim" style="font-size:17px; font-weight:700; color:#1a1c1e;">—</div>
+                                <div id="ragStatPages" style="font-size:11px; color:#74777f; margin-top:2px;">— pages</div>
+                            </div>
+                        </div>
+
+                        <div style="overflow-x:auto;">
+                            <table style="width:100%;">
+                                <thead>
+                                    <tr>
+                                        <th>Collection</th>
+                                        <th>Scope</th>
+                                        <th>Owner</th>
+                                        <th>Docs</th>
+                                        <th>Chunks</th>
+                                        <th>Last Indexed</th>
+                                        ${canWrite ? '<th style="text-align:center;">Action</th>' : ''}
+                                    </tr>
+                                </thead>
+                                <tbody id="ragCollectionsTableBody">
+                                    <tr><td colspan="7" style="text-align:center; color:#888; padding:14px;">Loading...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Troubleshooting & Repair -->
+                    <div style="border:1px solid #e0e2ec; border-radius:12px; padding:16px; background:#fff;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                            <strong style="font-size:14px;">Troubleshooting &amp; Index Repair</strong>
+                            <button class="btn-secondary btn-sm" onclick="runRagDiagnostics()" style="display:inline-flex; align-items:center; gap:5px; padding:6px 12px;">
+                                <span class="material-symbols-outlined" style="font-size:16px;">health_and_safety</span> Run Diagnostics
+                            </button>
+                        </div>
+                        <div id="ragDiagnosticsResult" style="margin-bottom:12px; font-size:12.5px; color:#5f6368;">
+                            Click "Run Diagnostics" to inspect SQLite integrity, FTS5 sync, orphaned records, and disk presence.
+                        </div>
+                        ${canWrite ? `
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button class="btn-secondary btn-sm" onclick="runRagRepair('prune_orphans')" style="padding:6px 12px;">Prune Orphans &amp; Missing Files</button>
+                            <button class="btn-secondary btn-sm" onclick="runRagRepair('rebuild_fts')" style="padding:6px 12px;">Rebuild FTS5 Index</button>
+                            <button class="btn-secondary btn-sm" onclick="runRagRepair('vacuum')" style="padding:6px 12px;">Vacuum &amp; Optimize</button>
+                            <button class="btn-primary btn-sm" onclick="runRagRepair('full_repair')" style="padding:6px 12px;">Run Full Repair</button>
+                        </div>` : ''}
+                    </div>
+
+                    <!-- Index Backups -->
+                    <div style="border:1px solid #e0e2ec; border-radius:12px; padding:16px; background:#fff;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                            <strong style="font-size:14px;">Index Backups</strong>
+                            ${canWrite ? `
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="text" id="ragBackupLabelInput" class="text-input" placeholder="Optional backup label..." style="width:180px; padding:5px 10px; font-size:12px;">
+                                <button class="btn-primary btn-sm" onclick="createRagBackup()" style="display:inline-flex; align-items:center; gap:5px; padding:6px 12px;">
+                                    <span class="material-symbols-outlined" style="font-size:16px;">backup</span> Create Backup
+                                </button>
+                            </div>` : ''}
+                        </div>
+                        <div style="overflow-x:auto;">
+                            <table style="width:100%;">
+                                <thead>
+                                    <tr>
+                                        <th>Backup Filename</th>
+                                        <th>Created</th>
+                                        <th>Size</th>
+                                        <th style="text-align:center;">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ragBackupsTableBody">
+                                    <tr><td colspan="4" style="text-align:center; color:#888; padding:14px;">Loading backups...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            await refreshRagIndexingAdmin();
+            await loadRagBackupsTable();
+        }
+
+        async function refreshRagIndexingAdmin() {
+            if (!document.getElementById('ragIndexingRoot') || currentAdminContext !== 'indexing') {
+                stopRagAdminPolling();
+                return;
+            }
+            try {
+                const res = await fetch('/api/admin/rag/status');
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to fetch RAG status');
+                const idx = data.indexing || {};
+                const stats = data.stats || {};
+                const canWrite = canEditAdminTab('RAG Indexing');
+
+                const statusEl = document.getElementById('ragIdxStatusBadge');
+                if (statusEl) {
+                    statusEl.textContent = idx.status || 'idle';
+                    const colorMap = {
+                        running: 'background:#dbeafe; color:#1d4ed8;',
+                        paused: 'background:#fef3c7; color:#92400e;',
+                        stopping: 'background:#fee2e2; color:#b91c1c;',
+                        completed: 'background:#dcfce7; color:#15803d;',
+                        stopped: 'background:#f1f5f9; color:#475569;',
+                        error: 'background:#fee2e2; color:#b91c1c;',
+                        idle: 'background:#f1f5f9; color:#475569;'
+                    };
+                    statusEl.style.cssText = `text-transform:uppercase; font-size:11px; padding:3px 9px; border-radius:10px; font-weight:700; ${colorMap[idx.status] || colorMap.idle}`;
+                }
+                const elapsedEl = document.getElementById('ragIdxElapsed');
+                if (elapsedEl) elapsedEl.textContent = idx.elapsed_seconds ? `Elapsed: ${idx.elapsed_seconds}s` : '';
+
+                const threadsInput = document.getElementById('ragIdxThreadsInput');
+                if (threadsInput && document.activeElement !== threadsInput && idx.thread_count) {
+                    threadsInput.value = idx.thread_count;
+                }
+
+                const pct = Number(idx.progress_pct || 0);
+                const barEl = document.getElementById('ragIdxProgressBar');
+                if (barEl) barEl.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+                const txtEl = document.getElementById('ragIdxProgressText');
+                if (txtEl) txtEl.textContent = `${idx.processed_files || 0} / ${idx.total_files || 0} files (${pct}%) · Collections: ${idx.completed_collections || 0}/${idx.total_collections || 0}`;
+                const curEl = document.getElementById('ragIdxCurrentTarget');
+                if (curEl) {
+                    if (idx.current_file) curEl.textContent = `[${idx.current_collection}] ${idx.current_file}`;
+                    else if (idx.current_collection) curEl.textContent = `Collection: ${idx.current_collection}`;
+                    else curEl.textContent = idx.status === 'idle' ? 'Idle' : (idx.last_error || `Status: ${idx.status}`);
+                }
+
+                document.getElementById('ragIdxCntIndexed').textContent = idx.indexed_files || 0;
+                document.getElementById('ragIdxCntSkipped').textContent = idx.skipped_files || 0;
+                document.getElementById('ragIdxCntDeleted').textContent = idx.deleted_files || 0;
+                document.getElementById('ragIdxCntChunks').textContent = idx.chunks_count || 0;
+                document.getElementById('ragIdxCntErrors').textContent = (idx.errors || []).length;
+
+                const logsBox = document.getElementById('ragIdxLogsBox');
+                if (logsBox) {
+                    const logLines = [...(idx.logs || [])];
+                    if (idx.errors && idx.errors.length) {
+                        logLines.push('--- Errors ---', ...idx.errors);
+                    }
+                    logsBox.textContent = logLines.length ? logLines.join('\n') : 'No logs yet.';
+                }
+
+                const isActive = ['running', 'paused', 'stopping'].includes(idx.status);
+                if (canWrite) {
+                    const bStart = document.getElementById('ragBtnStart');
+                    const bForce = document.getElementById('ragBtnForce');
+                    const bPause = document.getElementById('ragBtnPause');
+                    const bResume = document.getElementById('ragBtnResume');
+                    const bStop = document.getElementById('ragBtnStop');
+                    if (bStart) bStart.disabled = isActive;
+                    if (bForce) bForce.disabled = isActive;
+                    if (bPause) bPause.disabled = idx.status !== 'running';
+                    if (bResume) bResume.disabled = idx.status !== 'paused';
+                    if (bStop) bStop.disabled = !['running', 'paused'].includes(idx.status);
+                }
+
+                if (isActive && !ragAdminPollTimer) {
+                    ragAdminPollTimer = setInterval(refreshRagIndexingAdmin, 1500);
+                } else if (!isActive && ragAdminPollTimer) {
+                    stopRagAdminPolling();
+                }
+
+                // Storage stats
+                document.getElementById('ragStatTotalSize').textContent = ragFmtBytes(stats.total_size_bytes);
+                document.getElementById('ragStatFileBreak').textContent = `DB: ${ragFmtBytes(stats.db_size_bytes)} · WAL: ${ragFmtBytes(stats.wal_size_bytes)}`;
+                document.getElementById('ragStatColDocs').textContent = `${stats.collections_count || 0} / ${stats.documents_count || 0}`;
+                document.getElementById('ragStatChunks').textContent = (stats.chunks_count || 0).toLocaleString();
+                document.getElementById('ragStatChars').textContent = `${Number(stats.total_chars || 0).toLocaleString()} chars`;
+                document.getElementById('ragStatReclaim').textContent = ragFmtBytes(stats.reclaimable_bytes);
+                document.getElementById('ragStatPages').textContent = `${stats.freelist_count || 0} / ${stats.page_count || 0} free pages`;
+
+                const colsBody = document.getElementById('ragCollectionsTableBody');
+                const cols = stats.collections || [];
+                if (colsBody) {
+                    if (!cols.length) {
+                        colsBody.innerHTML = `<tr><td colspan="${canWrite ? 7 : 6}" style="text-align:center; color:#888; padding:14px;">No RAG collections registered yet.</td></tr>`;
+                    } else {
+                        colsBody.innerHTML = cols.map(c => `
+                            <tr>
+                                <td><strong>${escapeHtml(c.name)}</strong><div style="font-size:11px; color:#74777f;">${escapeHtml(c.folder_path)}</div></td>
+                                <td><span class="badge" style="background:${c.scope === 'global' ? '#ccfbf1' : '#e0e7ff'}; color:${c.scope === 'global' ? '#0f766e' : '#3730a3'}; font-size:10.5px;">${escapeHtml(c.scope)}</span></td>
+                                <td>${escapeHtml(c.owner)}</td>
+                                <td>${c.doc_count || 0}</td>
+                                <td>${c.chunk_count || 0}</td>
+                                <td style="font-size:12px; color:#5f6368;">${c.last_indexed_at ? escapeHtml(new Date(c.last_indexed_at).toLocaleString()) : 'Never'}</td>
+                                ${canWrite ? `<td style="text-align:center;"><button class="btn-secondary btn-sm" onclick="controlRagIndexing('start', false, ['${escapeHtml(c.slug)}'])" ${isActive ? 'disabled' : ''}>Sync</button></td>` : ''}
+                            </tr>
+                        `).join('');
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        async function saveRagThreadCount() {
+            const val = parseInt(document.getElementById('ragIdxThreadsInput')?.value || '4', 10);
+            const res = await fetch('/api/admin/rag/threads', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ thread_count: val })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Failed to update thread count');
+            document.getElementById('ragIdxThreadsInput').value = data.thread_count;
+            await refreshRagIndexingAdmin();
+        }
+
+        async function controlRagIndexing(action, force = false, slugs = null) {
+            const payload = { action, force };
+            if (slugs) payload.slugs = slugs;
+            const res = await fetch('/api/admin/rag/control', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || `Action '${action}' failed`);
+            await refreshRagIndexingAdmin();
+        }
+
+        async function runRagDiagnostics() {
+            const box = document.getElementById('ragDiagnosticsResult');
+            if (box) box.innerHTML = 'Running diagnostics...';
+            const res = await fetch('/api/admin/rag/diagnose');
+            const data = await res.json();
+            if (!res.ok) {
+                if (box) box.innerHTML = `<span style="color:#ba1a1a;">${escapeHtml(data.error || 'Diagnostics failed')}</span>`;
+                return;
+            }
+            const diag = data.diagnostics || {};
+            const checks = diag.checks || [];
+            box.innerHTML = `
+                <div style="margin-bottom:8px; font-weight:600; color:${diag.healthy ? '#15803d' : '#b45309'};">
+                    Overall Status: ${diag.healthy ? 'Healthy' : 'Attention Recommended'}
+                </div>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                    ${checks.map(ch => `
+                        <div style="display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:6px; background:#f8fafd; border:1px solid #e0e2ec;">
+                            <span class="material-symbols-outlined" style="font-size:17px; color:${ch.ok ? '#15803d' : '#ba1a1a'};">${ch.ok ? 'check_circle' : 'warning'}</span>
+                            <strong style="min-width:175px;">${escapeHtml(ch.name)}</strong>
+                            <span style="color:#5f6368;">${escapeHtml(ch.detail)}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        async function runRagRepair(action) {
+            if (!confirm(`Run index repair action "${action}"?`)) return;
+            const res = await fetch('/api/admin/rag/repair', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ action })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Repair failed');
+            alert((data.actions || ['Repair complete']).join('\n'));
+            await runRagDiagnostics();
+            await refreshRagIndexingAdmin();
+        }
+
+        async function loadRagBackupsTable() {
+            const tbody = document.getElementById('ragBackupsTableBody');
+            if (!tbody) return;
+            const canWrite = canEditAdminTab('RAG Indexing');
+            try {
+                const res = await fetch('/api/admin/rag/backups');
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to list backups');
+                const list = data.backups || [];
+                if (!list.length) {
+                    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#888; padding:14px;">No backups created yet.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = list.map(b => `
+                    <tr>
+                        <td><code>${escapeHtml(b.filename)}</code></td>
+                        <td style="font-size:12px; color:#5f6368;">${escapeHtml(new Date(b.created_at).toLocaleString())}</td>
+                        <td>${ragFmtBytes(b.size_bytes)}</td>
+                        <td style="text-align:center; white-space:nowrap;">
+                            <a class="btn-secondary btn-sm" href="/api/admin/rag/backups/${encodeURIComponent(b.filename)}/download" style="text-decoration:none; padding:4px 9px; font-size:11.5px;">Download</a>
+                            ${canWrite ? `
+                                <button class="btn-secondary btn-sm" onclick="restoreRagBackup('${escapeHtml(b.filename)}')" style="padding:4px 9px; font-size:11.5px;">Restore</button>
+                                <button class="btn-sm" onclick="deleteRagBackup('${escapeHtml(b.filename)}')" style="background:#fff0f0; color:#ba1a1a; padding:4px 9px; font-size:11.5px;">Delete</button>
+                            ` : ''}
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="4" style="color:#ba1a1a; padding:14px;">${escapeHtml(err.message)}</td></tr>`;
+            }
+        }
+
+        async function createRagBackup() {
+            const label = (document.getElementById('ragBackupLabelInput')?.value || '').trim();
+            const res = await fetch('/api/admin/rag/backups', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ label })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Backup creation failed');
+            if (document.getElementById('ragBackupLabelInput')) document.getElementById('ragBackupLabelInput').value = '';
+            await loadRagBackupsTable();
+        }
+
+        async function restoreRagBackup(filename) {
+            if (!confirm(`Restore RAG index from "${filename}"? A safety pre-restore backup will be created automatically.`)) return;
+            const res = await fetch('/api/admin/rag/backups/restore', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ filename })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Restore failed');
+            alert(`Restored index from ${filename}.`);
+            await refreshRagIndexingAdmin();
+            await loadRagBackupsTable();
+        }
+
+        async function deleteRagBackup(filename) {
+            if (!confirm(`Delete backup "${filename}"?`)) return;
+            const res = await fetch(`/api/admin/rag/backups/${encodeURIComponent(filename)}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || 'Delete failed');
+            await loadRagBackupsTable();
+        }
 
         // --- SINGLE EXECUTION FLOW ---
         window.onload = initApp;

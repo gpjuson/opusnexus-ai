@@ -510,15 +510,15 @@ Available Artefact Types in OpusNexus: {fmt_list}
 Supported Node Types (`type`):
 - "start": Entry point.
 - "upload": Upload document(s) or source code(s) to a server folder. config: {{"server_folder": "workflow_inputs"}}
-- "convert": Trigger Nexus Studio ("engine": "studio") or Bulk Processor ("engine": "bulk") conversion. Use "engine": "bulk" whenever scanning a folder or converting multiple files (e.g. *.b, each file, all files). config: {{"engine": "studio"|"bulk", "artefact": "<Artefact Type>", "model": "Auto", "output_type": "auto"|"docx"|"html"|"py"|"java"|"md", "instructions": ""}}
+- "convert": Trigger Nexus Studio ("engine": "studio") or Bulk Processor ("engine": "bulk") conversion. Use "engine": "bulk" whenever scanning a folder or converting multiple files (e.g. *.b, each file, all files). config: {{"engine": "studio"|"bulk", "artefact": "<Artefact Type>", "model": "Auto", "output_type": "auto"|"docx"|"html"|"py"|"java"|"md", "input_from": "", "rag_collections": [], "instructions": ""}}. Note: chained "convert" steps automatically consume the previous "convert" step's output unless "input_from" is set to "upload" or a specific earlier node id.
 - "download": Export/download produced artefact. config: {{"export_folder": "exports", "auto_download": true}}
-- "condition": IF branching diamond. config: {{"condition_type": "artefact_kind"|"compile_success"|"review_approved", "expected": "code"|"true"}}
+- "condition": IF branching diamond. config: {{"condition_type": "artefact_kind"|"compile_success"|"review_approved"|"criticality_high", "expected": "code"|"true", "criteria": ""}}
   Outgoing edges from a "condition" node MUST specify `"branch": "true"` (with a clear `"label"`) and `"branch": "false"` (with a clear `"label"`).
 - "compile": Execute shell script or Windows batch/PowerShell command to compile source code. config: {{"os_type": "auto"|"unix"|"windows", "script_command": "javac \\"{{file}}\\""}}
 - "ai_fix": AI self-healing loop node to analyze compiler errors and fix code. config: {{"max_retries": 3, "model": "Auto", "instructions": "Fix compiler errors"}}
   Outgoing edges from "ai_fix" MUST include a loop edge back to the compile node (`"branch": "loop", "is_loop": true, "label": "Retry Compile (Loop)"`) and an exhausted edge (`"branch": "exhausted", "label": "Max Retries Reached"`).
 - "move_file": Move or copy file to a server folder. config: {{"target_folder": "compiled_builds", "operation": "copy"|"move", "auto_download": false}}
-- "git_push": Push compiled source code to GitHub or another repository via shell/batch script. config: {{"os_type": "auto", "script_command": "git add \\"{{file}}\\" && git commit -m \\"Update {{filename}}\\" && git push", "repo_url": "", "branch": "main"}}
+- "git_push": Push compiled source code to GitHub or another repository via shell/batch script, optionally raising a Pull Request. config: {{"os_type": "auto", "script_command": "git add \\"{{file}}\\" && git commit -m \\"Update {{filename}}\\" && git push -u origin {{branch}}", "repo_url": "", "branch": "main", "base_branch": "main", "create_pr": false}}
 - "email": Send email to developer or document reviewer. config: {{"recipient": "user@example.com", "subject": "...", "body": "...", "include_review_url": true|false}}
 - "human_review": Wait for human reviewer to approve document or reject with comments & file attachments. config: {{"reviewer_email": "reviewer@example.com", "approved_folder": "approved_documents"}}
 - "ai_revise_doc": AI loop node that reads reviewer comments and attached documents to improve the document. config: {{"max_retries": 3, "model": "Auto", "instructions": "Address reviewer comments and attachments"}}
@@ -732,6 +732,64 @@ def write_artefact_file(abs_path, content_text, ext, fmt, author_name, helpers):
         out_str = content_text if is_doc else strip_code_fences(content_text)
         with open(abs_path, "w", encoding="utf-8") as f:
             f.write(out_str)
+
+
+def _invoke_convert_internal(app, username, payload, roles=None):
+    """Shared internal helper to invoke /api/convert without duplicating test_client boilerplate."""
+    with app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["username"] = username
+            sess["roles"] = roles or ["Admin", "Developer", "Analyst"]
+        resp = client.post("/api/convert", json=payload)
+        return resp.status_code, (resp.get_json(silent=True) or {})
+
+
+def _create_github_pr(repo_url, branch, base_branch, title, body, working_dir):
+    """Attempt to raise a GitHub Pull Request via `gh pr create` or GitHub REST API (`GITHUB_TOKEN`)."""
+    import urllib.request
+    import urllib.error
+
+    # 1. Try GitHub CLI (`gh`) first
+    try:
+        proc = subprocess.run(
+            ["gh", "pr", "create", "--base", base_branch, "--head", branch, "--title", title, "--body", body],
+            cwd=working_dir,
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return True, proc.stdout.strip().splitlines()[-1].strip(), ""
+    except Exception:
+        pass
+
+    # 2. Fallback to GitHub REST API if GITHUB_TOKEN is configured
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    m = re.search(r"github\.com[:/]([^/]+)/([^/.]+?)(?:\.git)?$", repo_url or "", re.I)
+    if token and m:
+        owner, repo = m.group(1), m.group(2)
+        api_url = f"https://api.github.com/repos/{owner}/{repo}/pulls"
+        req = urllib.request.Request(
+            api_url,
+            data=json.dumps({"title": title, "head": branch, "base": base_branch, "body": body}).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "Content-Type": "application/json",
+                "User-Agent": "OpusNexus-WorkflowEngine",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                return True, data.get("html_url") or "", ""
+        except urllib.error.HTTPError as he:
+            return False, "", f"GitHub API HTTP {he.code}: {he.read().decode('utf-8', errors='ignore')[:200]}"
+        except Exception as e:
+            return False, "", str(e)
+
+    return False, "", "Neither `gh` CLI nor `GITHUB_TOKEN` is configured on this server."
 
 
 def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_node_id=None, visual_pacing=False):
@@ -1019,6 +1077,7 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                                 saved_inputs.append(os.path.relpath(full_f, user_dir).replace("\\", "/"))
 
                 context["staged_input_files"] = saved_inputs
+                context["has_chained_output"] = False
                 context["pickup_origin"] = pickup_origin
                 if saved_inputs and not context.get("input_file_path"):
                     context["input_file_path"] = saved_inputs[0]
@@ -1039,6 +1098,9 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 model = overrides.get("model") or ncfg.get("model") or "Auto"
                 extra_instructions = overrides.get("instructions") or ncfg.get("instructions") or ""
                 output_type_cfg = overrides.get("output_type") or ncfg.get("output_type") or "auto"
+                rag_collections = ncfg.get("rag_collections") or context.get("rag_collections") or []
+                if isinstance(rag_collections, str):
+                    rag_collections = [s.strip() for s in rag_collections.split(",") if s.strip()]
 
                 fmt = FormatConfig.query.filter_by(name=artefact).first()
                 if not fmt:
@@ -1049,16 +1111,37 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 is_doc = is_document_artefact(fmt, artefact)
                 ext = infer_code_extension(artefact, output_type_cfg if output_type_cfg != "auto" else (fmt.default_output_type if fmt else None))
 
+                input_from = (ncfg.get("input_from") or "").strip()
+                node_outputs = context.get("node_outputs") or {}
                 staged = context.get("staged_input_files") or []
                 input_code = context.get("input_code") or ""
                 input_file_path = context.get("input_file_path") or (staged[0] if staged else "")
+
+                # Artifact chaining: use explicit `input_from` node or auto-chain from previous convert node
+                if input_from and input_from.lower() != "upload" and input_from in node_outputs:
+                    prev_out = node_outputs[input_from]
+                    chained_files = prev_out.get("produced_files") or []
+                    if chained_files:
+                        staged = chained_files
+                        input_file_path = chained_files[0]
+                        input_code = ""
+                    elif prev_out.get("output_text"):
+                        staged = []
+                        input_file_path = ""
+                        input_code = prev_out["output_text"]
+                elif not input_from and context.get("has_chained_output") and context.get("produced_files"):
+                    chained_files = context.get("produced_files") or []
+                    staged = chained_files
+                    input_file_path = chained_files[0]
+                    input_code = ""
+
                 source_name = context.get("source_name") or (os.path.basename(input_file_path) if input_file_path else "input_source")
 
                 if not input_code and not input_file_path:
                     input_code = "// Sample input source for workflow conversion\nPROGRAM SAMPLE.WORKFLOW\nCRT 'HELLO OPUSNEXUS'\nRETURN\nEND"
 
-                # Process all staged files whenever multiple files were staged (e.g. folder scan / *.b)
-                files_to_process = staged if len(staged) > 1 else [input_file_path or ""]
+                # Process all staged/chained files whenever multiple files are present
+                files_to_process = staged if len(staged) >= 1 and input_file_path else [input_file_path or ""]
                 produced_files = []
                 last_output_text = ""
                 total_tokens_used = 0
@@ -1078,7 +1161,8 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                             "action": artefact,
                             "model": model,
                             "instructions": extra_instructions,
-                            "source_references": context.get("source_references") or []
+                            "source_references": context.get("source_references") or [],
+                            "rag_collections": rag_collections,
                         }
                         resp = client.post("/api/convert", json=payload)
                         res_data = resp.get_json(silent=True) or {}
@@ -1114,6 +1198,14 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 context["produced_files"] = produced_files
                 context["filename"] = os.path.basename(context["current_file_rel"]) if context.get("current_file_rel") else f"output.{ext}"
                 context["total_tokens"] = context.get("total_tokens", 0) + total_tokens_used
+                context["has_chained_output"] = True
+                node_outputs = context.setdefault("node_outputs", {})
+                node_outputs[current_id] = {
+                    "produced_files": produced_files,
+                    "current_file_rel": context["current_file_rel"],
+                    "output_text": last_output_text,
+                    "artefact": artefact,
+                }
 
                 _append_log(
                     current_id,
@@ -1238,6 +1330,63 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                             f"Reviewer decision is '{'rejected (needs revision)' if has_needs_revision else (decision or 'pending')}' "
                             f"-> taking {'Compliant / Approved' if matched else 'Non-Compliant / Revision'} branch."
                         )
+                elif ctype == "criticality_high":
+                    produced = [p for p in (context.get("produced_files") or []) if p]
+                    if not produced and context.get("current_file_rel"):
+                        produced = [context["current_file_rel"]]
+                    criteria = (ncfg.get("criteria") or "security, core banking financial/fee logic, database mutations, or high complexity").strip()
+                    snippets = []
+                    for rel_p in produced[:10]:
+                        abs_p = os.path.join(user_dir, rel_p)
+                        txt = ""
+                        if os.path.isfile(abs_p):
+                            try:
+                                with open(abs_p, "r", encoding="utf-8", errors="ignore") as f:
+                                    txt = f.read()[:2500]
+                            except Exception:
+                                pass
+                        snippets.append(f"=== FILE: {os.path.basename(rel_p)} ===\n{txt}")
+
+                    triage_prompt = (
+                        f"Evaluate the generated program(s) below against these criticality criteria: {criteria}.\n"
+                        "Determine whether ANY program requires human code review due to sensitivity, complexity, or criticality.\n"
+                        'Respond ONLY with valid JSON: {"critical": true/false, "critical_files": ["..."], "reason": "short explanation"}.\n\n'
+                        + ("\n\n".join(snippets) if snippets else (context.get("output_text") or "")[:6000])
+                    )
+                    is_critical = False
+                    crit_files = []
+                    reason = "No high-criticality indicators detected."
+                    try:
+                        sc, res_data = _invoke_convert_internal(
+                            app,
+                            username,
+                            {
+                                "username": username,
+                                "module": "Workflow (Criticality Triage)",
+                                "code": triage_prompt,
+                                "source_name": context.get("filename") or "triage_input.txt",
+                                "action": "Review only",
+                                "model": ncfg.get("model") or "Auto",
+                                "instructions": "Output ONLY valid JSON with keys 'critical' (boolean), 'critical_files' (array), and 'reason' (string).",
+                            },
+                            roles=["Admin", "Developer"],
+                        )
+                        if sc == 200:
+                            raw_t = (res_data.get("output_text") or "").strip()
+                            m_t = re.search(r"\{[\s\S]*\}", raw_t)
+                            if m_t:
+                                parsed_t = json.loads(m_t.group(0))
+                                is_critical = bool(parsed_t.get("critical", False))
+                                crit_files = parsed_t.get("critical_files") or []
+                                reason = str(parsed_t.get("reason") or reason).strip()
+                    except Exception as tri_err:
+                        is_critical = True
+                        reason = f"Defaulted to human review (triage fallback: {tri_err})."
+
+                    context["critical_files"] = crit_files
+                    context["criticality_reason"] = reason
+                    matched = (not is_critical) if expected in ("false", "0", "no") else is_critical
+                    detail = f"Criticality triage: {'CRITICAL -> routing to Human Review' if is_critical else 'ROUTINE -> skipping Human Review'}. {reason}"
                 else:
                     matched = True
                     detail = f"Evaluated condition '{ctype}' -> True."
@@ -1247,34 +1396,74 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 current_id = _find_next_node_id(current_id, branch=branch_key)
 
             elif ntype == "compile":
+                produced_list = [p for p in (context.get("produced_files") or []) if p]
                 curr_rel = context.get("current_file_rel") or ""
-                abs_file = os.path.join(user_dir, curr_rel) if curr_rel else ""
-                file_dir = os.path.dirname(abs_file) if abs_file else user_dir
-                filename = os.path.basename(abs_file) if abs_file else "Program.java"
+                targets = produced_list if produced_list else ([curr_rel] if curr_rel else [""])
 
                 script_cmd = overrides.get("compile_script") or ncfg.get("script_command") or "javac \"{file}\""
                 os_type = ncfg.get("os_type") or "auto"
 
-                # Adapt default compile command to actual file extension if default javac is configured on a .py or .sh file
+                abs_targets = [os.path.join(user_dir, p) if p else "" for p in targets]
+                first_abs = abs_targets[0] if abs_targets else ""
+                file_dir = os.path.dirname(first_abs) if first_abs else user_dir
+                filename = os.path.basename(first_abs) if first_abs else "Program.java"
+
                 ext = (context.get("output_ext") or os.path.splitext(filename)[1].lstrip(".")).lower()
                 if script_cmd.strip().startswith("javac") and ext == "py":
                     script_cmd = "python3 -m py_compile \"{file}\""
                 elif script_cmd.strip().startswith("javac") and ext in ("sh", "bash", "ksh"):
                     script_cmd = "sh -n \"{file}\""
 
-                vars_map = {
-                    "file": abs_file,
-                    "filename": filename,
-                    "dir": file_dir,
-                    "user_dir": user_dir
-                }
-                res = run_platform_script(script_cmd, vars_map, working_dir=file_dir, os_type=os_type)
-                compile_ok = (res["returncode"] == 0)
+                all_stdouts = []
+                all_stderrs = []
+                failed_files = []
+                last_cmd = ""
+
+                # If multiple Java files exist and using default javac, compile together so cross-class references resolve
+                if len(targets) > 1 and ext == "java" and script_cmd.strip().startswith("javac"):
+                    out_classes_dir = os.path.join(file_dir, "classes")
+                    os.makedirs(out_classes_dir, exist_ok=True)
+                    quoted_files = " ".join(f'"{p}"' for p in abs_targets if p)
+                    batch_cmd = f'javac -d "{out_classes_dir}" {quoted_files}'
+                    res = run_platform_script(batch_cmd, {}, working_dir=file_dir, os_type=os_type)
+                    compile_ok = (res["returncode"] == 0)
+                    last_cmd = res["command"]
+                    if res["stdout"]:
+                        all_stdouts.append(res["stdout"])
+                    if res["stderr"]:
+                        all_stderrs.append(res["stderr"])
+                    if not compile_ok:
+                        err_txt = (res["stderr"] or res["stdout"] or "")
+                        for rel_p, abs_p in zip(targets, abs_targets):
+                            bname = os.path.basename(abs_p)
+                            if bname and bname in err_txt:
+                                failed_files.append(rel_p)
+                        if not failed_files:
+                            failed_files = list(targets)
+                else:
+                    compile_ok = True
+                    for rel_p, abs_p in zip(targets, abs_targets):
+                        fdir = os.path.dirname(abs_p) if abs_p else user_dir
+                        fname = os.path.basename(abs_p) if abs_p else "Program.java"
+                        vars_map = {"file": abs_p, "filename": fname, "dir": fdir, "user_dir": user_dir}
+                        res = run_platform_script(script_cmd, vars_map, working_dir=fdir, os_type=os_type)
+                        last_cmd = res["command"]
+                        if res["stdout"]:
+                            all_stdouts.append(f"[{fname}] {res['stdout']}")
+                        if res["returncode"] != 0:
+                            compile_ok = False
+                            failed_files.append(rel_p)
+                            rc = res['returncode']
+                            all_stderrs.append(f"[{fname}] {res['stderr'] or res['stdout'] or f'Exit {rc}'}")
+
+                combined_stdout = "\n".join(all_stdouts).strip()
+                combined_stderr = "\n".join(all_stderrs).strip()
                 context["compile_success"] = compile_ok
-                context["compile_status"] = "Success" if compile_ok else f"Failed (exit {res['returncode']})"
-                context["compile_stdout"] = res["stdout"]
-                context["compile_stderr"] = res["stderr"]
-                context["compile_command"] = res["command"]
+                context["compile_status"] = "Success" if compile_ok else f"Failed ({len(failed_files)} file(s))"
+                context["compile_stdout"] = combined_stdout
+                context["compile_stderr"] = combined_stderr
+                context["compile_command"] = last_cmd
+                context["failed_compile_files"] = failed_files
 
                 iteration = int(context.get("compile_retry_count") or 0) + 1
                 if compile_ok:
@@ -1282,23 +1471,23 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                         current_id,
                         nlabel,
                         "Completed",
-                        f"Command `{res['command']}` succeeded (exit code 0). {res['stdout'][:200]}",
+                        f"Compiled {len(targets)} file(s) via `{last_cmd}` (exit code 0). {combined_stdout[:200]}",
                         iteration=iteration,
-                        command=res["command"],
-                        stdout=res["stdout"],
-                        stderr=res["stderr"]
+                        command=last_cmd,
+                        stdout=combined_stdout,
+                        stderr=combined_stderr
                     )
                 else:
-                    err_snippet = (res["stderr"] or res["stdout"] or "Unknown compiler error")[:500]
+                    err_snippet = (combined_stderr or combined_stdout or "Unknown compiler error")[:500]
                     _append_log(
                         current_id,
                         nlabel,
                         "Warning",
-                        f"Command `{res['command']}` failed (exit code {res['returncode']}):\n{err_snippet}",
+                        f"Compilation failed on {len(failed_files)}/{len(targets)} file(s) via `{last_cmd}`:\n{err_snippet}",
                         iteration=iteration,
-                        command=res["command"],
-                        stdout=res["stdout"],
-                        stderr=res["stderr"] or res["stdout"] or f"Process exited with code {res['returncode']}"
+                        command=last_cmd,
+                        stdout=combined_stdout,
+                        stderr=combined_stderr or combined_stdout or "Compilation failed"
                     )
                 current_id = _find_next_node_id(current_id)
 
@@ -1319,15 +1508,9 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     current_id = _find_next_node_id(current_id, branch="exhausted")
                     continue
 
+                failed_rels = context.get("failed_compile_files") or []
                 curr_rel = context.get("current_file_rel") or ""
-                abs_file = os.path.join(user_dir, curr_rel) if curr_rel else ""
-                broken_code = context.get("output_text") or ""
-                if abs_file and os.path.isfile(abs_file):
-                    try:
-                        with open(abs_file, "r", encoding="utf-8", errors="ignore") as f:
-                            broken_code = f.read()
-                    except Exception:
-                        pass
+                rels_to_fix = failed_rels if failed_rels else ([curr_rel] if curr_rel else [""])
 
                 compiler_err = context.get("compile_stderr") or context.get("compile_stdout") or "Compilation failed."
                 artefact = context.get("artefact_name") or "L3 Java"
@@ -1341,47 +1524,51 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     f"Return ONLY the complete, corrected, compilable {artefact} source code without markdown fences or explanations."
                 )
 
+                last_fixed_code = ""
                 with app.test_client() as client:
                     with client.session_transaction() as sess:
                         sess["username"] = username
                         sess["roles"] = ["Admin", "Developer"]
-                    resp = client.post(
-                        "/api/convert",
-                        json={
-                            "username": username,
-                            "module": "Workflow (AI Compile Fix)",
-                            "code": broken_code,
-                            "source_name": context.get("filename") or f"Program.{ext}",
-                            "action": artefact,
-                            "model": ncfg.get("model") or "Auto",
-                            "instructions": fix_instructions
-                        }
-                    )
-                    res_data = resp.get_json(silent=True) or {}
 
-                fixed_code = strip_code_fences(res_data.get("output_text") or broken_code)
-                context["output_text"] = fixed_code
+                    for rel_item in rels_to_fix:
+                        abs_file = os.path.join(user_dir, rel_item) if rel_item else ""
+                        broken_code = context.get("output_text") or ""
+                        if abs_file and os.path.isfile(abs_file):
+                            try:
+                                with open(abs_file, "r", encoding="utf-8", errors="ignore") as f:
+                                    broken_code = f.read()
+                            except Exception:
+                                pass
 
-                # If Java class name changed or needs matching filename, update file
-                if abs_file:
-                    if ext == "java":
-                        m_cls = re.search(r"public\s+class\s+([A-Za-z_][A-Za-z0-9_]*)", fixed_code)
-                        if m_cls:
-                            new_fname = f"{m_cls.group(1)}.java"
-                            new_abs = os.path.join(os.path.dirname(abs_file), new_fname)
-                            abs_file = new_abs
-                            context["current_file_rel"] = os.path.relpath(abs_file, user_dir).replace("\\", "/")
-                            context["filename"] = new_fname
-                    write_artefact_file(abs_file, fixed_code, ext, fmt, username, helpers)
+                        resp = client.post(
+                            "/api/convert",
+                            json={
+                                "username": username,
+                                "module": "Workflow (AI Compile Fix)",
+                                "code": broken_code,
+                                "source_name": os.path.basename(abs_file) if abs_file else (context.get("filename") or f"Program.{ext}"),
+                                "action": artefact,
+                                "model": ncfg.get("model") or "Auto",
+                                "instructions": fix_instructions
+                            }
+                        )
+                        res_data = resp.get_json(silent=True) or {}
+                        fixed_code = strip_code_fences(res_data.get("output_text") or broken_code)
+                        last_fixed_code = fixed_code
+
+                        if abs_file:
+                            write_artefact_file(abs_file, fixed_code, ext, fmt, username, helpers)
+
+                context["output_text"] = last_fixed_code or context.get("output_text") or ""
 
                 _append_log(
                     current_id,
                     nlabel,
                     "Completed",
-                    f"AI analyzed compiler error and generated fixed code (Attempt {retry_count} of {max_retries}). Looping back to compile.",
+                    f"AI analyzed compiler error and generated fixed code for {len(rels_to_fix)} file(s) (Attempt {retry_count} of {max_retries}). Looping back to compile.",
                     iteration=retry_count,
                     stderr=compiler_err,
-                    output_preview=(fixed_code or "")[:1500]
+                    output_preview=(last_fixed_code or "")[:1500]
                 )
                 current_id = _find_next_node_id(current_id, branch="loop")
 
@@ -1437,6 +1624,8 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                 script_cmd = overrides.get("repo_script") or ncfg.get("script_command") or "git status --short"
                 repo_url = overrides.get("repo_url") or ncfg.get("repo_url") or ""
                 branch = overrides.get("branch") or ncfg.get("branch") or "main"
+                base_branch = ncfg.get("base_branch") or "main"
+                create_pr = bool(ncfg.get("create_pr", False))
                 commit_msg = ncfg.get("commit_message") or f"Add compiled artefact {filename}"
 
                 vars_map = {
@@ -1445,11 +1634,23 @@ def execute_workflow_run(app, db, run_record, wf_config, helpers, resume_from_no
                     "dir": file_dir,
                     "repo_url": repo_url,
                     "branch": branch,
+                    "base_branch": base_branch,
                     "commit_message": commit_msg
                 }
                 res = run_platform_script(script_cmd, vars_map, working_dir=file_dir, os_type=ncfg.get("os_type") or "auto")
                 git_ok = (res["returncode"] == 0)
-                context["git_status"] = f"Success ({repo_url or 'repository'})" if git_ok else f"Script exited {res['returncode']}"
+                pr_note = ""
+                if git_ok and create_pr:
+                    pr_title = ncfg.get("pr_title") or f"[OpusNexus] {run_record.workflow_name or 'Workflow'}: {filename or 'Generated Artefacts'}"
+                    pr_body = ncfg.get("pr_body") or f"Automated PR raised by OpusNexus Workflow ({run_record.run_uid}).\n\nCompile Status: {context.get('compile_status', 'N/A')}"
+                    pr_ok, pr_url, pr_err = _create_github_pr(repo_url, branch, base_branch, pr_title, pr_body, file_dir)
+                    if pr_ok and pr_url:
+                        context["pr_url"] = pr_url
+                        pr_note = f" | PR Created: {pr_url}"
+                    elif pr_err:
+                        pr_note = f" | PR Warning: {pr_err}"
+
+                context["git_status"] = (f"Success ({repo_url or 'repository'})" if git_ok else f"Script exited {res['returncode']}") + pr_note
                 context["git_stdout"] = res["stdout"]
                 context["git_stderr"] = res["stderr"]
 

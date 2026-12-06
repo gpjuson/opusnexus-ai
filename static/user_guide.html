@@ -198,11 +198,18 @@
                         <li>Mandatory <strong>Guardrails</strong>, <strong>Default References</strong>, <strong>Output Templates</strong>, and <strong>Data Loss Prevention (DLP)</strong> rules configured for that Artefact Type are automatically applied.</li>
                     </ul>
                 </li>
-                <li><strong>References &amp; Sources (Docs / Code):</strong>
+                <li><strong>Primary Input (File / Code to Convert):</strong>
                     <ul>
-                        <li><strong>Local Upload:</strong> Click or drag and drop multiple files (<code>.docx</code>, <code>.pdf</code>, <code>.xlsx</code>, <code>.csv</code>, <code>.txt</code>, <code>.py</code>, <code>.java</code>, <code>.js</code>, <code>.ts</code>, <code>.c</code>, <code>.cpp</code>, <code>.cs</code>, <code>.h</code>, <code>.sh</code>, <code>.ksh</code>, <code>.sql</code>, <code>.xml</code>, <code>.json</code>, <code>.b</code>, <code>.bp</code>).</li>
-                        <li><strong>From Server (Folder / File):</strong> Click to open the interactive two-pane <strong>Server Reference Browser</strong>. Navigate the folder tree on the left or search items on the right to attach individual server files or an entire server folder (including all nested subfolders and files).</li>
+                        <li><strong>Local Upload:</strong> Click or drag and drop the active file(s) or code you want to convert (<code>.docx</code>, <code>.pdf</code>, <code>.xlsx</code>, <code>.csv</code>, <code>.txt</code>, <code>.py</code>, <code>.java</code>, <code>.js</code>, <code>.ts</code>, <code>.c</code>, <code>.cpp</code>, <code>.cs</code>, <code>.h</code>, <code>.sh</code>, <code>.ksh</code>, <code>.sql</code>, <code>.xml</code>, <code>.json</code>, <code>.b</code>, <code>.bp</code>).</li>
+                        <li><strong>Pick Primary File from Server:</strong> Click to open the interactive two-pane <strong>Server Reference Browser</strong> to select a primary input file or folder from your workspace.</li>
                         <li><strong>Smart Document Parsing:</strong> When processing Word (<code>.docx</code>) and archive sources, OpusNexus AI automatically extracts body text, <strong>Document Comments</strong>, <strong>Embedded Documents/Spreadsheets/PDFs/ZIPs</strong>, and <strong>Embedded Images/Diagrams</strong> (passed as visual context to multimodal AI models), while automatically ignoring any <strong>strikethrough</strong> text.</li>
+                    </ul>
+                </li>
+                <li><strong>Knowledge Base (SQLite RAG):</strong>
+                    <ul>
+                        <li>Select one or more indexed <strong>Global</strong> (shared) or <strong>Personal</strong> Knowledge Base collections so Nexus Studio automatically retrieves relevant sections from your manuals, development standards, and architecture diagrams without re-attaching folders on every run.</li>
+                        <li>To add or organize your personal reference documents, go to <strong>File Explorer</strong>, open your dedicated <code>knowledge_base</code> folder (highlighted in indigo), create subfolders if needed, and upload <code>.docx</code>, <code>.xlsx</code>, <code>.pdf</code>, <code>.md</code>, <code>.txt</code>, source code, or diagram images (<code>.png</code>, <code>.jpg</code>, <code>.svg</code>) for automatic incremental indexing.</li>
+                        <li><em>Best Practice:</em> Index reusable specifications, core banking configuration manuals, standards, and architecture diagrams; avoid indexing transient exports, raw ZIP archives, or temporary workflow logs.</li>
                     </ul>
                 </li>
                 <li><strong>Projected Tokens &amp; Estimated Cost:</strong>
@@ -307,7 +314,7 @@
                     </tr>
                     <tr>
                         <td><code>convert</code><br><strong>Trigger Conversion</strong></td>
-                        <td>Runs <strong>Nexus Studio</strong> (<code>engine: "studio"</code>) or <strong>Bulk Processor</strong> (<code>engine: "bulk"</code>) using the selected <strong>Artefact Type</strong> (<code>artefact_type</code>), optional AI model override (<code>model</code>), output extension (<code>output_type</code>), and additional instructions.</td>
+                        <td>Runs <strong>Nexus Studio</strong> (<code>engine: "studio"</code>) or <strong>Bulk Processor</strong> (<code>engine: "bulk"</code>) using the selected <strong>Artefact Type</strong> (<code>artefact</code>), optional <strong>RAG Knowledge Base Collections</strong> (<code>rag_collections</code>), optional <strong>Input Source Chaining</strong> (<code>input_from</code> — automatically chains from the previous <code>convert</code> step for multi-stage pipelines like BRD &rarr; FSD &rarr; TSD &rarr; Java &rarr; Guides, or set to <code>"upload"</code> / a specific node ID), output extension (<code>output_type</code>), and additional instructions.</td>
                     </tr>
                     <tr>
                         <td><code>download</code><br><strong>Download / Stage Artefact</strong></td>
@@ -320,12 +327,13 @@
                                 <li><code>artefact_kind</code>: Checks whether the produced output is <code>code</code> (Source Code) or <code>document</code> (Document).</li>
                                 <li><code>compile_success</code>: Checks whether the compile script exited with return code <code>0</code> (<code>true</code>) or non-zero (<code>false</code>).</li>
                                 <li><code>review_approved</code>: Checks whether the human reviewer approved (<code>true</code>) or rejected (<code>false</code>) the document.</li>
+                                <li><code>criticality_high</code>: Runs an AI triage check against configurable <code>criteria</code> (e.g., security, core banking fee logic, high complexity) and routes critical/sensitive programs to <code>human_review</code> (<code>true</code>) while letting routine programs bypass directly (<code>false</code>).</li>
                             </ul>
                         </td>
                     </tr>
                     <tr>
                         <td><code>compile</code><br><strong>Execute Compile Script</strong></td>
-                        <td>Executes a shell script (Linux/macOS <code>sh</code>) or Windows command (<code>cmd</code> / PowerShell) to compile or syntax-check the converted source code. Supports placeholders:
+                        <td>Executes a shell script (Linux/macOS <code>sh</code>) or Windows command (<code>cmd</code> / PowerShell) to compile or syntax-check all generated source files (compiling multiple <code>.java</code> files together with <code>javac -d</code> so cross-class references resolve). Supports placeholders:
                             <ul>
                                 <li><code>{file}</code>: Full path to the generated source file.</li>
                                 <li><code>{filename}</code>: Base filename of the generated source file.</li>
@@ -342,8 +350,8 @@
                         <td>Copies/moves the verified artefact into a target server folder inside your workspace (<code>target_folder</code>, e.g., <code>compiled_ready</code> or <code>approved_docs</code>).</td>
                     </tr>
                     <tr>
-                        <td><code>repo_push</code><br><strong>Move / Push to GitHub</strong></td>
-                        <td>Executes a shell/batch script (<code>script</code>) to commit and push all compiled source files to GitHub or another Git repository. Supports placeholders <code>{file}</code>, <code>{filename}</code>, <code>{dir}</code>, <code>{repo_url}</code>, and <code>{branch}</code>.</td>
+                        <td><code>git_push</code><br><strong>Move / Push to GitHub</strong></td>
+                        <td>Executes a Git/repository script to stage, commit, and push verified files to GitHub. Supports placeholders <code>{file}</code>, <code>{filename}</code>, <code>{dir}</code>, <code>{repo_url}</code>, and <code>{branch}</code>. When <strong>Create Pull Request</strong> (<code>create_pr</code>) is enabled, automatically raises a PR against <code>base_branch</code> via the <code>gh</code> CLI or GitHub REST API (<code>GITHUB_TOKEN</code>).</td>
                     </tr>
                     <tr>
                         <td><code>email</code><br><strong>Send Email Notification</strong></td>
@@ -417,6 +425,12 @@
                     </ul>
                 </li>
                 <li><strong>Security &amp; Password Change:</strong> Update your account password by providing your Current Password and confirming your New Password.</li>
+            </ul>
+
+            <h3 id="admin-rag">Knowledge Base (RAG) Management (Admins Only)</h3>
+            <ul>
+                <li><strong>Global Knowledge Bases:</strong> Create shared RAG collections (e.g., <em>Core Banking Configuration Manuals</em>, <em>Development Standards</em>, <em>TAFJ Technical Documentation</em>, <em>Architecture Blueprints</em>) that are automatically available to all users in Nexus Studio and Workflow Manager.</li>
+                <li><strong>Upload &amp; Incremental Re-index:</strong> Upload <code>.docx</code>, <code>.xlsx</code>, <code>.pdf</code>, <code>.md</code>, <code>.txt</code>, reference code, or diagram images (<code>.png</code>, <code>.jpg</code>, <code>.svg</code>) directly in the <strong>Knowledge Base (RAG)</strong> tab, or point a collection to a shared server folder and click <strong>Re-index</strong>. Only new or modified files (tracked by SHA-256 hash) are re-processed.</li>
             </ul>
 
             <h3 id="ai-usage-meter">AI Usage &amp; Meter (All Users &amp; Admins)</h3>

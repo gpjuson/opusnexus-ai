@@ -800,25 +800,40 @@
                 <select class="dropdown" id="targetDocSelect" aria-label="Select Target Format" onchange="onTargetDocChange()"></select>
             </div>
 
-            <!-- References & Sources -->
+            <!-- Primary Input (File / Code to Convert) -->
             <div class="config-group">
-                <label>References & Sources (Docs / Code)</label>
+                <label>Primary Input (File / Code to Convert)</label>
                 <div class="upload-zone" id="uploadZone"
                     onclick="document.getElementById('sourceFileInput').click()"
                     ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)"
-                    style="padding: 16px 12px; margin-top: 4px;">
+                    style="padding: 14px 12px; margin-top: 4px;">
                     <span class="material-symbols-outlined" style="font-size: 24px;">cloud_upload</span><br>
-                    <span style="font-size: 12px; font-weight: bold;">Click or drag documents/code files here</span>
+                    <span style="font-size: 12px; font-weight: bold;">Click or drag primary input file/code here</span>
+                    <div style="font-size: 10.5px; color: var(--outline); margin-top: 2px;">Reusable manuals &amp; standards live in Knowledge Base (RAG) below</div>
                 </div>
                 <input type="file" id="sourceFileInput" style="display:none;" multiple
                     accept=".csv,.txt,.docx,.xlsx,.pdf,.py,.java,.js,.ts,.c,.cpp,.cs,.h,.sh,.ksh,.sql,.xml,.json,.b,.bp"
                     onchange="handleFileAdd(event)">
                 <div style="display:flex; gap:8px; margin-top:4px;">
                     <button class="btn-secondary" style="flex:1; padding:7px 10px; font-size:12px; justify-content:center;" onclick="addServerSource()">
-                        <span class="material-symbols-outlined" style="font-size:16px;">folder</span> From Server (Folder / File)
+                        <span class="material-symbols-outlined" style="font-size:16px;">folder</span> Pick Primary File from Server
                     </button>
                 </div>
                 <div class="file-chips" id="fileChips"></div>
+            </div>
+
+            <!-- Knowledge Base (SQLite RAG) -->
+            <div class="config-group" style="margin-top: 8px; padding: 10px; background: #f8f9fa; border: 1px solid #e0e3eb; border-radius: 8px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <label style="margin:0; display:flex; align-items:center; gap:5px; font-size:12px;">
+                        <span class="material-symbols-outlined" style="font-size:16px; color:var(--primary);">library_books</span>
+                        Knowledge Base (RAG)
+                    </label>
+                    <span style="font-size:10.5px; color:var(--outline);">Upload via File Explorer</span>
+                </div>
+                <div id="ragCollectionCheckboxes" style="display:flex; flex-direction:column; gap:4px; max-height:130px; overflow-y:auto; font-size:12px;">
+                    <span style="color:var(--outline); font-size:11px;">Loading knowledge bases...</span>
+                </div>
             </div>
 
             <!-- Projected Token and Cost Indicator -->
@@ -929,7 +944,7 @@
                         </div>
                     </div>
                     <div class="preview-body" id="previewBody">
-                        <div class="preview-placeholder" id="previewPlaceholder"><span class="material-symbols-outlined">auto_awesome</span><p>Upload reference sources or code files, choose your target format, then click <strong>Generate / Convert</strong> to get started.</p></div>
+                        <div class="preview-placeholder" id="previewPlaceholder"><span class="material-symbols-outlined">auto_awesome</span><p>Add a Primary Input (or select Knowledge Base RAG collections), choose your target format, then click <strong>Generate / Convert</strong> to get started.</p></div>
                         <div id="previewContent" style="display:none;"></div>
                         <div id="previewDataTableContainer" style="display:none; height:100%; box-sizing:border-box;"></div>
                     </div>
@@ -1276,6 +1291,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         OpusUsageAlert.init('usageLimitAlert', { onClick: () => { window.location.href = 'index.html#usage'; } });
     }
     await loadConfig();
+    await loadRagCollections();
     await initSavedChats();
     const wSel = document.getElementById('previewWidthSelect');
     if (wSel) wSel.value = currentPreviewWidth;
@@ -2408,7 +2424,11 @@ function showAdvisorModal(planText, onApprove, onDiscard) {
 async function generateDocument(approvedPlan, userComments) {
     const targetDoc = document.getElementById('targetDocSelect').value;
     if (!targetDoc) { alert('Please select a Target Output Format.'); return; }
-    if (sourcesData.length === 0) { alert('Please upload or add at least one Reference Source/Code.'); return; }
+    const selectedRag = getSelectedRagCollections();
+    if (sourcesData.length === 0 && selectedRag.length === 0) {
+        alert('Please upload/add at least one Reference Source/Code or select a Knowledge Base (RAG) collection.');
+        return;
+    }
 
     const advisorMode = Boolean(currentUser && currentUser.advisor_mode);
     const getPlan = advisorMode && !approvedPlan;
@@ -2429,6 +2449,7 @@ async function generateDocument(approvedPlan, userComments) {
         persona: persona,
         template_content: '',
         source_references: sourcesData.map(s => (s.type === 'local' && s.content) ? `--- Source: ${s.name} ---\n${s.content}` : s.name),
+        rag_collections: selectedRag,
         source_name: sourcesData.length > 0 ? sourcesData[0].name : '',
         language: getSelectedArtefactLanguage()
     };
@@ -3182,6 +3203,7 @@ async function sendChatMessage(approvedPlan, userComments, overrideMsg) {
         persona: '',
         template_content: '',
         source_references: sourcesData.map(s => (s.type === 'local' && s.content) ? `--- Source: ${s.name} ---\n${s.content}` : s.name),
+        rag_collections: getSelectedRagCollections(),
         source_name: sourcesData.length > 0 ? sourcesData[0].name : '',
         language: getSelectedArtefactLanguage()
     };
@@ -3834,6 +3856,48 @@ function renderSavedChatsList() {
             </div>
         `;
     }).join('');
+}
+
+// --- Knowledge Base (SQLite RAG) Helpers ---
+let ragCollectionsCache = [];
+
+async function loadRagCollections() {
+    try {
+        const res = await fetch('/api/rag/collections');
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') return;
+        ragCollectionsCache = data.collections || [];
+        renderRagCheckboxes();
+    } catch (e) {
+        console.warn('Failed to load RAG collections', e);
+    }
+}
+
+function renderRagCheckboxes() {
+    const box = document.getElementById('ragCollectionCheckboxes');
+    if (!box) return;
+    const personalCols = ragCollectionsCache.filter(c => c.scope !== 'global');
+    if (!personalCols.length) {
+        box.innerHTML = '<span style="color:var(--outline); font-size:11px;">No personal Knowledge Bases yet. Upload files into your <code>knowledge_base</code> folder in File Explorer. Global Knowledge Bases are configured per Artefact Type.</span>';
+        return;
+    }
+    const prevChecked = new Set(getSelectedRagCollections());
+    box.innerHTML = personalCols.map(c => {
+        const badge = '<span style="background:#e6f4ea; color:#137333; padding:1px 5px; border-radius:4px; font-size:10px; font-weight:600;">Personal</span>';
+        const checked = prevChecked.has(c.slug) ? 'checked' : '';
+        return `
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; padding:2px 0;">
+                <input type="checkbox" class="rag-col-cb" value="${escHtml(c.slug)}" ${checked}>
+                <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escHtml(c.description || c.name)}">${escHtml(c.name)}</span>
+                ${badge}
+                <span style="color:var(--outline); font-size:10.5px;">${c.doc_count}d</span>
+            </label>
+        `;
+    }).join('');
+}
+
+function getSelectedRagCollections() {
+    return Array.from(document.querySelectorAll('.rag-col-cb:checked')).map(el => el.value);
 }
 </script>
 </body>

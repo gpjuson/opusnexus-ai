@@ -404,14 +404,32 @@ const WorkflowManager = (() => {
     }
 
     function toggleMetaPromptDock() {
+        const dock = document.getElementById('wfMetaPromptDock');
+        const resizer = document.getElementById('wfMetaDockResizer');
         const body = document.getElementById('wfMetaPromptBody');
         const btn = document.getElementById('wfMetaPromptToggleBtn');
         if (!body || !btn) return;
         const isHidden = body.style.display === 'none';
-        body.style.display = isHidden ? 'flex' : 'none';
-        btn.innerHTML = isHidden
-            ? '<span class="material-symbols-outlined" style="font-size: 15px;">expand_more</span> Hide'
-            : '<span class="material-symbols-outlined" style="font-size: 15px;">expand_less</span> Show';
+        if (isHidden) {
+            body.style.display = 'flex';
+            if (dock) {
+                dock.style.minHeight = '110px';
+                dock.style.height = dock.dataset.prevHeight || '';
+                dock.style.padding = '10px 16px';
+            }
+            if (resizer) resizer.style.display = 'flex';
+            btn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 15px;">expand_more</span> Hide';
+        } else {
+            if (dock) {
+                dock.dataset.prevHeight = dock.style.height || '';
+                dock.style.minHeight = '0';
+                dock.style.height = 'auto';
+                dock.style.padding = '6px 16px';
+            }
+            if (resizer) resizer.style.display = 'none';
+            body.style.display = 'none';
+            btn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 15px;">expand_less</span> Show';
+        }
     }
 
     function selectWorkflow(wfId) {
@@ -1433,6 +1451,14 @@ const WorkflowManager = (() => {
                     <input type="text" id="wfNodeCfg_output_type" class="text-input" value="${esc(cfg.output_type || 'auto')}" placeholder="auto, java, py, docx, html, md, xlsx">
                 </div>
                 <div class="config-group">
+                    <label>Input Source (Chaining)</label>
+                    <input type="text" id="wfNodeCfg_input_from" class="text-input" value="${esc(cfg.input_from || '')}" placeholder="Auto (previous convert step), 'upload', or node ID (e.g. node_brd)">
+                </div>
+                <div class="config-group">
+                    <label>RAG Knowledge Base Collections (comma-separated slugs)</label>
+                    <input type="text" id="wfNodeCfg_rag_collections" class="text-input" value="${esc(Array.isArray(cfg.rag_collections) ? cfg.rag_collections.join(', ') : (cfg.rag_collections || ''))}" placeholder="e.g. global:tafj_documentation, user:admin:dev_standards">
+                </div>
+                <div class="config-group">
                     <label>Additional Conversion Instructions</label>
                     <textarea id="wfNodeCfg_instructions" class="instruction-area">${esc(cfg.instructions || '')}</textarea>
                 </div>
@@ -1456,11 +1482,16 @@ const WorkflowManager = (() => {
                         <option value="artefact_kind" ${cfg.condition_type === 'artefact_kind' ? 'selected' : ''}>Artefact Kind (Source Code vs Document)</option>
                         <option value="compile_success" ${cfg.condition_type === 'compile_success' ? 'selected' : ''}>Compilation Status (Success vs Error)</option>
                         <option value="review_approved" ${cfg.condition_type === 'review_approved' ? 'selected' : ''}>Human Document Review (Approved vs Unhappy)</option>
+                        <option value="criticality_high" ${cfg.condition_type === 'criticality_high' ? 'selected' : ''}>Criticality / Complexity Triage (Human Review Gate)</option>
                     </select>
                 </div>
                 <div class="config-group">
                     <label>Expected Value for TRUE Branch</label>
                     <input type="text" id="wfNodeCfg_expected" class="text-input" value="${esc(cfg.expected || 'true')}">
+                </div>
+                <div class="config-group">
+                    <label>Triage Criteria (for Criticality Triage)</label>
+                    <input type="text" id="wfNodeCfg_criteria" class="text-input" value="${esc(cfg.criteria || '')}" placeholder="e.g. security, core banking fee logic, high complexity">
                 </div>
             `;
         } else if (node.type === 'compile') {
@@ -1513,6 +1544,14 @@ const WorkflowManager = (() => {
                     <label>Target Branch</label>
                     <input type="text" id="wfNodeCfg_branch" class="text-input" value="${esc(cfg.branch || 'main')}">
                 </div>
+                <div class="config-group">
+                    <label>Base Branch (for Pull Request)</label>
+                    <input type="text" id="wfNodeCfg_base_branch" class="text-input" value="${esc(cfg.base_branch || 'main')}">
+                </div>
+                <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin:6px 0;">
+                    <input type="checkbox" id="wfNodeCfg_create_pr" ${cfg.create_pr ? 'checked' : ''}>
+                    Automatically raise GitHub Pull Request (uses <code>gh</code> CLI or <code>GITHUB_TOKEN</code>)
+                </label>
                 <div class="config-group">
                     <label>Shell / Batch / PowerShell Script Command (supports <code>{file}</code>, <code>{filename}</code>, <code>{repo_url}</code>, <code>{branch}</code>)</label>
                     <textarea id="wfNodeCfg_script_command" class="instruction-area">${esc(cfg.script_command || 'git add "{file}" && git commit -m "Add {filename}" && git push origin {branch}')}</textarea>
@@ -1654,10 +1693,10 @@ const WorkflowManager = (() => {
             return el.value.trim();
         };
 
-        ['server_folder', 'source_path', 'file_filter', 'engine', 'artefact', 'output_type', 'instructions',
-         'export_folder', 'auto_download', 'condition_type', 'expected',
+        ['server_folder', 'source_path', 'file_filter', 'engine', 'artefact', 'output_type', 'input_from', 'rag_collections', 'instructions',
+         'export_folder', 'auto_download', 'condition_type', 'expected', 'criteria',
          'os_type', 'script_command', 'max_retries', 'target_folder', 'operation',
-         'repo_url', 'branch', 'recipient', 'subject', 'body', 'include_review_url',
+         'repo_url', 'branch', 'base_branch', 'create_pr', 'recipient', 'subject', 'body', 'include_review_url',
          'reviewer_email', 'approved_folder', 'auto_review', 'auto_review_instructions'].forEach(k => {
             const v = readVal(`wfNodeCfg_${k}`);
             if (v !== undefined) node.config[k] = v;

@@ -101,20 +101,49 @@
                 if (data.error) { tbody.innerHTML = `<tr><td colspan="6">Error: ${data.error}</td></tr>`; return; }
 
                 const fmtDt = (iso) => iso ? new Date(iso).toLocaleString() : '—';
-                tbody.innerHTML = data.items.map(i => `
-                    <tr>
-                        <td><span class="material-symbols-outlined">${i.is_dir ? 'folder' : 'draft'}</span></td>
-                        <td><a href="${i.is_dir ? '#' : `/api/explorer_download?username=${USERNAME}&path=${path}${i.name}`}" onclick="${i.is_dir ? `loadExplorer('${path}${i.name}/'); return false;` : ''}">${i.name}</a></td>
+                tbody.innerHTML = data.items.map(i => {
+                    const isGlobalKb = i.rag_role === 'global_kb';
+                    const isPersonalKb = i.rag_role === 'personal_kb';
+                    const isKb = isGlobalKb || isPersonalKb;
+                    const iconName = i.is_dir ? (isGlobalKb ? 'public' : (isPersonalKb ? 'library_books' : 'folder')) : 'draft';
+                    const iconColor = isGlobalKb ? '#0d9488' : (isPersonalKb ? '#4f46e5' : (i.is_dir ? '#5c7aff' : '#74777f'));
+                    const rowStyle = isGlobalKb ? 'background:#f0fdfa;' : (isPersonalKb ? 'background:#f5f3ff;' : '');
+                    const ragTag = (i.is_dir && isKb)
+                        ? (i.rag_indexed
+                            ? ` <span style="font-size:10.5px; padding:2px 7px; border-radius:10px; background:${isGlobalKb ? '#ccfbf1' : '#e0e7ff'}; color:${isGlobalKb ? '#0f766e' : '#3730a3'}; font-weight:600;">${isGlobalKb ? 'Global RAG' : 'RAG Indexed'} · ${i.rag_doc_count}d</span>`
+                            : ` <span style="font-size:10.5px; padding:2px 7px; border-radius:10px; background:#fef3c7; color:#92400e; font-weight:600;">Not Indexed</span>`)
+                        : '';
+                    const subPath = path + i.name;
+                    const protBtns = i.is_protected
+                        ? ''
+                        : `<button class="btn-sm" style="background:#ffe3e3; color:#c92a2a;" onclick="explorerAction('delete', '${subPath}')">Delete</button>
+                           <button class="btn-sm" style="background:#eef1f6;" onclick="explorerAction('rename', '${subPath}')">Rename</button>`;
+                    const syncBtn = (i.is_dir && isKb)
+                        ? `<button class="btn-sm" style="background:${isGlobalKb ? '#ccfbf1' : '#e0e7ff'}; color:${isGlobalKb ? '#0f766e' : '#3730a3'};" onclick="syncExplorerRag('${subPath}')">Index</button> `
+                        : '';
+                    return `
+                    <tr style="${rowStyle}">
+                        <td><span class="material-symbols-outlined" style="color:${iconColor};">${iconName}</span></td>
+                        <td><a href="${i.is_dir ? '#' : `/api/explorer_download?username=${USERNAME}&path=${subPath}`}" onclick="${i.is_dir ? `loadExplorer('${subPath}/'); return false;` : ''}" style="font-weight:${isKb ? '600' : '400'};">${i.name}</a>${ragTag}</td>
                         <td>${fmtDt(i.created_at)}</td>
                         <td>${fmtDt(i.modified_at)}</td>
                         <td>${i.size}</td>
-                        <td>
-                            <button class="btn-sm" style="background:#ffe3e3; color:#c92a2a;" onclick="explorerAction('delete', '${path}${i.name}')">Delete</button>
-                            <button class="btn-sm" style="background:#eef1f6;" onclick="explorerAction('rename', '${path}${i.name}')">Rename</button>
-                        </td>
-                    </tr>
-                `).join('');
+                        <td>${syncBtn}${protBtns}</td>
+                    </tr>`;
+                }).join('');
             } catch (e) { console.error(e); }
+        }
+
+        async function syncExplorerRag(targetPath) {
+            const res = await fetch('/api/rag/sync_folder', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path: targetPath })
+            });
+            const data = await res.json();
+            if (!res.ok) { alert(data.error || 'Index failed'); return; }
+            alert(`Indexed: ${data.sync.indexed} new/updated, ${data.sync.skipped} unchanged (${data.sync.chunks} chunks).`);
+            loadExplorer(document.getElementById('explorerPath').value);
         }
 
         async function explorerAction(action, targetPath) {

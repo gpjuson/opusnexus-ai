@@ -79,6 +79,7 @@
                     <div class="admin-tab" onclick="switchAdminView('models', this)">AI Models</div>
                     <div class="admin-tab" onclick="switchAdminView('aiproviders', this)">AI Providers</div>
                     <div class="admin-tab" onclick="switchAdminView('settings', this)">System Preferences</div>
+                    <div class="admin-tab" onclick="switchAdminView('rag', this)">Knowledge Base (RAG)</div>
                     <div class="admin-tab" onclick="switchAdminView('audit', this)">Audit Logs</div>
                 </div>
 
@@ -580,6 +581,7 @@
             if (view === 'models') loadAndRenderModels(content);
             if (view === 'aiproviders') loadAndRenderAiProviders(content);
             if (view === 'settings') loadAndRenderSettings(content);
+            if (view === 'rag') loadAndRenderRag(content);
             if (view === 'audit') loadAndRenderAudit(content);
         }
 
@@ -2185,6 +2187,139 @@
             } catch(e) {
                 container.innerHTML = `<h3>Audit Logs</h3><div class="badge badge-error">Failed to load logs.</div>`;
             }
+        }
+
+        async function loadAndRenderRag(container) {
+            container.innerHTML = `<h3>Global &amp; Shared Knowledge Base (SQLite RAG)</h3><div style="color:#666; font-size:13px; margin-top:8px;">Loading Knowledge Bases...</div>`;
+            try {
+                const res = await fetch('/api/rag/collections');
+                const data = await res.json();
+                if (!res.ok) {
+                    container.innerHTML = `<h3>Knowledge Base (RAG)</h3><div class="badge badge-error">${escapeHtml(data.error || 'Failed to load')}</div>`;
+                    return;
+                }
+                const cols = data.collections || [];
+                const globalCols = cols.filter(c => c.scope === 'global');
+
+                let html = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                        <div>
+                            <h3 style="margin:0;">Global &amp; Shared Knowledge Base (SQLite RAG)</h3>
+                            <div style="font-size:12px; color:#5f6368; margin-top:4px;">Shared reference collections indexed once by Admins and immediately selectable by all users in Nexus Studio &amp; Workflow Manager.</div>
+                        </div>
+                    </div>
+
+                    <div style="background:#eef4ff; border:1px solid #c2d7ff; border-radius:8px; padding:12px 14px; font-size:12.5px; line-height:1.55; color:#1e3a5f; margin-bottom:16px;">
+                        <strong>Admin Indexing Guide — Recommended Shared Artefacts:</strong>
+                        <ul style="margin:6px 0 4px 18px; padding:0;">
+                            <li><strong>Core Banking Configuration &amp; User Manuals:</strong> <code>.pdf</code>, <code>.docx</code>, <code>.xlsx</code> (TAFJ guides, parameter tables, local reference matrices)</li>
+                            <li><strong>Enterprise Development Standards:</strong> <code>.docx</code>, <code>.pdf</code>, <code>.md</code>, <code>.txt</code> (coding conventions, security/DLP guidelines, naming rules)</li>
+                            <li><strong>Architecture Diagrams &amp; Blueprints:</strong> <code>.png</code>, <code>.jpg</code>, <code>.svg</code>, <code>.docx</code> (solution architecture, integration flows)</li>
+                            <li><strong>Reference Templates &amp; Sample Code:</strong> <code>.java</code>, <code>.py</code>, <code>.b</code>, <code>.sql</code>, <code>.json</code>, <code>.xml</code></li>
+                        </ul>
+                        <span style="color:#4b5563;"><em>Transient folders (<code>workflow_workspace/</code>, <code>exports/</code>, <code>bulk_test_out/</code>) are automatically excluded.</em></span>
+                    </div>
+
+                    <div style="border:1px solid #dadce0; border-radius:8px; padding:14px; background:#fff; margin-bottom:16px;">
+                        <div style="font-weight:600; font-size:13.5px; margin-bottom:10px;">Create Global Knowledge Base</div>
+                        <div style="display:grid; grid-template-columns: 1fr 1.2fr 1.2fr auto; gap:8px; align-items:center;">
+                            <input type="text" id="adminRagName" class="text-input" placeholder="Name (e.g. Core Banking Manuals)">
+                            <input type="text" id="adminRagDesc" class="text-input" placeholder="Description...">
+                            <input type="text" id="adminRagFolder" class="text-input" placeholder="Optional server folder (leave blank for auto)">
+                            <button class="btn-primary" onclick="adminCreateGlobalRag()" style="padding:8px 14px; font-size:12px;">Create &amp; Index</button>
+                        </div>
+                    </div>
+
+                    <div style="border:1px solid #dadce0; border-radius:8px; padding:14px; background:#fff; margin-bottom:16px;">
+                        <div style="font-weight:600; font-size:13.5px; margin-bottom:10px;">Upload &amp; Auto-Index Shared Reference Files</div>
+                        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                            <select id="adminRagUploadSlug" class="dropdown" style="flex:1; min-width:220px;">
+                                ${globalCols.length ? globalCols.map(c => `<option value="${escapeHtml(c.slug)}">${escapeHtml(c.name)}</option>`).join('') : '<option value="">Create a Global Knowledge Base first...</option>'}
+                            </select>
+                            <input type="file" id="adminRagUploadFiles" multiple
+                                accept=".docx,.xlsx,.xls,.pdf,.csv,.md,.txt,.json,.xml,.yaml,.yml,.sql,.html,.java,.py,.b,.bp,.h,.sh,.ksh,.png,.jpg,.jpeg,.gif,.webp,.svg"
+                                style="flex:1.4; font-size:12px;">
+                            <button class="btn-primary" onclick="adminUploadGlobalRag()" style="padding:8px 14px; font-size:12px;">Upload &amp; Index</button>
+                        </div>
+                        <div id="adminRagUploadStatus" style="font-size:12px; color:#5f6368; margin-top:6px;"></div>
+                    </div>
+
+                    <div class="table-container"><table class="data-table">
+                        <thead><tr><th>Name</th><th>Scope</th><th>Slug</th><th>Docs</th><th>Chunks</th><th>Last Indexed</th><th>Actions</th></tr></thead>
+                        <tbody>
+                `;
+                cols.forEach(c => {
+                    const scopeBadge = c.scope === 'global'
+                        ? '<span class="badge badge-success">Global</span>'
+                        : `<span class="badge badge-queued">User (${escapeHtml(c.owner)})</span>`;
+                    html += `
+                        <tr>
+                            <td><strong>${escapeHtml(c.name)}</strong><div style="font-size:11px; color:#5f6368;">${escapeHtml(c.description || c.folder_path)}</div></td>
+                            <td>${scopeBadge}</td>
+                            <td><code style="font-size:11px;">${escapeHtml(c.slug)}</code></td>
+                            <td>${c.doc_count}</td>
+                            <td>${c.chunk_count}</td>
+                            <td style="font-size:11.5px;">${c.last_indexed_at ? new Date(c.last_indexed_at).toLocaleString() : 'Not yet indexed'}</td>
+                            <td style="white-space:nowrap;">
+                                <button class="btn-secondary btn-sm" onclick="adminSyncRag('${escapeHtml(c.slug)}')" style="font-size:11px; padding:4px 8px;">Re-index</button>
+                                <button class="btn-secondary btn-sm" onclick="adminDeleteRag('${escapeHtml(c.slug)}')" style="font-size:11px; padding:4px 8px; color:#ba1a1a;">Delete</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                html += `</tbody></table></div>`;
+                container.innerHTML = html;
+            } catch (e) {
+                container.innerHTML = `<h3>Knowledge Base (RAG)</h3><div class="badge badge-error">Failed to load Knowledge Bases.</div>`;
+            }
+        }
+
+        async function adminCreateGlobalRag() {
+            const name = (document.getElementById('adminRagName').value || '').trim();
+            const description = (document.getElementById('adminRagDesc').value || '').trim();
+            const folder_path = (document.getElementById('adminRagFolder').value || '').trim();
+            if (!name) { alert('Please enter a Knowledge Base name.'); return; }
+            const res = await fetch('/api/rag/collections', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, description, folder_path, scope: 'global', auto_sync: true })
+            });
+            const data = await res.json();
+            if (!res.ok) { alert(data.error || 'Failed to create Global Knowledge Base'); return; }
+            loadAndRenderRag(document.getElementById('adminContent'));
+        }
+
+        async function adminUploadGlobalRag() {
+            const slug = document.getElementById('adminRagUploadSlug').value;
+            const input = document.getElementById('adminRagUploadFiles');
+            const statusEl = document.getElementById('adminRagUploadStatus');
+            if (!slug) { alert('Please create/select a Global Knowledge Base first.'); return; }
+            if (!input.files || !input.files.length) { alert('Please select one or more files.'); return; }
+            const fd = new FormData();
+            for (const f of input.files) fd.append('files', f);
+            if (statusEl) statusEl.textContent = `Uploading & indexing ${input.files.length} file(s)...`;
+            const res = await fetch(`/api/rag/collections/${encodeURIComponent(slug)}/upload`, { method: 'POST', body: fd });
+            const data = await res.json();
+            if (!res.ok) {
+                if (statusEl) statusEl.textContent = `Error: ${data.error || 'Upload failed'}`;
+                return;
+            }
+            loadAndRenderRag(document.getElementById('adminContent'));
+        }
+
+        async function adminSyncRag(slug) {
+            const res = await fetch(`/api/rag/collections/${encodeURIComponent(slug)}/sync`, { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok) { alert(data.error || 'Re-index failed'); return; }
+            alert(`Re-index complete: ${data.sync.indexed} indexed, ${data.sync.skipped} unchanged, ${data.sync.deleted} removed (${data.sync.chunks} chunks).`);
+            loadAndRenderRag(document.getElementById('adminContent'));
+        }
+
+        async function adminDeleteRag(slug) {
+            if (!confirm(`Remove Knowledge Base '${slug}' from the RAG index?`)) return;
+            const res = await fetch(`/api/rag/collections/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+            if (!res.ok) { const d = await res.json(); alert(d.error || 'Delete failed'); return; }
+            loadAndRenderRag(document.getElementById('adminContent'));
         }
 
         // Initialize default view
