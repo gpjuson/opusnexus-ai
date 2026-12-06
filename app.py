@@ -7605,6 +7605,8 @@ def resume_review_workflow(token):
 def _ensure_default_rag_collections():
     import rag_engine
     rag_engine.init_rag_db()
+    rag_engine.reconcile_collection_paths(os.path.abspath("."))
+
     tafj_dir = os.path.abspath(os.path.join("static", "templates", "temenos_documentation_tafj"))
     if os.path.isdir(tafj_dir):
         rag_engine.ensure_collection(
@@ -7615,6 +7617,50 @@ def _ensure_default_rag_collections():
             description="Shared Temenos TAFJ & jBASE technical reference PDFs",
             slug="global:tafj_documentation",
         )
+
+    # Auto-register Global Knowledge Base root or subfolders if they exist on disk
+    gkb_root = os.path.abspath("global_knowledge_base")
+    if os.path.isdir(gkb_root):
+        has_root_files = any(
+            os.path.isfile(os.path.join(gkb_root, f)) and not f.startswith(".")
+            for f in os.listdir(gkb_root)
+        )
+        sub_dirs = [
+            d for d in sorted(os.listdir(gkb_root))
+            if os.path.isdir(os.path.join(gkb_root, d)) and not d.startswith(".")
+        ]
+        if has_root_files or not sub_dirs:
+            rag_engine.ensure_collection(
+                name="Global Knowledge Base",
+                scope="global",
+                owner="*",
+                folder_path=gkb_root,
+                description="Explorer folder: /global_knowledge_base/",
+            )
+        for sub in sub_dirs:
+            sub_abs = os.path.join(gkb_root, sub)
+            rag_engine.ensure_collection(
+                name=sub,
+                scope="global",
+                owner="*",
+                folder_path=sub_abs,
+                description=f"Explorer folder: /global_knowledge_base/{sub}/",
+            )
+
+    # Auto-register Personal Knowledge Base folders under server_documents/<user>/knowledge_base
+    if os.path.isdir(BASE_USER_DIR):
+        for uname in sorted(os.listdir(BASE_USER_DIR)):
+            if uname.startswith("."):
+                continue
+            kb_dir = os.path.join(os.path.abspath(BASE_USER_DIR), uname, "knowledge_base")
+            if os.path.isdir(kb_dir):
+                rag_engine.ensure_collection(
+                    name="Personal Knowledge Base",
+                    scope="user",
+                    owner=uname,
+                    folder_path=kb_dir,
+                    description=f"Explorer folder: /{uname}/knowledge_base/",
+                )
 
 
 def _get_rag_collection_folder(scope, username, name):

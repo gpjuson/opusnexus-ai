@@ -132,7 +132,10 @@ def ensure_collection(name, scope, owner, folder_path, description="", slug=None
     os.makedirs(abs_folder, exist_ok=True)
 
     with _connect(db_path) as conn:
-        row = conn.execute("SELECT * FROM collections WHERE slug = ?", (col_slug,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM collections WHERE slug = ? OR folder_path = ?",
+            (col_slug, abs_folder)
+        ).fetchone()
         if row:
             conn.execute(
                 "UPDATE collections SET name = ?, folder_path = ?, description = COALESCE(NULLIF(?, ''), description) WHERE id = ?",
@@ -720,6 +723,9 @@ class _IndexManager:
         reader = file_reader_fn or _default_file_reader
         try:
             init_rag_db(db_path)
+            reconciled = reconcile_collection_paths(db_path=db_path)
+            if reconciled:
+                self._log(f"Remapped {len(reconciled)} collection path(s) to current server root")
             all_cols = list_collections(include_global=True, db_path=db_path)
             if slugs:
                 slug_set = set(slugs)
@@ -1019,10 +1025,54 @@ def diagnose_index(db_path=None):
     return {"healthy": healthy, "checks": checks}
 
 
+def _extract_relative_app_suffix(raw_path):
+    """Extract a known workspace-relative suffix (e.g. global_knowledge_base/..., server_documents/..., static/templates/...) from a stored path."""
+    norm = (raw_path or "").replace("\\", "/")
+    for marker in ("global_knowledge_base", "server_documents", "static/templates"):
+        idx = norm.find("/" + marker)
+        if idx != -1:
+            return norm[idx + 1:].strip("/")
+        if norm.startswith(marker):
+            return norm.strip("/")
+    return ""
+
+
+def reconcile_collection_paths(app_root=None, db_path=None):
+    """Remap stale collection folder_path and document abs_path values (e.g. copied from another machine) to the current server root."""
+    init_rag_db(db_path)
+    root = os.path.abspath(app_root or ".")
+    updated = []
+    with _connect(db_path) as conn:
+        cols = conn.execute("SELECT id, slug, name, folder_path FROM collections").fetchall()
+        for col in cols:
+            fp = col["folder_path"] or ""
+            abs_fp = os.path.abspath(fp) if fp else ""
+            # Remap if the stored path doesn't exist on this machine OR points outside the current app root
+            needs_remap = (not fp) or (not os.path.isdir(abs_fp)) or (not (abs_fp == root or abs_fp.startswith(root + os.sep)))
+            if not needs_remap:
+                continue
+            suffix = _extract_relative_app_suffix(fp)
+            if not suffix:
+                continue
+            candidate = os.path.abspath(os.path.join(root, suffix))
+            if os.path.isdir(candidate) and candidate != fp:
+                conn.execute("UPDATE collections SET folder_path = ? WHERE id = ?", (candidate, col["id"]))
+                docs = conn.execute("SELECT id, rel_path FROM documents WHERE collection_id = ?", (col["id"],)).fetchall()
+                for d in docs:
+                    new_abs = os.path.abspath(os.path.join(candidate, d["rel_path"]))
+                    conn.execute("UPDATE documents SET abs_path = ? WHERE id = ?", (new_abs, d["id"]))
+                updated.append({"slug": col["slug"], "old_path": fp, "new_path": candidate})
+    return updated
+
+
 def repair_index(action, db_path=None):
     init_rag_db(db_path)
     path = db_path or get_default_rag_db_path()
     actions_done = []
+
+    if action in ("reconcile_paths", "full_repair"):
+        remapped = reconcile_collection_paths(db_path=path)
+        actions_done.append(f"Remapped {len(remapped)} stale collection path(s) to current server root")
 
     if action in ("prune_orphans", "full_repair"):
         with _connect(path) as conn:

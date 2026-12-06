@@ -10555,6 +10555,7 @@
                         </div>
                         ${canWrite ? `
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button class="btn-secondary btn-sm" onclick="runRagRepair('reconcile_paths')" style="padding:6px 12px;">Remap Server Paths</button>
                             <button class="btn-secondary btn-sm" onclick="runRagRepair('prune_orphans')" style="padding:6px 12px;">Prune Orphans &amp; Missing Files</button>
                             <button class="btn-secondary btn-sm" onclick="runRagRepair('rebuild_fts')" style="padding:6px 12px;">Rebuild FTS5 Index</button>
                             <button class="btn-secondary btn-sm" onclick="runRagRepair('vacuum')" style="padding:6px 12px;">Vacuum &amp; Optimize</button>
