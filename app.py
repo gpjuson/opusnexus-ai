@@ -416,6 +416,11 @@ class GlobalSettings(db.Model):
     password_expiration_months = db.Column(db.Integer, default=6)
     inactivity_timeout_minutes = db.Column(db.Integer, default=30)
     max_failed_login_attempts = db.Column(db.Integer, default=5)
+    # Chat settings & guardrails
+    chat_guardrails = db.Column(db.Text, nullable=True)
+    chat_system_prompt = db.Column(db.Text, nullable=True)
+    chat_allow_web_search = db.Column(db.Boolean, default=True)
+    chat_rag_top_k = db.Column(db.Integer, default=8)
     # The following fields are deprecated in favor of AiProvider model
     gemini_api_key = db.Column(db.String(255), nullable=True)
     copilot_api_key = db.Column(db.String(255), nullable=True)
@@ -503,7 +508,11 @@ class SavedChat(db.Model):
     module = db.Column(db.String(50), nullable=False)
     messages = db.Column(db.Text, nullable=False)
     username = db.Column(db.String(100), nullable=True)
+    is_pinned = db.Column(db.Boolean, default=False)
+    tag_icon = db.Column(db.String(50), nullable=True, default='forum')
+    tag_color = db.Column(db.String(30), nullable=True, default='#006494')
     created_at = db.Column(db.DateTime, default=db.func.current_timestamp())
+    updated_at = db.Column(db.DateTime, default=db.func.current_timestamp())
 
 class AiUsageLog(db.Model):
     __tablename__ = 'ai_usage_log'
@@ -1367,6 +1376,14 @@ with app.app_context():
         "ALTER TABLE role_features ADD COLUMN access_level VARCHAR(20) DEFAULT 'write'",
         "ALTER TABLE workflow_definition ADD COLUMN tag_icon VARCHAR(50) DEFAULT 'account_tree'",
         "ALTER TABLE workflow_definition ADD COLUMN tag_color VARCHAR(30) DEFAULT '#006494'",
+        "ALTER TABLE global_settings ADD COLUMN chat_guardrails TEXT",
+        "ALTER TABLE global_settings ADD COLUMN chat_system_prompt TEXT",
+        "ALTER TABLE global_settings ADD COLUMN chat_allow_web_search BOOLEAN DEFAULT TRUE",
+        "ALTER TABLE global_settings ADD COLUMN chat_rag_top_k INTEGER DEFAULT 8",
+        "ALTER TABLE saved_chat ADD COLUMN is_pinned BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE saved_chat ADD COLUMN tag_icon VARCHAR(50) DEFAULT 'forum'",
+        "ALTER TABLE saved_chat ADD COLUMN tag_color VARCHAR(30) DEFAULT '#006494'",
+        "ALTER TABLE saved_chat ADD COLUMN updated_at TIMESTAMP",
     ]:
         try:
             db.session.execute(db.text(_ddl))
@@ -1452,6 +1469,7 @@ with app.app_context():
     features_to_seed = [
         # Dashboard & Workspace Features
         ('Nexus Studio', 'Access to Nexus Studio (Document & Code Analysis)'),
+        ('AI Chat', 'Access to AI RAG Chat on the Dashboard'),
         ('Bulk Upload', 'Access to Bulk Processor Operations'),
         ('Workflow Manager', 'Access to Workflow Manager & Automation Engine'),
         ('File Explorer', 'Access to Server File Explorer'),
@@ -1474,6 +1492,7 @@ with app.app_context():
         ('DLP Patterns', 'Access to DLP Patterns'),
         ('Languages', 'Access to Languages'),
         ('Policies & Quotas', 'Access to Policies & Quotas'),
+        ('Chat Settings', 'Access to Chat Settings & Guardrails in System Administration'),
         ('RAG Indexing', 'Monitor and manage SQLite RAG indexing, threads, repair, and backups'),
         ('Audit Logs', 'Access to Audit Logs')
     ]
@@ -1528,7 +1547,7 @@ with app.app_context():
         db.session.add_all([developer_role, analyst_role, admin_role])
         db.session.commit()
         
-        for fname in ('Nexus Studio', 'Workflow Manager', 'File Explorer', 'My Preferences', 'AI Usage & Meter') + file_explorer_perm_names:
+        for fname in ('Nexus Studio', 'AI Chat', 'Workflow Manager', 'File Explorer', 'My Preferences', 'AI Usage & Meter') + file_explorer_perm_names:
             feat = Feature.query.filter_by(name=fname).first()
             if feat:
                 db.session.add(RoleFeatures(role_id=developer_role.id, feature_id=feat.id, access_level='write'))
@@ -1555,11 +1574,11 @@ with app.app_context():
                     db.session.add(RoleFeatures(role_id=admin_role.id, feature_id=feat.id, access_level='write'))
             db.session.commit()
 
-        # If 'My Preferences', 'AI Usage & Meter', or 'Workflow Manager' was newly seeded, grant it to Developer and Analyst roles by default
+        # If 'My Preferences', 'AI Usage & Meter', 'Workflow Manager', or 'AI Chat' was newly seeded, grant it to Developer and Analyst roles by default
         for rname in ('Developer', 'Analyst', 'Nexus Studio'):
             r_obj = Role.query.filter_by(name=rname).first()
             if r_obj:
-                for fname in ('My Preferences', 'AI Usage & Meter', 'Workflow Manager'):
+                for fname in ('My Preferences', 'AI Usage & Meter', 'Workflow Manager', 'AI Chat'):
                     if fname in newly_seeded_features:
                         feat = Feature.query.filter_by(name=fname).first()
                         if feat and not RoleFeatures.query.filter_by(role_id=r_obj.id, feature_id=feat.id).first():
@@ -1935,6 +1954,7 @@ def log_user_access():
 
 DASHBOARD_FEATURE_NAMES = [
     'Nexus Studio',
+    'AI Chat',
     'Bulk Upload',
     'Workflow Manager',
     'File Explorer',
@@ -1961,6 +1981,7 @@ ADMIN_OPTION_FEATURE_NAMES = [
     'DLP Patterns',
     'Languages',
     'Policies & Quotas',
+    'Chat Settings',
     'RAG Indexing',
     'Audit Logs'
 ]
@@ -2576,6 +2597,51 @@ def manage_settings():
         except Exception as e:
             db.session.rollback()
             return jsonify({"error": str(e)}), 500
+
+@app.route('/api/chat_settings', methods=['GET', 'POST'])
+def manage_chat_settings():
+    require_write = (request.method == 'POST')
+    if require_write:
+        if not has_feature_access('Chat Settings', require_write=True):
+            return jsonify({"error": "Forbidden: Insufficient permissions for Chat Settings"}), 403
+    else:
+        if not (has_feature_access('Chat Settings', require_write=False) or has_feature_access('AI Chat', require_write=False)):
+            return jsonify({"error": "Forbidden: Insufficient permissions for Chat Settings"}), 403
+
+    settings = GlobalSettings.query.first()
+    if not settings:
+        settings = GlobalSettings(password_expiration_months=6, inactivity_timeout_minutes=30)
+        db.session.add(settings)
+        db.session.commit()
+
+    if request.method == 'GET':
+        return jsonify({
+            "chat_guardrails": settings.chat_guardrails or "",
+            "chat_system_prompt": settings.chat_system_prompt or "",
+            "chat_allow_web_search": True if settings.chat_allow_web_search is None else bool(settings.chat_allow_web_search),
+            "chat_rag_top_k": int(settings.chat_rag_top_k or 8)
+        })
+
+    data = request.json or {}
+    if 'chat_guardrails' in data:
+        settings.chat_guardrails = data.get('chat_guardrails') or ""
+    if 'chat_system_prompt' in data:
+        settings.chat_system_prompt = data.get('chat_system_prompt') or ""
+    if 'chat_allow_web_search' in data:
+        settings.chat_allow_web_search = bool(data.get('chat_allow_web_search'))
+    if 'chat_rag_top_k' in data:
+        try:
+            settings.chat_rag_top_k = max(1, min(30, int(data.get('chat_rag_top_k', 8))))
+        except Exception:
+            settings.chat_rag_top_k = 8
+
+    try:
+        db.session.commit()
+        log_audit(session.get('username'), "Update Chat Settings", "Updated AI Chat settings and guardrails")
+        return jsonify({"status": "success"})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"error": str(e)}), 500
 
 @app.route('/api/audit', methods=['GET', 'DELETE'])
 def get_audit_logs():
@@ -5545,45 +5611,51 @@ def analyze_instructions():
         print("Error in analyze_instructions:", e)
         return jsonify({"instructions": [msg.get('content', '') for msg in messages if msg.get('role') == 'user']})
 
-@app.route('/api/saved_chats', methods=['GET', 'POST', 'DELETE'])
+@app.route('/api/saved_chats', methods=['GET', 'POST', 'PATCH', 'DELETE'])
 def manage_saved_chats():
     auth_user_obj, err_resp = authenticate_api_or_session()
     if err_resp:
         return err_resp
     username = auth_user_obj.username
+    if not username:
+        return jsonify({"error": "Unauthorized"}), 401
     
     if request.method == 'GET':
         module = request.args.get('module')
+        q = (request.args.get('q') or '').strip().lower()
         query = SavedChat.query.filter_by(username=username)
         if module:
             query = query.filter_by(module=module)
-        chats = query.order_by(SavedChat.created_at.desc()).all()
+        chats = query.order_by(SavedChat.is_pinned.desc(), SavedChat.updated_at.desc(), SavedChat.created_at.desc()).all()
         result = []
         for c in chats:
             try:
                 msgs = json.loads(c.messages)
             except Exception:
                 msgs = []
+            if q:
+                haystack = (c.description or '').lower() + ' ' + ' '.join(
+                    str(m.get('content', '') or '') for m in msgs if isinstance(m, dict)
+                ).lower()
+                if q not in haystack:
+                    continue
             result.append({
                 "id": c.chat_id,
                 "description": c.description,
                 "module": c.module,
                 "messages": msgs,
-                "username": c.username
+                "username": c.username,
+                "is_pinned": bool(c.is_pinned),
+                "tag_icon": c.tag_icon or 'forum',
+                "tag_color": c.tag_color or '#006494',
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+                "updated_at": c.updated_at.isoformat() if c.updated_at else (c.created_at.isoformat() if c.created_at else None)
             })
         return jsonify(result)
         
-    elif request.method == 'POST':
+    elif request.method in ('POST', 'PATCH'):
         data = request.json or {}
         chat_id = data.get('id')
-        description = data.get('description', '')
-        module = data.get('module', '')
-        messages = data.get('messages', [])
-        
-        if not description or not module:
-            return jsonify({"error": "Description and module are required"}), 400
-            
-        messages_str = json.dumps(messages)
         
         chat = None
         if chat_id:
@@ -5591,31 +5663,58 @@ def manage_saved_chats():
             if existing_any and existing_any.username and existing_any.username != username:
                 return jsonify({"error": "Access denied: Cannot modify another user's saved chat"}), 403
             chat = existing_any
-            
+
         if chat:
-            chat.description = description
-            chat.messages = messages_str
+            if 'description' in data and (data.get('description') or '').strip():
+                chat.description = data['description'].strip()[:255]
+            if 'messages' in data:
+                chat.messages = json.dumps(data.get('messages') or [])
+            if 'is_pinned' in data:
+                chat.is_pinned = bool(data.get('is_pinned'))
+            if 'tag_icon' in data and data.get('tag_icon'):
+                chat.tag_icon = str(data.get('tag_icon'))[:50]
+            if 'tag_color' in data and data.get('tag_color'):
+                chat.tag_color = str(data.get('tag_color'))[:30]
             chat.username = username
+            chat.updated_at = datetime.utcnow()
         else:
+            description = (data.get('description') or '').strip()
+            module = (data.get('module') or '').strip()
+            messages = data.get('messages', [])
+            if not description or not module:
+                return jsonify({"error": "Description and module are required"}), 400
             if not chat_id:
                 import time, random
                 chat_id = f"chat_{int(time.time())}_{random.randint(1000, 9999)}"
             chat = SavedChat(
                 chat_id=chat_id,
-                description=description,
+                description=description[:255],
                 module=module,
-                messages=messages_str,
-                username=username
+                messages=json.dumps(messages),
+                username=username,
+                is_pinned=bool(data.get('is_pinned', False)),
+                tag_icon=str(data.get('tag_icon') or 'forum')[:50],
+                tag_color=str(data.get('tag_color') or '#006494')[:30],
+                updated_at=datetime.utcnow()
             )
             db.session.add(chat)
             
         db.session.commit()
+        try:
+            saved_msgs = json.loads(chat.messages)
+        except Exception:
+            saved_msgs = []
         return jsonify({
             "id": chat.chat_id,
             "description": chat.description,
             "module": chat.module,
-            "messages": messages,
-            "username": chat.username
+            "messages": saved_msgs,
+            "username": chat.username,
+            "is_pinned": bool(chat.is_pinned),
+            "tag_icon": chat.tag_icon or 'forum',
+            "tag_color": chat.tag_color or '#006494',
+            "created_at": chat.created_at.isoformat() if chat.created_at else None,
+            "updated_at": chat.updated_at.isoformat() if chat.updated_at else None
         })
         
     elif request.method == 'DELETE':
@@ -5637,6 +5736,456 @@ def manage_saved_chats():
             SavedChat.query.filter_by(username=username).delete()
             db.session.commit()
             return jsonify({"success": True})
+
+
+def _search_web_duckduckgo(query_text, max_results=5):
+    """Perform a lightweight web search via DuckDuckGo HTML endpoint."""
+    import requests
+    from bs4 import BeautifulSoup
+    from urllib.parse import urlparse, parse_qs, unquote
+
+    results = []
+    q = (query_text or "").strip()
+    if not q:
+        return results
+    try:
+        resp = requests.post(
+            "https://html.duckduckgo.com/html/",
+            data={"q": q},
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; OpusNexusAI/1.0)"
+            },
+            timeout=6
+        )
+        if resp.status_code != 200:
+            return results
+        soup = BeautifulSoup(resp.text, "html.parser")
+        for item in soup.select(".result"):
+            title_el = item.select_one(".result__a")
+            snippet_el = item.select_one(".result__snippet")
+            if not title_el:
+                continue
+            raw_href = title_el.get("href", "")
+            url = raw_href
+            if "uddg=" in raw_href:
+                try:
+                    parsed = urlparse(raw_href)
+                    uddg = parse_qs(parsed.query).get("uddg", [])
+                    if uddg:
+                        url = unquote(uddg[0])
+                except Exception:
+                    pass
+            results.append({
+                "title": title_el.get_text(" ", strip=True),
+                "url": url,
+                "snippet": snippet_el.get_text(" ", strip=True) if snippet_el else ""
+            })
+            if len(results) >= max_results:
+                break
+    except Exception:
+        pass
+    return results
+
+
+def _invoke_chat_ai(active_provider, model_choice, prompt, extracted_images=None, thinking_level='Medium'):
+    """Invoke the active AI provider for dashboard RAG chat (supports multimodal images)."""
+    extracted_images = extracted_images or []
+    provider_type = active_provider.provider_type if active_provider else 'gemini'
+    raw_api_key = (active_provider.api_key if active_provider and active_provider.api_key else "").strip()
+    api_key = raw_api_key if provider_type in ('ollama', 'vllm', 'bedrock') else (raw_api_key or GEMINI_API_KEY)
+    org_id = active_provider.org_id if active_provider else ""
+    base_url = active_provider.base_url if active_provider else ""
+
+    input_tokens = 0
+    output_tokens = 0
+    total_tokens = 0
+    output = ""
+
+    if provider_type in ('chatgpt', 'vllm'):
+        import urllib.request
+        url = _normalize_local_provider_url('vllm', base_url) if provider_type == 'vllm' else (base_url or "https://api.openai.com/v1/chat/completions")
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        if org_id:
+            headers["OpenAI-Organization"] = org_id
+        if extracted_images:
+            user_content = [{"type": "text", "text": prompt}]
+            for img in extracted_images[:10]:
+                user_content.append({
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{img['mime_type']};base64,{img['data_b64']}"}
+                })
+            msg_list = [{"role": "user", "content": user_content}]
+        else:
+            msg_list = [{"role": "user", "content": prompt}]
+        data = {"model": model_choice, "messages": msg_list}
+        if provider_type == 'vllm':
+            req = urllib.request.Request(url, data=json.dumps(data).encode('utf-8'), headers=headers)
+            with urllib.request.urlopen(req) as resp:
+                result = json.loads(resp.read().decode('utf-8'))
+        else:
+            data_thinking = dict(data, reasoning_effort=thinking_level.lower())
+            result, _ = post_json_with_thinking_fallback(url, headers, data_thinking, data)
+        output = result['choices'][0]['message']['content']
+        usage = result.get('usage', {})
+        input_tokens = usage.get('prompt_tokens', 0)
+        output_tokens = usage.get('completion_tokens', 0)
+        total_tokens = usage.get('total_tokens', input_tokens + output_tokens)
+    elif provider_type == 'ollama':
+        import urllib.request
+        url = _normalize_local_provider_url('ollama', base_url)
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        if url.endswith('/v1/chat/completions'):
+            if extracted_images:
+                user_content = [{"type": "text", "text": prompt}]
+                for img in extracted_images[:10]:
+                    user_content.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{img['mime_type']};base64,{img['data_b64']}"}
+                    })
+                msg_list = [{"role": "user", "content": user_content}]
+            else:
+                msg_list = [{"role": "user", "content": prompt}]
+            payload_data = {"model": model_choice, "messages": msg_list}
+            req = urllib.request.Request(url, data=json.dumps(payload_data).encode('utf-8'), headers=headers)
+            with urllib.request.urlopen(req) as resp:
+                result = json.loads(resp.read().decode('utf-8'))
+            output = result['choices'][0]['message']['content']
+            usage = result.get('usage', {})
+            input_tokens = usage.get('prompt_tokens', 0)
+            output_tokens = usage.get('completion_tokens', 0)
+            total_tokens = usage.get('total_tokens', input_tokens + output_tokens)
+        else:
+            msg = {"role": "user", "content": prompt}
+            if extracted_images:
+                msg["images"] = [img['data_b64'] for img in extracted_images[:10]]
+            payload_data = {"model": model_choice, "messages": [msg], "stream": False}
+            req = urllib.request.Request(url, data=json.dumps(payload_data).encode('utf-8'), headers=headers)
+            with urllib.request.urlopen(req) as resp:
+                result = json.loads(resp.read().decode('utf-8'))
+            output = (result.get('message') or {}).get('content', '')
+            input_tokens = int(result.get('prompt_eval_count') or 0)
+            output_tokens = int(result.get('eval_count') or 0)
+            total_tokens = input_tokens + output_tokens
+    elif provider_type == 'claude':
+        import urllib.request
+        url = base_url or "https://api.anthropic.com/v1/messages"
+        headers = {
+            "Content-Type": "application/json",
+            "x-api-key": api_key,
+            "anthropic-version": "2023-06-01"
+        }
+        if extracted_images:
+            user_content = [{"type": "text", "text": prompt}]
+            for img in extracted_images[:10]:
+                if img['mime_type'] in ['image/png', 'image/jpeg', 'image/gif', 'image/webp']:
+                    user_content.append({
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": img['mime_type'],
+                            "data": img['data_b64']
+                        }
+                    })
+            msg_list = [{"role": "user", "content": user_content}]
+        else:
+            msg_list = [{"role": "user", "content": prompt}]
+        data = {"model": model_choice, "max_tokens": 8192, "messages": msg_list}
+        budget = CLAUDE_THINKING_BUDGET.get(thinking_level, 4096)
+        data_thinking = dict(data, max_tokens=budget + 8192,
+                             thinking={"type": "enabled", "budget_tokens": budget})
+        result, _ = post_json_with_thinking_fallback(url, headers, data_thinking, data)
+        output = "".join(b.get('text', '') for b in result.get('content', []) if b.get('type') == 'text')
+        usage = result.get('usage', {})
+        input_tokens = usage.get('input_tokens', 0)
+        output_tokens = usage.get('output_tokens', 0)
+        total_tokens = input_tokens + output_tokens
+    elif provider_type == 'bedrock':
+        output, input_tokens, output_tokens, total_tokens, _ = invoke_aws_bedrock_converse(
+            model_id=model_choice,
+            prompt=prompt,
+            extracted_images=extracted_images,
+            thinking_level=thinking_level,
+            api_key=api_key,
+            org_id=org_id,
+            base_url=base_url
+        )
+    else:
+        if api_key:
+            import urllib.request
+            url = base_url or f"https://generativelanguage.googleapis.com/v1beta/models/{model_choice}:generateContent?key={api_key}"
+            headers = {"Content-Type": "application/json"}
+            parts_list = [{"text": prompt}]
+            for img in extracted_images[:10]:
+                if img['mime_type'] in ['image/png', 'image/jpeg', 'image/webp', 'image/gif']:
+                    parts_list.append({
+                        "inline_data": {
+                            "mime_type": img['mime_type'],
+                            "data": img['data_b64']
+                        }
+                    })
+            payload_data = {"contents": [{"parts": parts_list}]}
+            if 'gemini-2.5' in model_choice.lower():
+                thinking_cfg = {"thinkingBudget": GEMINI_25_THINKING_BUDGET.get(thinking_level, 4096)}
+            else:
+                thinking_cfg = {"thinkingLevel": thinking_level.lower()}
+            payload_thinking = dict(payload_data, generationConfig={"thinkingConfig": thinking_cfg})
+            result, _ = post_json_with_thinking_fallback(url, headers, payload_thinking, payload_data)
+            if 'candidates' in result and result['candidates']:
+                parts = result['candidates'][0].get('content', {}).get('parts', [])
+                output = "".join(p.get('text', '') for p in parts if not p.get('thought'))
+                usage_meta = result.get('usageMetadata', {})
+                input_tokens = usage_meta.get('promptTokenCount', 0)
+                output_tokens = usage_meta.get('candidatesTokenCount', 0) + usage_meta.get('thoughtsTokenCount', 0)
+                total_tokens = usage_meta.get('totalTokenCount', input_tokens + output_tokens)
+            else:
+                raise RuntimeError(f"Gemini API response contained no candidates: {result}")
+        else:
+            model = GenerativeModel(model_choice)
+            response = model.generate_content(prompt)
+            try:
+                output = response.text
+            except ValueError:
+                output = "".join([part.text for part in response.candidates[0].content.parts])
+            usage_meta = getattr(response, 'usage_metadata', None)
+            if usage_meta:
+                input_tokens = getattr(usage_meta, 'prompt_token_count', 0)
+                output_tokens = getattr(usage_meta, 'candidates_token_count', 0)
+                total_tokens = getattr(usage_meta, 'total_token_count', input_tokens + output_tokens)
+
+    return output, input_tokens, output_tokens, total_tokens, provider_type
+
+
+@app.route('/api/chat', methods=['POST'])
+def api_rag_chat():
+    auth_user_obj, err_resp = authenticate_api_or_session()
+    if err_resp:
+        return err_resp
+    if not has_feature_access('AI Chat', require_write=False):
+        return jsonify({"error": "Forbidden: Insufficient permissions for AI Chat"}), 403
+
+    data = request.json or {}
+    message = (data.get('message') or '').strip()
+    raw_images = data.get('images') or []
+    history = data.get('history') or []
+    include_web = bool(data.get('include_web', False))
+    requested_collections = data.get('collections') or []
+    requested_model = (data.get('model') or '').strip()
+    thinking_level = (data.get('thinking_level') or 'Medium').strip()
+    if thinking_level not in ('Low', 'Medium', 'High'):
+        thinking_level = 'Medium'
+
+    if not message and not raw_images:
+        return jsonify({"error": "Please enter a question or paste an image."}), 400
+
+    extracted_images = []
+    for img in raw_images[:10]:
+        if isinstance(img, dict) and img.get('data_b64'):
+            extracted_images.append({
+                "mime_type": img.get('mime_type') or 'image/png',
+                "data_b64": img['data_b64']
+            })
+
+    settings = GlobalSettings.query.first()
+    allow_web = True if (not settings or settings.chat_allow_web_search is None) else bool(settings.chat_allow_web_search)
+    if not allow_web:
+        include_web = False
+    rag_top_k = int(settings.chat_rag_top_k or 8) if settings else 8
+    chat_guardrails = (settings.chat_guardrails or '').strip() if settings else ''
+    chat_system_prompt = (settings.chat_system_prompt or '').strip() if settings else ''
+    system_guardrail = load_system_guardrail()
+
+    # Resolve accessible RAG collections and search
+    import rag_engine
+    username = auth_user_obj.username
+    is_admin = any(r.name == 'Admin' for r in (auth_user_obj.roles or []))
+    available_cols = rag_engine.list_collections(username=username, include_global=True)
+    if requested_collections:
+        col_slugs = [s for s in requested_collections if any(c['slug'] == s for c in available_cols)]
+    else:
+        col_slugs = [c['slug'] for c in available_cols]
+
+    rag_hits = []
+    if col_slugs and message:
+        rag_hits = rag_engine.search_collections(
+            col_slugs,
+            message,
+            top_k=rag_top_k,
+            max_chars=18000,
+            username=username,
+            is_admin=is_admin
+        )
+
+    rag_sources = [
+        {
+            "filename": h.get("filename"),
+            "collection_name": h.get("collection_name"),
+            "collection_slug": h.get("collection_slug"),
+            "section_title": h.get("section_title"),
+            "rel_path": h.get("rel_path"),
+            "score": h.get("score")
+        }
+        for h in rag_hits
+    ]
+
+    web_sources = []
+    if include_web and message:
+        web_sources = _search_web_duckduckgo(message, max_results=5)
+
+    # Resolve model
+    model_choice = requested_model
+    if not model_choice:
+        if auth_user_obj.default_model:
+            model_choice = auth_user_obj.default_model
+        else:
+            default_mc = ModelConfig.query.filter_by(enabled=True, is_default=True).first() or ModelConfig.query.filter_by(enabled=True).first()
+            model_choice = default_mc.name if default_mc else 'gemini-2.5-flash'
+
+    mc_rec = ModelConfig.query.filter_by(name=model_choice).first()
+    active_provider = None
+    if mc_rec and mc_rec.provider_id:
+        active_provider = AiProvider.query.get(mc_rec.provider_id)
+    if not active_provider:
+        active_provider = AiProvider.query.filter_by(is_active=True).first()
+    if not active_provider:
+        return jsonify({"error": "No AI provider is currently enabled."}), 400
+
+    # Build prompt
+    prompt_parts = []
+    if system_guardrail:
+        prompt_parts.append(f"SYSTEM GUARDRAILS:\n{system_guardrail}")
+    if chat_guardrails:
+        prompt_parts.append(f"CHAT GUARDRAILS (MANDATORY):\n{chat_guardrails}")
+    if chat_system_prompt:
+        prompt_parts.append(f"CHAT INSTRUCTIONS:\n{chat_system_prompt}")
+
+    if include_web:
+        prompt_parts.append(
+            "SOURCE POLICY: Answer the user's question using the RAG Knowledge Base context AND the Web Search results provided below (plus any attached images). "
+            "Cite internal RAG sources by filename/section and external web sources by title/URL where relevant."
+        )
+    else:
+        prompt_parts.append(
+            "SOURCE POLICY: Answer the user's question using ONLY the RAG Knowledge Base context provided below (and any attached images or conversation history). "
+            "Do NOT invent facts from outside the RAG index. If the RAG index does not contain enough information to answer, clearly state that the information was not found in the RAG index."
+        )
+
+    if rag_hits:
+        rag_block = ["RAG KNOWLEDGE BASE CONTEXT:"]
+        for idx, hit in enumerate(rag_hits, 1):
+            sec = f" | Section: {hit['section_title']}" if hit.get('section_title') else ""
+            rag_block.append(f"[RAG {idx}] {hit['filename']} ({hit['collection_name']}{sec})\n{hit['content']}")
+        prompt_parts.append("\n\n".join(rag_block))
+    else:
+        prompt_parts.append("RAG KNOWLEDGE BASE CONTEXT:\n(No matching excerpts found in the indexed RAG collections.)")
+
+    if include_web:
+        if web_sources:
+            web_block = ["WEB SEARCH RESULTS:"]
+            for idx, ws in enumerate(web_sources, 1):
+                web_block.append(f"[Web {idx}] {ws['title']} ({ws['url']})\n{ws['snippet']}")
+            prompt_parts.append("\n\n".join(web_block))
+        else:
+            prompt_parts.append("WEB SEARCH RESULTS:\n(No live web results returned.)")
+
+    if history:
+        hist_lines = ["CONVERSATION HISTORY:"]
+        for turn in history[-10:]:
+            if isinstance(turn, dict):
+                role_lbl = "User" if turn.get('role') == 'user' else "Assistant"
+                txt = str(turn.get('content') or '').strip()
+                if txt:
+                    liked_tag = " [LIKED BY USER]" if (turn.get('role') == 'assistant' and turn.get('liked')) else ""
+                    hist_lines.append(f"{role_lbl}{liked_tag}: {txt[:2000]}")
+        if len(hist_lines) > 1:
+            prompt_parts.append("\n".join(hist_lines))
+
+    # Include recent liked Q&A pairs from this user's saved RAG chat history
+    liked_refs = []
+    try:
+        user_chats = SavedChat.query.filter_by(username=username, module='rag_chat').order_by(
+            SavedChat.updated_at.desc(), SavedChat.created_at.desc()
+        ).limit(15).all()
+        for sc in user_chats:
+            try:
+                msgs = json.loads(sc.messages or '[]')
+            except Exception:
+                msgs = []
+            for i, m in enumerate(msgs):
+                if isinstance(m, dict) and m.get('role') == 'assistant' and m.get('liked'):
+                    q_txt = ""
+                    if i > 0 and isinstance(msgs[i - 1], dict) and msgs[i - 1].get('role') == 'user':
+                        q_txt = str(msgs[i - 1].get('content') or '').strip()[:300]
+                    a_txt = str(m.get('content') or '').strip()[:800]
+                    if a_txt:
+                        liked_refs.append(f"- Q: {q_txt}\n  Liked A: {a_txt}" if q_txt else f"- Liked A: {a_txt}")
+                        if len(liked_refs) >= 5:
+                            break
+            if len(liked_refs) >= 5:
+                break
+    except Exception:
+        liked_refs = []
+    if liked_refs:
+        prompt_parts.append(
+            "USER-LIKED REFERENCE ANSWERS FROM PAST CHATS (the user previously liked these responses; align style and refer to them if relevant):\n"
+            + "\n".join(liked_refs)
+        )
+
+    user_q = message or "(User attached an image for analysis.)"
+    prompt_parts.append(f"USER QUESTION:\n{user_q}")
+    full_prompt = "\n\n---\n\n".join(prompt_parts)
+
+    try:
+        output, input_tokens, output_tokens, total_tokens, provider_type = _invoke_chat_ai(
+            active_provider, model_choice, full_prompt, extracted_images=extracted_images, thinking_level=thinking_level
+        )
+    except Exception as e:
+        return jsonify({"error": f"AI provider error: {str(e)}"}), 500
+
+    if input_tokens == 0:
+        input_tokens = max(10, len(full_prompt) // 4)
+    if output_tokens == 0:
+        output_tokens = max(10, len(output) // 4)
+    if total_tokens == 0:
+        total_tokens = input_tokens + output_tokens
+    cost_usd = calc_cost_usd(model_choice, input_tokens, output_tokens, provider_type=provider_type)
+
+    try:
+        db.session.add(AiUsageLog(
+            user_id=auth_user_obj.id,
+            username=username,
+            timestamp=datetime.utcnow(),
+            module='AI Chat',
+            conversion_type='chat',
+            target_format='RAG+Web' if include_web else 'RAG',
+            model_name=model_choice,
+            thinking_level=thinking_level,
+            provider_type=provider_type,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=total_tokens,
+            cost_usd=cost_usd
+        ))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    return jsonify({
+        "reply": output,
+        "rag_sources": rag_sources,
+        "web_sources": web_sources,
+        "include_web": include_web,
+        "model": model_choice,
+        "usage": {
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "total_tokens": total_tokens,
+            "cost_usd": cost_usd
+        }
+    })
 
 
 # --- BULK PROCESSOR BACKGROUND QUEUE & WORKER (DB-Backed across Workers & Refreshes) ---

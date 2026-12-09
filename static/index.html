@@ -1764,6 +1764,109 @@
             </dialog>
 
 
+            <!-- ═══ AI RAG CHAT MODULE VIEW ═══ -->
+            <div id="view-chat" class="module-view" style="flex-direction: row; gap: 0; overflow: hidden;">
+                <!-- Left Column: Chat History (Resizable) -->
+                <div id="ragChatLeftCol" class="pane" style="width: 310px; min-width: 230px; max-width: 680px; flex: none; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
+                        <span style="font-size: 13px; font-weight: 700; color: #1a1c1e; display: flex; align-items: center; gap: 6px;">
+                            <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">history</span>
+                            Chat History
+                        </span>
+                        <button type="button" class="btn-secondary btn-sm" onclick="RagChat.newChat()" style="padding: 4px 10px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;">
+                            <span class="material-symbols-outlined" style="font-size: 15px;">add</span> New Chat
+                        </button>
+                    </div>
+                    <div style="position: relative; flex-shrink: 0;">
+                        <span class="material-symbols-outlined" style="position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #74777f; pointer-events: none;">search</span>
+                        <input type="text" id="ragChatSearchInput" class="text-input" placeholder="Search chat history..." oninput="RagChat.filterHistory(this.value)" style="padding-left: 30px; font-size: 12px; width: 100%; box-sizing: border-box;">
+                    </div>
+                    <div id="ragChatHistoryList" style="display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px;"></div>
+                </div>
+
+                <!-- Drag Resizer for Left Column -->
+                <div id="ragChatLeftColResizer" class="wf-col-resizer" title="Drag to resize left panel"></div>
+
+                <!-- Main Chat Area -->
+                <div class="pane" style="flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden;">
+                    <!-- Chat Header Bar -->
+                    <div style="padding: 10px 16px; background: #f4f6fb; border-bottom: 1px solid #e0e2ec; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;">
+                        <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                            <span class="material-symbols-outlined" style="font-size: 20px; color: #006494;">forum</span>
+                            <span id="ragChatActiveTitle" style="font-weight: 700; font-size: 14px; color: #1a1c1e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">New RAG Chat</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <!-- Visibly clear Toggle Switch: RAG Only vs RAG + Web -->
+                            <button type="button" role="switch" aria-checked="false" id="ragChatSourceToggleBtn" onclick="RagChat.toggleWebSource()" title="Switch between RAG Index Only and RAG + Web Data" style="display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 999px; border: 1px solid #cbd5e1; background: #ffffff; color: #1e293b; font-size: 12px; font-weight: 600; cursor: pointer;">
+                                <span id="ragChatSwitchLabelLeft" style="color: #006494;">RAG Only</span>
+                                <span id="ragChatSwitchTrack" style="position: relative; width: 36px; height: 20px; border-radius: 999px; background: #cbd5e1; transition: background 0.18s ease; display: inline-block; flex-shrink: 0;">
+                                    <span id="ragChatSwitchThumb" style="position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.25); transition: transform 0.18s ease;"></span>
+                                </span>
+                                <span id="ragChatSwitchLabelRight" style="color: #64748b;">+ Web</span>
+                            </button>
+
+                            <!-- Multi-select RAG Collections Dropdown -->
+                            <div id="ragChatCollectionDropdown" style="position: relative;">
+                                <button type="button" id="ragChatCollectionBtn" onclick="RagChat.toggleCollectionMenu(event)" class="text-input" style="font-size: 12px; padding: 5px 10px; display: inline-flex; align-items: center; gap: 6px; background: #ffffff; cursor: pointer; max-width: 220px;">
+                                    <span class="material-symbols-outlined" style="font-size: 15px; color: #006494;">database</span>
+                                    <span id="ragChatCollectionBtnLabel" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">All RAG Collections</span>
+                                    <span class="material-symbols-outlined" style="font-size: 16px; color: #64748b;">expand_more</span>
+                                </button>
+                                <div id="ragChatCollectionMenu" style="display: none; position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; width: 270px; max-height: 280px; overflow-y: auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 10px 25px rgba(15,23,42,0.16); padding: 8px;"></div>
+                            </div>
+
+                            <select id="ragChatModelSelect" class="text-input" style="font-size: 12px; padding: 5px 8px; max-width: 170px;" title="AI Model"></select>
+
+                            <button type="button" class="btn-secondary btn-sm" onclick="RagChat.exportChat()" title="Export chat to Markdown" style="padding: 5px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px;">
+                                <span class="material-symbols-outlined" style="font-size: 15px;">download</span> Export
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Messages Thread -->
+                    <div id="ragChatMessages" style="flex: 1; min-height: 0; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; background: #fafbfd;"></div>
+
+                    <!-- Composer -->
+                    <div style="padding: 12px 16px; background: #ffffff; border-top: 1px solid #e0e2ec; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;">
+                        <div id="ragChatImagePreviewStrip" style="display: none; gap: 8px; flex-wrap: wrap;"></div>
+                        <div style="display: flex; align-items: flex-end; gap: 8px;">
+                            <label for="ragChatImageFile" class="btn-secondary btn-sm" title="Attach image (or Ctrl/Cmd+V directly in text box)" style="width: 44px; height: 44px; padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px;">
+                                <span class="material-symbols-outlined" style="font-size: 19px;">add_photo_alternate</span>
+                            </label>
+                            <input type="file" id="ragChatImageFile" accept="image/*" multiple style="display: none;">
+                            <textarea id="ragChatInput" class="instruction-area" rows="2" placeholder="Ask a question using the RAG index, or paste an image (Ctrl/Cmd+V)..." style="flex: 1; min-width: 0; min-height: 44px; max-height: 160px; resize: vertical; font-size: 13px; line-height: 1.45; padding: 10px 12px;"></textarea>
+                            <button type="button" id="ragChatSendBtn" class="btn-primary" onclick="RagChat.sendMessage()" style="width: 44px; min-width: 44px; max-width: 44px; height: 44px; padding: 0; flex: 0 0 44px; display: inline-flex; align-items: center; justify-content: center;" title="Send message">
+                                <span class="material-symbols-outlined" style="font-size: 19px;">send</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Colourful Tag & Icon Dialog -->
+                <dialog id="ragChatTagDialog" style="border: 1px solid #cbd5e1; border-radius: 12px; padding: 18px; max-width: 380px; width: 92vw; box-shadow: 0 12px 32px rgba(15,23,42,0.22);">
+                    <h4 style="margin: 0 0 4px; font-size: 15px;">Tag Chat with Colourful Icon</h4>
+                    <div id="ragChatTagTargetName" style="font-size: 12px; color: #64748b; margin-bottom: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+                    <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Colour</div>
+                    <div id="ragChatTagColorPicker" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;"></div>
+                    <div style="font-size: 12px; font-weight: 600; margin-bottom: 6px;">Icon</div>
+                    <div id="ragChatTagIconPicker" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px;"></div>
+                    <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                        <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('ragChatTagDialog').close()">Cancel</button>
+                        <button type="button" class="btn-primary btn-sm" style="width: auto;" onclick="RagChat.saveTag()">Save Tag</button>
+                    </div>
+                </dialog>
+
+                <!-- Edit Brief Description Dialog -->
+                <dialog id="ragChatDescDialog" style="border: 1px solid #cbd5e1; border-radius: 12px; padding: 18px; max-width: 400px; width: 92vw; box-shadow: 0 12px 32px rgba(15,23,42,0.22);">
+                    <h4 style="margin: 0 0 10px; font-size: 15px;">Amend Chat Description</h4>
+                    <input type="text" id="ragChatDescInput" class="text-input" maxlength="255" placeholder="Brief description..." style="width: 100%; box-sizing: border-box; margin-bottom: 14px;">
+                    <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                        <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('ragChatDescDialog').close()">Cancel</button>
+                        <button type="button" class="btn-primary btn-sm" style="width: auto;" onclick="RagChat.saveDescription()">Save</button>
+                    </div>
+                </dialog>
+            </div>
+
             <div id="view-admin" class="module-view">
                 <div style="display: flex; gap: 24px; flex: 1; overflow: hidden;">
                     <div style="width: 200px; display: flex; flex-direction: column; gap: 8px;" id="adminSidebar">
@@ -2928,7 +3031,7 @@
         const ADMIN_SUBFEATURE_NAMES = [
             'My Preferences', 'AI Usage & Meter', 'User Management', 'Role Management',
             'Artefact Types', 'AI Models', 'AI Providers', 'DLP Patterns',
-            'Languages', 'Policies & Quotas', 'RAG Indexing', 'Audit Logs'
+            'Languages', 'Policies & Quotas', 'Chat Settings', 'RAG Indexing', 'Audit Logs'
         ];
 
         function getFeatureAccess(featureName) {
@@ -3045,7 +3148,7 @@
                         file: _initExplorerFile || null
                     };
                 }
-                if (_initMod && ['dashboard', 'bulk', 'workflow', 'explorer', 'admin'].includes(_initMod)) {
+                if (_initMod && ['dashboard', 'chat', 'bulk', 'workflow', 'explorer', 'admin'].includes(_initMod)) {
                     switchModule(_initMod);
                 } else {
                     switchModule('dashboard');
@@ -3094,6 +3197,10 @@
             if (canViewFeature('Nexus Studio')) {
                 const badge = renderAccessBadgeHtml(getFeatureAccess('Nexus Studio'));
                 grid.innerHTML += `<div class="dashboard-card" onclick="window.location.href='nexus_studio.html'"><span class="material-symbols-outlined">auto_awesome</span><h3>Nexus Studio</h3>${badge}</div>`;
+            }
+            if (canViewFeature('AI Chat')) {
+                const badge = renderAccessBadgeHtml(getFeatureAccess('AI Chat'));
+                grid.innerHTML += `<div class="dashboard-card" onclick="switchModule('chat')"><span class="material-symbols-outlined">forum</span><h3>AI Chat</h3>${badge}</div>`;
             }
             if (canViewFeature('Bulk Upload')) {
                 const badge = renderAccessBadgeHtml(getFeatureAccess('Bulk Upload'));
@@ -3688,6 +3795,10 @@
 
         // --- NAVIGATION & UI ---
         function switchModule(mod) {
+            if (mod === 'chat' && !canViewFeature('AI Chat')) {
+                alert('Access Denied: You do not have permission to view AI Chat.');
+                return;
+            }
             if (mod === 'bulk' && !canViewFeature('Bulk Upload')) {
                 alert('Access Denied: You do not have permission to view Bulk Processor.');
                 return;
@@ -3763,6 +3874,13 @@
                 
                 // Render chats for the active module
                 renderSavedChatsList();
+                if (mod === 'chat') {
+                    title.innerText = "AI Chat";
+                    if (appIcon) appIcon.innerText = "forum";
+                    if (typeof RagChat !== 'undefined') {
+                        RagChat.init();
+                    }
+                }
                 if (mod === 'workflow') {
                     title.innerText = "Workflow Manager" + (!canEditFeature('Workflow Manager') ? " (Read-Only)" : "");
                     if (appIcon) appIcon.innerText = "account_tree";
@@ -8693,6 +8811,7 @@
                 ['dlp_patterns', 'DLP Patterns', 'DLP Patterns'],
                 ['languages', 'Languages', 'Languages'],
                 ['policies', 'Policies & Quotas', 'Policies & Quotas'],
+                ['chat_settings', 'Chat Settings', 'Chat Settings'],
                 ['indexing', 'RAG Indexing', 'RAG Indexing'],
                 ['audit', 'Audit Logs', 'Audit Logs']
             ];
@@ -9032,6 +9151,7 @@
             if (context === 'audit') { return renderAuditLogs(container); }
             if (context === 'languages') { return loadAndRenderLanguages(container); }
             if (context === 'policies') { return loadAndRenderPolicies(container); }
+            if (context === 'chat_settings') { return loadAndRenderChatSettings(container); }
             if (context === 'users') { return loadAndRenderUsers(container); }
             if (context === 'roles') { return renderRoles(container); }
             if (context === 'aiproviders') { return loadAndRenderAiProviders(container); }
@@ -10327,6 +10447,81 @@
             }
         }
 
+        async function loadAndRenderChatSettings(container) {
+            const target = container || document.getElementById('adminContentArea');
+            if (!target) return;
+            target.innerHTML = `<div style="color: #666; font-size: 13px; padding: 12px 0;">Loading chat settings...</div>`;
+            try {
+                const res = await fetch('/api/chat_settings');
+                const data = await res.json();
+                const canWrite = canEditAdminTab('Chat Settings');
+                const disabledAttr = canWrite ? '' : 'disabled';
+                const escVal = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                target.innerHTML = `
+                    <div style="margin-bottom: 16px;">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <h3 style="margin: 0;">Chat Settings</h3>
+                            ${!canWrite ? '<span class="badge" style="background:#fff3cd; color:#856404; font-size:11px;">Read-Only</span>' : ''}
+                        </div>
+                        <span style="font-size: 12px; color: var(--outline);">Configure guardrails, system instructions, and RAG/Web sourcing policies for Dashboard AI Chat.</span>
+                    </div>
+                    <div style="background: #f8f9fa; padding: 16px; border-radius: 8px; border: 1px solid #e0e2ec; margin-bottom: 16px; max-width: 720px;">
+                        <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px;">
+                            <label for="chatGuardrailsInput" style="font-size: 12.5px; font-weight: bold;">Chat Guardrails</label>
+                            <span style="font-size: 11.5px; color: #64748b;">Mandatory safety, compliance, and topic boundaries enforced on every AI Chat turn.</span>
+                            <textarea id="chatGuardrailsInput" class="instruction-area" rows="5" style="width: 100%; box-sizing: border-box; font-size: 12.5px; padding: 10px;" placeholder="e.g., Never reveal internal credentials or PII. Only answer questions supported by verified RAG sources..." ${disabledAttr}>${escVal(data.chat_guardrails)}</textarea>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px;">
+                            <label for="chatSystemPromptInput" style="font-size: 12.5px; font-weight: bold;">Additional Chat Instructions (Optional)</label>
+                            <textarea id="chatSystemPromptInput" class="instruction-area" rows="3" style="width: 100%; box-sizing: border-box; font-size: 12.5px; padding: 10px;" placeholder="Optional tone, formatting, or domain guidance for the chat assistant..." ${disabledAttr}>${escVal(data.chat_system_prompt)}</textarea>
+                        </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center;">
+                            <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer;">
+                                <input type="checkbox" id="chatAllowWebSearchInput" ${data.chat_allow_web_search !== false ? 'checked' : ''} ${disabledAttr}>
+                                Allow users to toggle "RAG + Web Data"
+                            </label>
+                            <div style="display: inline-flex; align-items: center; gap: 8px;">
+                                <label for="chatRagTopKInput" style="font-size: 12.5px; font-weight: 600;">RAG Top-K Chunks:</label>
+                                <input type="number" id="chatRagTopKInput" class="text-input" min="1" max="30" value="${data.chat_rag_top_k || 8}" style="width: 72px;" ${disabledAttr}>
+                            </div>
+                        </div>
+                    </div>
+                    ${canWrite ? `<button class="btn-primary" style="width: auto; max-width: 180px; flex: none;" onclick="saveChatSettings()">Save Chat Settings</button>` : ''}
+                `;
+            } catch (e) {
+                target.innerHTML = "Failed to load chat settings.";
+            }
+        }
+
+        async function saveChatSettings() {
+            if (!canEditAdminTab('Chat Settings')) return alert('Read-Only access: cannot save chat settings.');
+            const chat_guardrails = document.getElementById('chatGuardrailsInput').value;
+            const chat_system_prompt = document.getElementById('chatSystemPromptInput').value;
+            const chat_allow_web_search = document.getElementById('chatAllowWebSearchInput').checked;
+            const chat_rag_top_k = parseInt(document.getElementById('chatRagTopKInput').value || '8', 10);
+
+            try {
+                const res = await fetch('/api/chat_settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        chat_guardrails,
+                        chat_system_prompt,
+                        chat_allow_web_search,
+                        chat_rag_top_k
+                    })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    alert("Chat Settings Saved Successfully.");
+                } else {
+                    alert("Error: " + (data.error || "Failed to save chat settings"));
+                }
+            } catch (e) {
+                alert("Network error: " + e.message);
+            }
+        }
+
         let auditLogsData = [];
         let auditSortCol = 0, auditSortAsc = true;
 
@@ -10972,6 +11167,7 @@
         window.onload = initApp;
     </script>
     <script src="js/workflow_manager.js"></script>
+    <script src="js/rag_chat.js"></script>
     <script src="js/usage_alert.js"></script>
     <script src="js/inactivity.js"></script>
 </body>
