@@ -622,6 +622,11 @@
             outline: 2px dashed var(--md-sys-color-primary);
             outline-offset: -2px;
         }
+        #explorerTableContainer.explorer-drop-target {
+            background: #f0f7ff;
+            outline: 2px dashed var(--md-sys-color-primary);
+            outline-offset: -6px;
+        }
         .explorer-checkbox {
             width: 16px;
             height: 16px;
@@ -1687,6 +1692,24 @@
                         </button>
                     </div>
 
+                    <!-- Upload Progress Bar -->
+                    <div id="explorerUploadProgressBar" style="display:none; padding:10px 16px; background:#f8fafd; border-bottom:1px solid #e0e2ec; flex-shrink:0;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px;">
+                            <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+                                <span id="explorerUploadStatusIcon" class="material-symbols-outlined" style="font-size:18px; color:var(--md-sys-color-primary);">cloud_upload</span>
+                                <span id="explorerUploadStatusText" style="font-size:12.5px; font-weight:600; color:#1a1b1f; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Uploading...</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                                <span id="explorerUploadPctText" style="font-size:12.5px; font-weight:700; color:var(--md-sys-color-primary); min-width:38px; text-align:right;">0%</span>
+                                <button id="explorerUploadViewLogBtn" type="button" class="btn-sm" style="display:none; background:#fff; border:1px solid #c4c6cf; color:#1a1b1f; font-size:11.5px; padding:3px 9px; border-radius:6px;" onclick="openExplorerUploadLogDialog()">View Log</button>
+                                <button id="explorerUploadDismissBtn" type="button" class="btn-icon" style="display:none; padding:2px;" title="Dismiss" onclick="document.getElementById('explorerUploadProgressBar').style.display='none';"><span class="material-symbols-outlined" style="font-size:16px;">close</span></button>
+                            </div>
+                        </div>
+                        <div style="width:100%; height:7px; background:#e0e2ec; border-radius:999px; overflow:hidden;">
+                            <div id="explorerUploadProgressFill" style="width:0%; height:100%; background:var(--md-sys-color-primary); transition:width 0.15s ease; border-radius:999px;"></div>
+                        </div>
+                    </div>
+
                     <!-- File Table -->
                     <div id="explorerTableContainer" tabindex="0" role="region" aria-label="Server files and folders" style="flex:1; overflow-y:auto; overflow-x:auto; padding:16px;">
                         <table id="explorerTable" style="width:100%; border-collapse: separate; border-spacing: 0;">
@@ -1757,6 +1780,28 @@
                             <tr><td colspan="5" style="text-align:center; color:#888; padding:24px;">Loading trash...</td></tr>
                         </tbody>
                     </table>
+                </div>
+                <div style="display:flex; justify-content:flex-end; padding:12px 18px; border-top:1px solid #e0e2ec; background:#f8fafd; border-radius:0 0 14px 14px;">
+                    <form method="dialog" style="margin:0;"><button type="submit" value="close" class="btn-primary">Close</button></form>
+                </div>
+            </dialog>
+
+            <dialog id="explorerUploadLogDialog" closedby="any" class="wf-dialog" aria-labelledby="explorerUploadLogDialogTitle" style="max-width: 720px; width: 92vw;">
+                <div style="display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid #e0e2ec;">
+                    <h3 id="explorerUploadLogDialogTitle" style="margin:0; font-size:16px; display:flex; align-items:center; gap:8px;">
+                        <span class="material-symbols-outlined" style="color:var(--md-sys-color-primary);">receipt_long</span>
+                        Upload Summary &amp; Log
+                    </h3>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:11.5px; display:inline-flex; align-items:center; gap:4px;" onclick="downloadExplorerUploadLog()">
+                            <span class="material-symbols-outlined" style="font-size:14px;">download</span> Download Log
+                        </button>
+                        <form method="dialog" style="margin:0;"><button type="submit" value="close" class="btn-icon" aria-label="Close"><span class="material-symbols-outlined">close</span></button></form>
+                    </div>
+                </div>
+                <div style="padding:14px 18px; max-height:60vh; overflow-y:auto;">
+                    <div id="explorerUploadLogSummary" style="font-size:12.5px; color:#444746; margin-bottom:10px; font-weight:500;"></div>
+                    <div id="explorerUploadLogEntries" style="display:flex; flex-direction:column; gap:6px; font-size:12px;"></div>
                 </div>
                 <div style="display:flex; justify-content:flex-end; padding:12px 18px; border-top:1px solid #e0e2ec; background:#f8fafd; border-radius:0 0 14px 14px;">
                     <form method="dialog" style="margin:0;"><button type="submit" value="close" class="btn-primary">Close</button></form>
@@ -7430,6 +7475,12 @@
 
         document.addEventListener('dragend', clearAllExplorerDropHighlights);
 
+        function isExternalFileDrop(e) {
+            if (!e || !e.dataTransfer) return false;
+            const types = Array.from(e.dataTransfer.types || []);
+            return types.includes('Files') && !types.includes('application/x-explorer-paths');
+        }
+
         function attachExplorerDropTarget(el, targetFolderPath, { isTreeNode = false, node = null, hasChildren = false } = {}) {
             let dragDepth = 0;
             let autoExpandTimer = null;
@@ -7449,7 +7500,9 @@
             };
             el.ondragover = (e) => {
                 e.preventDefault();
-                if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                if (e.dataTransfer) {
+                    e.dataTransfer.dropEffect = isExternalFileDrop(e) ? 'copy' : 'move';
+                }
                 el.classList.add('explorer-drop-target');
             };
             el.ondragleave = (e) => {
@@ -7472,6 +7525,10 @@
                     clearTimeout(autoExpandTimer);
                     autoExpandTimer = null;
                 }
+                if (isExternalFileDrop(e)) {
+                    await handleExplorerExternalDrop(e, targetFolderPath);
+                    return;
+                }
                 let paths = [];
                 const jsonPayload = e.dataTransfer ? e.dataTransfer.getData('application/x-explorer-paths') : '';
                 if (jsonPayload) {
@@ -7485,6 +7542,41 @@
                 await moveExplorerPaths(paths, targetFolderPath);
             };
         }
+
+        function initExplorerContainerDropTarget() {
+            const container = document.getElementById('explorerTableContainer');
+            if (!container || container.dataset.dropInitialized === '1') return;
+            container.dataset.dropInitialized = '1';
+            let dragDepth = 0;
+            container.addEventListener('dragenter', (e) => {
+                if (!isExternalFileDrop(e)) return;
+                e.preventDefault();
+                dragDepth++;
+                container.classList.add('explorer-drop-target');
+            });
+            container.addEventListener('dragover', (e) => {
+                if (!isExternalFileDrop(e)) return;
+                e.preventDefault();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                container.classList.add('explorer-drop-target');
+            });
+            container.addEventListener('dragleave', (e) => {
+                if (!isExternalFileDrop(e)) return;
+                e.preventDefault();
+                dragDepth = Math.max(0, dragDepth - 1);
+                if (dragDepth === 0) container.classList.remove('explorer-drop-target');
+            });
+            container.addEventListener('drop', async (e) => {
+                if (!isExternalFileDrop(e)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                dragDepth = 0;
+                clearAllExplorerDropHighlights();
+                const targetPath = explorerSelectedFolderPath || getUserHomeFolderPath();
+                await handleExplorerExternalDrop(e, targetPath);
+            });
+        }
+        document.addEventListener('DOMContentLoaded', initExplorerContainerDropTarget);
 
         function onExplorerRowDragStart(e, itemPath) {
             let paths = [itemPath];
@@ -8128,29 +8220,304 @@
             updateDiskSpace();
         }
 
-        // ── Upload files to current folder ──
-        async function uploadToExplorer(event) {
+        // ── Upload files to folder (supports file picker + drag-and-drop with progress & duplicate log) ──
+        let explorerLastUploadLog = { targetPath: '', timestamp: '', entries: [], uploaded: 0, warnings: 0, errors: 0 };
+
+        async function _collectDroppedEntries(entry, relDir = '') {
+            if (!entry) return [];
+            if (entry.isFile) {
+                return new Promise((resolve) => {
+                    entry.file(
+                        (file) => resolve([{ file, subpath: relDir }]),
+                        () => resolve([])
+                    );
+                });
+            }
+            if (entry.isDirectory) {
+                const reader = entry.createReader();
+                const allEntries = [];
+                const readBatch = () => new Promise((resolve) => {
+                    reader.readEntries((batch) => resolve(batch || []), () => resolve([]));
+                });
+                while (true) {
+                    const batch = await readBatch();
+                    if (!batch.length) break;
+                    allEntries.push(...batch);
+                }
+                const nextDir = relDir ? `${relDir}/${entry.name}` : entry.name;
+                const nested = [];
+                for (const child of allEntries) {
+                    const items = await _collectDroppedEntries(child, nextDir);
+                    nested.push(...items);
+                }
+                return nested;
+            }
+            return [];
+        }
+
+        async function handleExplorerExternalDrop(e, targetFolderPath) {
+            if (!canExplorerUploadFile()) {
+                alert('Permission Denied: You do not have permission to upload files.');
+                return;
+            }
+            const dt = e.dataTransfer;
+            if (!dt) return;
+
+            let uploadItems = [];
+            if (dt.items && dt.items.length > 0 && typeof dt.items[0].webkitGetAsEntry === 'function') {
+                const entries = [];
+                for (const item of Array.from(dt.items)) {
+                    if (item.kind === 'file') {
+                        const entry = item.webkitGetAsEntry();
+                        if (entry) entries.push(entry);
+                    }
+                }
+                for (const entry of entries) {
+                    const collected = await _collectDroppedEntries(entry, '');
+                    uploadItems.push(...collected);
+                }
+            }
+            if (!uploadItems.length && dt.files && dt.files.length > 0) {
+                uploadItems = Array.from(dt.files).map((file) => ({ file, subpath: '' }));
+            }
+            if (!uploadItems.length) return;
+
+            await uploadFilesToExplorerPath(uploadItems, targetFolderPath);
+        }
+
+        function _uploadSingleFileWithProgress(formData, onProgress) {
+            return new Promise((resolve) => {
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', '/api/explorer_upload', true);
+                xhr.upload.onprogress = (ev) => {
+                    if (ev.lengthComputable && typeof onProgress === 'function') {
+                        onProgress(ev.loaded, ev.total);
+                    }
+                };
+                xhr.onload = () => {
+                    let json = {};
+                    try { json = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+                    resolve({ status: xhr.status, json });
+                };
+                xhr.onerror = () => {
+                    resolve({ status: 0, json: { error: 'Network error during upload' } });
+                };
+                xhr.send(formData);
+            });
+        }
+
+        function _updateExplorerUploadBar({ visible = true, text = '', pct = 0, color = 'var(--md-sys-color-primary)', icon = 'cloud_upload', showLogBtn = false, showDismissBtn = false }) {
+            const bar = document.getElementById('explorerUploadProgressBar');
+            const textEl = document.getElementById('explorerUploadStatusText');
+            const pctEl = document.getElementById('explorerUploadPctText');
+            const fillEl = document.getElementById('explorerUploadProgressFill');
+            const iconEl = document.getElementById('explorerUploadStatusIcon');
+            const logBtn = document.getElementById('explorerUploadViewLogBtn');
+            const dismissBtn = document.getElementById('explorerUploadDismissBtn');
+            if (!bar) return;
+            bar.style.display = visible ? 'block' : 'none';
+            if (textEl) textEl.textContent = text;
+            const clampedPct = Math.max(0, Math.min(100, Math.round(pct)));
+            if (pctEl) {
+                pctEl.textContent = `${clampedPct}%`;
+                pctEl.style.color = color;
+            }
+            if (fillEl) {
+                fillEl.style.width = `${clampedPct}%`;
+                fillEl.style.background = color;
+            }
+            if (iconEl) {
+                iconEl.textContent = icon;
+                iconEl.style.color = color;
+            }
+            if (logBtn) logBtn.style.display = showLogBtn ? 'inline-flex' : 'none';
+            if (dismissBtn) dismissBtn.style.display = showDismissBtn ? 'inline-flex' : 'none';
+        }
+
+        function openExplorerUploadLogDialog() {
+            const dlg = document.getElementById('explorerUploadLogDialog');
+            const summaryEl = document.getElementById('explorerUploadLogSummary');
+            const entriesEl = document.getElementById('explorerUploadLogEntries');
+            if (!dlg || !summaryEl || !entriesEl) return;
+
+            const log = explorerLastUploadLog;
+            summaryEl.textContent = `Target: ${log.targetPath} • ${log.timestamp} • Uploaded: ${log.uploaded}, Warnings/Skipped: ${log.warnings}, Errors: ${log.errors}`;
+
+            if (!log.entries.length) {
+                entriesEl.innerHTML = '<div style="color:#666; padding:12px; text-align:center;">No upload log entries.</div>';
+            } else {
+                entriesEl.innerHTML = log.entries.map((entry) => {
+                    const badgeStyle = entry.level === 'uploaded'
+                        ? 'background:#e6f4ea; color:#137333; border:1px solid #b7dfc4;'
+                        : entry.level === 'warning'
+                            ? 'background:#fef7e0; color:#b06000; border:1px solid #f7d996;'
+                            : 'background:#fce8e6; color:#ba1a1a; border:1px solid #f5c2c7;';
+                    const badgeLabel = entry.level === 'uploaded' ? 'UPLOADED' : entry.level === 'warning' ? 'WARNING' : 'ERROR';
+                    return `<div style="display:flex; align-items:flex-start; gap:8px; padding:7px 10px; border:1px solid #e6e8f0; border-radius:8px; background:#fff;">
+                        <span style="font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; flex-shrink:0; ${badgeStyle}">${badgeLabel}</span>
+                        <div style="min-width:0; flex:1;">
+                            <div style="font-weight:600; color:#1a1b1f; word-break:break-all;">${escapeHtml(entry.file)}</div>
+                            <div style="color:#5f6368; margin-top:2px;">${escapeHtml(entry.message)}</div>
+                        </div>
+                    </div>`;
+                }).join('');
+            }
+            dlg.showModal();
+        }
+
+        function downloadExplorerUploadLog() {
+            const log = explorerLastUploadLog;
+            const lines = [
+                `OpusNexus AI - File Explorer Upload Log`,
+                `Timestamp: ${log.timestamp}`,
+                `Target Folder: ${log.targetPath}`,
+                `Summary: Uploaded=${log.uploaded}, Warnings/Skipped=${log.warnings}, Errors=${log.errors}`,
+                `------------------------------------------------------------`,
+                ...log.entries.map((e) => `[${e.level.toUpperCase()}] ${e.file} — ${e.message}`)
+            ];
+            const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `upload_log_${new Date().toISOString().replace(/[:.]/g, '-')}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        async function uploadFilesToExplorerPath(uploadItems, targetPathInput) {
             if (!canExplorerUploadFile()) return alert('Permission Denied: You do not have permission to upload files.');
-            const files = Array.from(event.target.files);
-            if (!files.length) return;
-            let targetPath = explorerSelectedFolderPath || getUserHomeFolderPath();
+            if (!uploadItems || !uploadItems.length) return;
+
+            let targetPath = targetPathInput || explorerSelectedFolderPath || getUserHomeFolderPath();
             if (targetPath === '/') targetPath = getUserHomeFolderPath();
-            let errors = [];
-            for (const file of files) {
+
+            const totalBytes = uploadItems.reduce((sum, item) => sum + Math.max(1, item.file.size || 0), 0);
+            let completedBytes = 0;
+
+            const logEntries = [];
+            let uploadedCount = 0;
+            let warningCount = 0;
+            let errorCount = 0;
+            const seenBatchKeys = new Set();
+
+            _updateExplorerUploadBar({
+                visible: true,
+                text: `Preparing upload of ${uploadItems.length} file(s) to ${targetPath}...`,
+                pct: 0,
+                showLogBtn: false,
+                showDismissBtn: false
+            });
+
+            for (let idx = 0; idx < uploadItems.length; idx++) {
+                const { file, subpath } = uploadItems[idx];
+                const displayFile = subpath ? `${subpath}/${file.name}` : file.name;
+                const fileWeight = Math.max(1, file.size || 0);
+
+                // Skip duplicate filenames within the same batch for the same target destination
+                const isCommonKb = targetPath === '/common_knowledge_base' || targetPath.startsWith('/common_knowledge_base/') || targetPath === 'common_knowledge_base' || targetPath.startsWith('common_knowledge_base/');
+                const batchKey = isCommonKb ? file.name.toLowerCase() : `${(subpath || '').toLowerCase()}/${file.name.toLowerCase()}`;
+                if (seenBatchKeys.has(batchKey)) {
+                    warningCount++;
+                    logEntries.push({
+                        level: 'warning',
+                        file: displayFile,
+                        message: 'Skipped duplicate filename within the same upload batch.'
+                    });
+                    completedBytes += fileWeight;
+                    _updateExplorerUploadBar({
+                        visible: true,
+                        text: `Uploading (${idx + 1}/${uploadItems.length}): ${displayFile}`,
+                        pct: (completedBytes / totalBytes) * 100
+                    });
+                    continue;
+                }
+                seenBatchKeys.add(batchKey);
+
                 const formData = new FormData();
                 formData.append('file', file);
                 formData.append('username', currentUsername);
                 formData.append('path', targetPath);
-                try {
-                    const res = await fetch('/api/explorer_upload', { method: 'POST', body: formData });
-                    const json = await res.json();
-                    if (res.status !== 200) errors.push(`${file.name}: ${json.error}`);
-                } catch(e) { errors.push(`${file.name}: Upload failed`); }
+                if (subpath) formData.append('subpath', subpath);
+
+                const { status, json } = await _uploadSingleFileWithProgress(formData, (loaded, total) => {
+                    const currentContrib = total > 0 ? (loaded / total) * fileWeight : 0;
+                    const overallPct = ((completedBytes + currentContrib) / totalBytes) * 100;
+                    _updateExplorerUploadBar({
+                        visible: true,
+                        text: `Uploading (${idx + 1}/${uploadItems.length}): ${displayFile}`,
+                        pct: overallPct
+                    });
+                });
+
+                completedBytes += fileWeight;
+
+                if (status === 200) {
+                    uploadedCount++;
+                    logEntries.push({
+                        level: 'uploaded',
+                        file: displayFile,
+                        message: json.version ? `Uploaded (v${json.version})` : 'Uploaded successfully'
+                    });
+                } else if (status === 409 || (json && json.conflict)) {
+                    warningCount++;
+                    logEntries.push({
+                        level: 'warning',
+                        file: displayFile,
+                        message: `Ignored/Skipped (duplicate): ${json.error || 'Duplicate file detected'}`
+                    });
+                } else {
+                    errorCount++;
+                    logEntries.push({
+                        level: 'error',
+                        file: displayFile,
+                        message: (json && json.error) ? json.error : `Upload failed (HTTP ${status})`
+                    });
+                }
             }
-            event.target.value = '';
-            if (errors.length) alert('Some files failed:\n' + errors.join('\n'));
-            await loadExplorerFolder(targetPath);
+
+            explorerLastUploadLog = {
+                targetPath,
+                timestamp: new Date().toLocaleString(),
+                entries: logEntries,
+                uploaded: uploadedCount,
+                warnings: warningCount,
+                errors: errorCount
+            };
+
+            const summaryParts = [`${uploadedCount} uploaded`];
+            if (warningCount > 0) summaryParts.push(`${warningCount} skipped (duplicate)`);
+            if (errorCount > 0) summaryParts.push(`${errorCount} failed`);
+
+            const finalColor = errorCount > 0 ? '#ba1a1a' : warningCount > 0 ? '#b06000' : '#137333';
+            const finalIcon = errorCount > 0 ? 'error' : warningCount > 0 ? 'warning' : 'check_circle';
+
+            _updateExplorerUploadBar({
+                visible: true,
+                text: `Upload complete (${targetPath}): ${summaryParts.join(', ')}`,
+                pct: 100,
+                color: finalColor,
+                icon: finalIcon,
+                showLogBtn: true,
+                showDismissBtn: true
+            });
+
+            await refreshExplorerTree();
+            await loadExplorerFolder(explorerSelectedFolderPath || targetPath);
             updateDiskSpace();
+
+            if (warningCount > 0 || errorCount > 0) {
+                openExplorerUploadLogDialog();
+            }
+        }
+
+        async function uploadToExplorer(event) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+            const items = files.map((file) => ({ file, subpath: '' }));
+            event.target.value = '';
+            await uploadFilesToExplorerPath(items, explorerSelectedFolderPath || getUserHomeFolderPath());
         }
 
         // Legacy compat (called from switchModule)

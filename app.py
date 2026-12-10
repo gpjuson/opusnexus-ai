@@ -4086,9 +4086,16 @@ def explorer_upload():
     else:
         auth_user = session_user
     rel_path = request.form.get('path', '').strip('/')
+    subpath = request.form.get('subpath', '').strip('/').replace('\\', '/')
 
     if rel_path == '':
         rel_path = auth_user
+
+    if subpath:
+        sub_parts = [p for p in subpath.split('/') if p and p != '.']
+        if any(p == '..' or '\x00' in p for p in sub_parts):
+            return jsonify({"error": "Invalid upload subpath."}), 403
+        subpath = '/'.join(sub_parts)
 
     if rel_path == 'static' or (rel_path.startswith('static/') and not rel_path.startswith('static/templates')):
         return jsonify({"error": "Cannot upload to static directory directly. Only static/templates is allowed."}), 403
@@ -4103,7 +4110,8 @@ def explorer_upload():
         return jsonify({"error": "No valid file selected"}), 400
 
     try:
-        target_dir = get_secure_path(auth_user, rel_path)
+        effective_rel_path = f"{rel_path}/{subpath}" if subpath and not (rel_path == 'common_knowledge_base' or rel_path.startswith('common_knowledge_base/')) else rel_path
+        target_dir = get_secure_path(auth_user, effective_rel_path)
         os.makedirs(target_dir, exist_ok=True)
         file_path = safe_join(target_dir, raw_fname)
         if file_path is None or not _is_within_dir(target_dir, file_path):
